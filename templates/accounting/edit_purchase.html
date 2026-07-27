@@ -13,6 +13,13 @@
     <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <div class="row g-3 mb-3">
+            <div class="col-md-3">
+                <label class="form-label">ประเภทเอกสาร</label>
+                <select name="doc_kind" id="purchaseDocKind" class="form-select">
+                    <option value="purchase" {% if purchase.doc_kind != 'hire' %}selected{% endif %}>ใบสั่งซื้อ</option>
+                    <option value="hire" {% if purchase.doc_kind == 'hire' %}selected{% endif %}>ใบสั่งจ้าง</option>
+                </select>
+            </div>
             <div class="col-md-4">
                 <label class="form-label">ผู้จำหน่าย <span class="text-danger">*</span></label>
                 <select name="supplier_id" class="form-select" required>
@@ -21,18 +28,49 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label">วันที่สั่งซื้อ</label>
                 <input type="date" name="pdate" class="form-control" value="{{ purchase.pdate|date:'Y-m-d' }}" required>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label">วันครบกำหนด</label>
                 <input type="date" name="due_date" class="form-control" value="{{ purchase.due_date|date:'Y-m-d' }}" required>
             </div>
-            <div class="col-md-2 d-flex align-items-end">
+            <div class="col-md-1 d-flex align-items-end">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="use_vat" id="useVat" {% if purchase.vat > 0 %}checked{% endif %}>
-                    <label class="form-check-label" for="useVat">มี VAT 7%</label>
+                    <label class="form-check-label" for="useVat">VAT</label>
+                </div>
+            </div>
+            <div class="col-12" id="purchaseWhtSection" {% if purchase.doc_kind != 'hire' %}style="display:none;"{% endif %}>
+                <input type="hidden" name="use_wht" id="use_wht" value="{% if purchase.doc_kind == 'hire' %}on{% endif %}">
+                <div class="card border-warning bg-light">
+                    <div class="card-body py-3">
+                        <div class="fw-semibold mb-2">ภาษีหัก ณ ที่จ่าย (ใบสั่งจ้าง)</div>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label class="form-label" for="wht_rate_choice">อัตราหัก ณ ที่จ่าย</label>
+                                <select name="wht_rate_choice" id="wht_rate_choice" class="form-select">
+                                    <option value="">-- เลือกอัตรา --</option>
+                                    <option value="1">1%</option>
+                                    <option value="2">2%</option>
+                                    <option value="3">3% (บริการ/ค่าจ้างทั่วไป)</option>
+                                    <option value="5">5% (ค่าเช่า)</option>
+                                    <option value="15">15%</option>
+                                    <option value="custom">กำหนดอัตราเอง (%)</option>
+                                    <option value="amount" selected>กำหนดจำนวนเงินเอง (บาท)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3" id="wht-rate-custom-wrap" style="display:none;">
+                                <label class="form-label" for="wht_rate">อัตรา (%)</label>
+                                <input type="number" step="0.01" min="0" name="wht_rate" id="wht_rate" class="form-control" placeholder="เช่น 3">
+                            </div>
+                            <div class="col-md-3" id="wht-amount-custom-wrap">
+                                <label class="form-label" for="wht_amount">จำนวนเงินหัก (บาท)</label>
+                                <input type="number" step="0.01" min="0" name="wht_amount" id="wht_amount" class="form-control" value="{{ purchase.withholding_tax|default:'0.00' }}">
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -122,6 +160,16 @@
                     <td class="text-end fw-bold" id="totalDisplay">{{ purchase.total }}</td>
                     <td></td>
                 </tr>
+                <tr class="table-warning {% if purchase.doc_kind != 'hire' %}d-none{% endif %}" id="whtRow">
+                    <td colspan="5" class="text-end">ภาษีหัก ณ ที่จ่าย</td>
+                    <td class="text-end text-danger" id="whtDisplay">{{ purchase.withholding_tax|default:'0.00' }}</td>
+                    <td></td>
+                </tr>
+                <tr class="table-info {% if purchase.doc_kind != 'hire' %}d-none{% endif %}" id="netPayRow">
+                    <td colspan="5" class="text-end fw-bold">จ่ายสุทธิ</td>
+                    <td class="text-end fw-bold" id="netPayDisplay">{{ purchase.net_payable }}</td>
+                    <td></td>
+                </tr>
             </tfoot>
         </table>
 
@@ -151,6 +199,38 @@
         return qty * cost;
     }
 
+    function computeWht(baseSubtotal) {
+        const docKind = document.getElementById('purchaseDocKind');
+        if (!docKind || docKind.value !== 'hire') return 0;
+        const choice = (document.getElementById('wht_rate_choice') || {}).value || '';
+        if (choice === 'amount') {
+            return parseFloat((document.getElementById('wht_amount') || {}).value) || 0;
+        }
+        let rate = 0;
+        if (choice === 'custom') {
+            rate = parseFloat((document.getElementById('wht_rate') || {}).value) || 0;
+        } else if (choice) {
+            rate = parseFloat(choice) || 0;
+        }
+        return baseSubtotal * rate / 100;
+    }
+
+    function syncDocKindUi() {
+        const isHire = document.getElementById('purchaseDocKind')?.value === 'hire';
+        const whtSection = document.getElementById('purchaseWhtSection');
+        const useWht = document.getElementById('use_wht');
+        if (whtSection) whtSection.style.display = isHire ? '' : 'none';
+        if (useWht) useWht.value = isHire ? 'on' : '';
+        const rateChoice = document.getElementById('wht_rate_choice');
+        const rateWrap = document.getElementById('wht-rate-custom-wrap');
+        const amtWrap = document.getElementById('wht-amount-custom-wrap');
+        if (rateChoice && rateWrap && amtWrap) {
+            rateWrap.style.display = rateChoice.value === 'custom' ? '' : 'none';
+            amtWrap.style.display = rateChoice.value === 'amount' ? '' : 'none';
+        }
+        recalc();
+    }
+
     function recalc() {
         let subtotal = 0;
         document.querySelectorAll('.item-row').forEach(row => {
@@ -160,9 +240,20 @@
         });
         const useVat = document.getElementById('useVat').checked;
         const vat = useVat ? subtotal * 0.07 : 0;
+        const total = subtotal + vat;
+        const wht = computeWht(subtotal);
+        const isHire = document.getElementById('purchaseDocKind')?.value === 'hire';
         document.getElementById('subtotalDisplay').textContent = subtotal.toFixed(2);
         document.getElementById('vatDisplay').textContent = vat.toFixed(2);
-        document.getElementById('totalDisplay').textContent = (subtotal + vat).toFixed(2);
+        document.getElementById('totalDisplay').textContent = total.toFixed(2);
+        const whtRow = document.getElementById('whtRow');
+        const netPayRow = document.getElementById('netPayRow');
+        if (whtRow && netPayRow) {
+            whtRow.classList.toggle('d-none', !isHire);
+            netPayRow.classList.toggle('d-none', !isHire);
+            document.getElementById('whtDisplay').textContent = (-wht).toFixed(2);
+            document.getElementById('netPayDisplay').textContent = (total - wht).toFixed(2);
+        }
     }
 
     function addRowListeners(row) {
@@ -208,6 +299,11 @@
     });
 
     document.getElementById('useVat').addEventListener('change', recalc);
+    document.getElementById('purchaseDocKind')?.addEventListener('change', syncDocKindUi);
+    document.getElementById('wht_rate_choice')?.addEventListener('change', syncDocKindUi);
+    document.getElementById('wht_rate')?.addEventListener('input', recalc);
+    document.getElementById('wht_amount')?.addEventListener('input', recalc);
+    syncDocKindUi();
 })();
 </script>
 {% endblock %}

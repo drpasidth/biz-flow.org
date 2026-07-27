@@ -1252,6 +1252,10 @@ def purchase_attachment_upload_to(instance, filename):
 
 
 class Purchase(models.Model):
+    DOC_KIND_CHOICES = [
+        ('purchase', 'ใบสั่งซื้อ'),
+        ('hire', 'ใบสั่งจ้าง'),
+    ]
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='purchases', verbose_name='Tenant', null=True, blank=True)
     pur_no = models.CharField(max_length=30)
     pdate = models.DateField()
@@ -1261,9 +1265,17 @@ class Purchase(models.Model):
         'JobOrder', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='purchases', verbose_name='ใบสั่งงาน',
     )
+    doc_kind = models.CharField(
+        max_length=20, choices=DOC_KIND_CHOICES, default='purchase',
+        verbose_name='ประเภทเอกสาร',
+    )
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
     vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     total = models.DecimalField(max_digits=14, decimal_places=2)
+    withholding_tax = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ภาษีหัก ณ ที่จ่าย',
+    )
     vat_type = models.CharField(max_length=10, default='exclusive')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='issued')
     payment_date = models.DateField(null=True, blank=True)
@@ -1288,6 +1300,13 @@ class Purchase(models.Model):
     class Meta:
         ordering = ['-id']
         unique_together = [['tenant', 'pur_no']]
+
+    @property
+    def net_payable(self):
+        return (
+            Decimal(str(self.total or 0))
+            - Decimal(str(self.withholding_tax or 0))
+        ).quantize(Decimal('0.01'))
 
     @property
     def attachment_is_image(self):
@@ -1569,6 +1588,16 @@ class WithholdingTaxCertificate(models.Model):
     payer_condition = models.CharField(max_length=10, choices=PAYER_CONDITION_CHOICES, default='once')
     payment_date = models.DateField(null=True, blank=True)
     note = models.TextField(blank=True)
+    show_signature = models.BooleanField(
+        default=True,
+        verbose_name='ลงลายเซ็นอิเล็กทรอนิกส์',
+        help_text='แสดงลายเซ็นจากตั้งค่าบริษัทบนหนังสือรับรอง',
+    )
+    show_stamp = models.BooleanField(
+        default=True,
+        verbose_name='ประทับตรายาง',
+        help_text='แสดงตรายางจากตั้งค่าบริษัทบนหนังสือรับรอง',
+    )
 
     class Meta:
         ordering = ['-id']

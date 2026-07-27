@@ -327,7 +327,7 @@ from .wht_exports import (
 )
 from .activity_log import CAT_DOCUMENT, log_activity
 from .forms import AccountForm, AppSettingForm, ApplyCustomerDepositForm, ApplyVendorDepositForm, CompanySettingForm, CustomerDepositForm, CustomerForm, FixedAssetForm, JournalHeaderForm, PaymentForm, ProductForm, QuickCashEntryForm, ReceiptForm, RefundCustomerDepositForm, RefundVendorDepositForm, StockAdjustmentForm, SupplierForm, VendorDepositForm, WithholdingTaxCertificateForm
-from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, Journal, JournalAttachment, JournalLine, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WithholdingTaxCertificate
+from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WithholdingTaxCertificate
 from .services import (
     _fy_filter, account_balance, dashboard_metrics, get_balances, next_no,
     get_numbering_mode, resolve_doc_no,
@@ -2592,6 +2592,25 @@ def build_reverse_journal_preview(journal_id, tenant=None):
         'description': f'Reverse entry of {journal.entry_no}: {journal.description}',
         'lines': lines,
     }
+
+
+def _void_journal_with_reverse(tenant, journal, reverse_date=None):
+    """สร้างรายการกลับเพื่อยกเลิก journal เดิม (เก็บ audit trail แทนการลบ)"""
+    if not journal:
+        return None
+    preview = build_reverse_journal_preview(journal.id, tenant=tenant)
+    lines = [
+        (row['account'].code, row['description'], row['debit'], row['credit'])
+        for row in preview['lines']
+    ]
+    return post_journal(
+        reverse_date or date.today(),
+        preview['description'],
+        lines,
+        'reverse_entry',
+        str(journal.id),
+        tenant=tenant,
+    )
 
 
 def create_sales_invoice(request):
@@ -5761,12 +5780,12 @@ def edit_purchase_view(request, purchase_id):
         units = request.POST.getlist('unit')
         # Reverse old stock (inventory products only)
         _reverse_ref_stock_moves(tenant, 'purchase', purchase.pur_no)
-        # Delete old journal
+        # กลับรายการบัญชีเดิมแทนการลบ — เก็บ audit trail และไม่ให้รายการกลับค้างโดยไม่มีต้นทาง
         old_journal = purchase.journal
         if old_journal:
             purchase.journal = None
             purchase.save(update_fields=['journal'])
-            old_journal.delete()
+            _void_journal_with_reverse(tenant, old_journal, reverse_date=date.today())
         # Delete old items
         purchase.items.all().delete()
         # Build new items
@@ -5796,13 +5815,30 @@ def edit_purchase_view(request, purchase_id):
             return tenant_redirect(request, 'accounting:edit_purchase', purchase_id=purchase.id)
         vat = subtotal * vat_rate if use_vat else Decimal('0.00')
         total = subtotal + vat
+        doc_kind = (request.POST.get('doc_kind') or 'purchase').strip()
+        if doc_kind not in ('purchase', 'hire'):
+            doc_kind = 'purchase'
+        withholding_tax = Decimal('0.00')
+        if doc_kind == 'hire':
+            post = request.POST.copy()
+            post['use_wht'] = 'on'
+            try:
+                withholding_tax, _ = _parse_sales_withholding(post, subtotal)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return tenant_redirect(request, 'accounting:edit_purchase', purchase_id=purchase.id)
+            if withholding_tax > total:
+                messages.error(request, 'ภาษีหัก ณ ที่จ่ายต้องไม่เกินยอดรวม')
+                return tenant_redirect(request, 'accounting:edit_purchase', purchase_id=purchase.id)
         # Update purchase record
         purchase.supplier = supplier
         purchase.pdate = pdate
         purchase.due_date = due_date
+        purchase.doc_kind = doc_kind
         purchase.subtotal = subtotal
         purchase.vat = vat
         purchase.total = total
+        purchase.withholding_tax = withholding_tax
         purchase.note = note
         uploaded_attachment = request.FILES.get('attachment')
         clear_attachment = request.POST.get('clear_attachment') == 'on'
@@ -6088,11 +6124,25 @@ def purchases_view(request):
         else:
             vat = Decimal('0.00')
             total = subtotal
+        doc_kind = (request.POST.get('doc_kind') or 'purchase').strip()
+        if doc_kind not in ('purchase', 'hire'):
+            doc_kind = 'purchase'
+        withholding_tax = Decimal('0.00')
+        if doc_kind == 'hire':
+            post = request.POST.copy()
+            post['use_wht'] = 'on'
+            try:
+                withholding_tax, _ = _parse_sales_withholding(post, subtotal)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return tenant_redirect(request, 'accounting:purchases')
+            if withholding_tax > total:
+                messages.error(request, 'ภาษีหัก ณ ที่จ่ายต้องไม่เกินยอดรวม')
+                return tenant_redirect(request, 'accounting:purchases')
         is_immediate = payment_type != 'credit'
         job_order = None
         job_order_id = request.POST.get('job_order_id')
         if job_order_id:
-            from .models import JobOrder
             job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
         uploaded_attachment = request.FILES.get('attachment')
         if uploaded_attachment:
@@ -6104,7 +6154,10 @@ def purchases_view(request):
             tenant=tenant, pur_no=next_no('PO', Purchase, 'pur_no', tenant),
             pdate=pdate, due_date=due_date, supplier=supplier,
             job_order=job_order,
-            subtotal=subtotal, vat=vat, total=total, vat_type=vat_type,
+            doc_kind=doc_kind,
+            subtotal=subtotal, vat=vat, total=total,
+            withholding_tax=withholding_tax,
+            vat_type=vat_type,
             status='paid' if is_immediate else 'issued',
             payment_date=pdate if is_immediate else None,
             note=note,
@@ -6143,8 +6196,10 @@ def purchases_view(request):
             wht_dict[c['purchase_id']] = c['withheld_amount']
     purchases = list(Purchase.objects.filter(tenant=tenant).select_related('supplier', 'journal').prefetch_related('items__product').order_by('-id'))
     for p in purchases:
-        p.wht_amount = wht_dict.get(p.id, Decimal('0.00'))
-        p.net_payment = p.total - p.wht_amount
+        booked_wht = Decimal(str(p.withholding_tax or 0))
+        cert_wht = wht_dict.get(p.id, Decimal('0.00'))
+        p.wht_amount = booked_wht if booked_wht > 0 else cert_wht
+        p.net_payment = (p.total - p.wht_amount).quantize(Decimal('0.01'))
     from .cost_accounting import get_open_job_orders, employee_hourly_rate
     pending_purchase = None
     pending_journal_roles = []
@@ -6220,7 +6275,9 @@ def delete_purchase_view(request, purchase_id):
         pur_no = purchase.pur_no
         _reverse_ref_stock_moves(tenant, 'purchase', pur_no)
         if purchase.journal:
-            purchase.journal.delete()
+            _void_journal_with_reverse(tenant, purchase.journal, reverse_date=date.today())
+            purchase.journal = None
+            purchase.save(update_fields=['journal'])
         if purchase.attachment:
             purchase.attachment.delete(save=False)
         purchase.delete()
@@ -6443,6 +6500,10 @@ def _purchase_form_account_fields(tenant):
         account_field(tenant, 'journal_expense_account', 'ค่าใช้จ่าย / บริการ (เดบิต)', ['expense'], _resolve_purchase_expense_account, 'service'),
         account_field(tenant, 'journal_vat_input_account', 'ภาษีซื้อ (เดบิต)', ['asset'], _resolve_vat_input_account, 'vat'),
         account_field(tenant, 'journal_credit_account', 'เจ้าหนี้ / จ่ายเงิน (เครดิต)', ['asset', 'liability'], _resolve_ap_account, 'credit'),
+        account_field(
+            tenant, 'journal_wht_payable_account', 'ภาษีหัก ณ ที่จ่ายค้างจ่าย (เครดิต)',
+            ['liability'], _resolve_wht_payable_account, 'wht', required=False,
+        ),
     ]
 
 
@@ -6552,6 +6613,7 @@ def _account_values_from_post(tenant, fields, post_data):
         'journal_credit_account': _resolve_ap_account,
         'journal_ar_account': _resolve_ar_account,
         'journal_ap_account': _resolve_ap_account,
+        'journal_wht_payable_account': _resolve_wht_payable_account,
         'journal_wht_receivable_account': _resolve_wht_receivable_account,
         'journal_other_expense_account': _resolve_other_expense_account,
     }
@@ -6575,9 +6637,15 @@ def _purchase_amounts(purchase):
     return product_subtotal, service_subtotal
 
 
+def _purchase_wht_amount(purchase):
+    return Decimal(str(getattr(purchase, 'withholding_tax', 0) or 0)).quantize(Decimal('0.01'))
+
+
 def _get_purchase_journal_plan(purchase):
     product_subtotal, service_subtotal = _purchase_amounts(purchase)
     is_immediate = purchase.status == 'paid'
+    wht = _purchase_wht_amount(purchase)
+    credit_amount = (Decimal(str(purchase.total or 0)) - wht).quantize(Decimal('0.01'))
     roles = []
     if product_subtotal > 0:
         roles.append({
@@ -6606,10 +6674,18 @@ def _get_purchase_journal_plan(purchase):
     roles.append({
         'key': 'credit',
         'label': 'เงินสด / ธนาคาร (เครดิต)' if is_immediate else 'เจ้าหนี้การค้า (เครดิต)',
-        'amount': purchase.total,
+        'amount': credit_amount,
         'account_types': ['asset'] if is_immediate else ['liability'],
         'field_name': 'journal_credit_account',
     })
+    if wht > 0:
+        roles.append({
+            'key': 'wht_payable',
+            'label': 'ภาษีหัก ณ ที่จ่ายค้างจ่าย (เครดิต)',
+            'amount': wht,
+            'account_types': ['liability'],
+            'field_name': 'journal_wht_payable_account',
+        })
     return roles
 
 
@@ -6636,6 +6712,8 @@ def _try_resolve_role_account(tenant, role_key, purchase=None, cash_account_code
             if purchase and purchase.status == 'paid':
                 return cash_account_code or _resolve_cash_account('เงินสด', tenant)
             return _resolve_ap_account(tenant)
+        if role_key == 'wht_payable':
+            return _resolve_wht_payable_account(tenant)
     except ValueError:
         return None
     return None
@@ -6666,6 +6744,8 @@ def _resolve_purchase_journal_codes(tenant, purchase, post_data=None, cash_accou
 
 def _build_purchase_journal_lines(purchase, codes):
     product_subtotal, service_subtotal = _purchase_amounts(purchase)
+    wht = _purchase_wht_amount(purchase)
+    credit_amount = (Decimal(str(purchase.total or 0)) - wht).quantize(Decimal('0.01'))
     lines = []
     if product_subtotal > 0:
         lines.append((codes['inventory'], f'PO {purchase.pur_no}', product_subtotal, 0))
@@ -6673,7 +6753,9 @@ def _build_purchase_journal_lines(purchase, codes):
         lines.append((codes['expense'], f'PO {purchase.pur_no}', service_subtotal, 0))
     if purchase.vat > 0:
         lines.append((codes['vat_input'], f'VAT {purchase.pur_no}', purchase.vat, 0))
-    lines.append((codes['credit'], f'PO {purchase.pur_no}', 0, purchase.total))
+    lines.append((codes['credit'], f'PO {purchase.pur_no}', 0, credit_amount))
+    if wht > 0:
+        lines.append((codes['wht_payable'], f'WHT {purchase.pur_no}', 0, wht))
     return lines
 
 
@@ -6693,9 +6775,10 @@ def _post_purchase_journal(tenant, purchase, post_data=None, cash_account_code=N
     if missing_roles:
         return {'ok': False, 'roles': roles, 'purchase': purchase}
     lines = _build_purchase_journal_lines(purchase, codes)
+    doc_label = 'สั่งจ้าง' if getattr(purchase, 'doc_kind', '') == 'hire' else 'ซื้อ'
     journal = post_journal(
         purchase.pdate,
-        f'ซื้อ: {purchase.supplier.name} | {purchase.pur_no}',
+        f'{doc_label}: {purchase.supplier.name} | {purchase.pur_no}',
         lines,
         'purchase',
         purchase.pur_no,
@@ -6897,8 +6980,12 @@ def _repost_payment_journal(tenant, payment):
         (cash_account, payment.pay_no, Decimal('0.00'), amount),
     ]
     if payment.purchase_id:
-        wht_cert = payment.purchase.withholdingtaxcertificate_set.first()
-        wht_amt = wht_cert.withheld_amount if wht_cert else Decimal('0.00')
+        # ข้ามถ้าลง WHT ค้างจ่ายตอนสร้างใบสั่งจ้างแล้ว
+        if Decimal(str(payment.purchase.withholding_tax or 0)) > 0:
+            wht_amt = Decimal('0.00')
+        else:
+            wht_cert = payment.purchase.withholdingtaxcertificate_set.first()
+            wht_amt = wht_cert.withheld_amount if wht_cert else Decimal('0.00')
         if wht_amt > 0:
             lines.append((_resolve_wht_payable_account(tenant), payment.pay_no, wht_amt, Decimal('0.00')))
             lines.append((_resolve_wht_receivable_account(tenant), payment.pay_no, Decimal('0.00'), wht_amt))
@@ -7135,7 +7222,8 @@ def _mark_purchase_paid_if_deposit_covers(purchase, payment_date=None):
     if purchase.status != 'issued':
         return False
     applied_total = _purchase_deposit_applied_total(purchase)
-    if applied_total >= purchase.total:
+    payable = Decimal(str(getattr(purchase, 'net_payable', None) or purchase.total or 0))
+    if applied_total >= payable:
         purchase.status = 'paid'
         purchase.payment_date = payment_date or date.today()
         purchase.save(update_fields=['status', 'payment_date'])
@@ -7192,8 +7280,9 @@ def vendor_deposits_view(request):
                 messages.error(request, f'ยอดนำไปหักเกินยอดมัดจำคงเหลือ ({deposit.balance:,.2f} บาท)')
                 return tenant_redirect(request, 'accounting:vendor_deposits')
             already_applied = _purchase_deposit_applied_total(purchase)
-            if already_applied + apply_amount > purchase.total:
-                remaining = (purchase.total - already_applied).quantize(Decimal('0.01'))
+            payable = Decimal(str(getattr(purchase, 'net_payable', None) or purchase.total or 0))
+            if already_applied + apply_amount > payable:
+                remaining = (payable - already_applied).quantize(Decimal('0.01'))
                 messages.error(request, f'ยอดนำไปหักเกินยอดใบซื้อคงเหลือ ({remaining:,.2f} บาท)')
                 return tenant_redirect(request, 'accounting:vendor_deposits')
             ap_account = pick_account_code(tenant, 'journal_ap_account', request.POST, _resolve_ap_account, ['liability']) or '2101'
@@ -7417,6 +7506,9 @@ def payments_view(request):
                     raise ValueError('กรุณาเลือกบัญชีเจ้าหนี้การค้า')
                 _wht_cert = purchase.withholdingtaxcertificate_set.first()
                 _wht_amt = _wht_cert.withheld_amount if _wht_cert else Decimal('0.00')
+                # ถ้าลง WHT ค้างจ่ายตอนสร้างใบสั่งจ้างแล้ว ไม่ต้องลงซ้ำตอนจ่ายชำระ
+                if Decimal(str(purchase.withholding_tax or 0)) > 0:
+                    _wht_amt = Decimal('0.00')
                 _pay_lines = [
                     (ap_account, payment.pay_no, payment.amount, Decimal('0.00')),
                     (cash_account, payment.pay_no, Decimal('0.00'), payment.amount),
@@ -8973,7 +9065,7 @@ def withholding_tax_certificate_form_view(request, receipt_id):
     certificate = WithholdingTaxCertificate.objects.filter(receipt=receipt, tenant=tenant).first()
 
     if request.method == 'POST':
-        form = WithholdingTaxCertificateForm(request.POST)
+        form = WithholdingTaxCertificateForm(request.POST, instance=certificate)
         if form.is_valid():
             certificate = form.save(commit=False)
             certificate.tenant = tenant
@@ -8984,6 +9076,7 @@ def withholding_tax_certificate_form_view(request, receipt_id):
             messages.success(request, f'บันทึกใบหัก ณ ที่จ่าย {certificate.certificate_no} สำเร็จ')
             return tenant_redirect(request, 'accounting:sales_history')
     else:
+        cs = get_company_setting_safe(tenant)
         initial = {
             'certificate_date': receipt.rdate,
             'gross_amount': receipt.amount,
@@ -8991,10 +9084,12 @@ def withholding_tax_certificate_form_view(request, receipt_id):
             'payer_name': receipt.customer.name if receipt.customer else '',
             'payer_tax_id': receipt.customer.tax_id if receipt.customer else '',
             'payer_address': receipt.customer.address if receipt.customer else '',
-            'payee_name': get_company_setting_safe().company_name if get_company_setting_safe() else '',
-            'payee_tax_id': get_company_setting_safe().tax_id if get_company_setting_safe() else '',
-            'payee_address': get_company_setting_safe().address if get_company_setting_safe() else '',
+            'payee_name': cs.company_name if cs else '',
+            'payee_tax_id': cs.tax_id if cs else '',
+            'payee_address': cs.address if cs else '',
             'tax_rate': Decimal('3.00') if receipt.amount else Decimal('0.00'),
+            'show_signature': bool(cs and cs.show_signature_on_docs),
+            'show_stamp': bool(cs and cs.show_stamp_on_docs),
         }
         form = WithholdingTaxCertificateForm(instance=certificate, initial=initial if not certificate else None)
 
@@ -9003,6 +9098,7 @@ def withholding_tax_certificate_form_view(request, receipt_id):
         'receipt': receipt,
         'certificate': certificate,
         'form': form,
+        'company_settings': get_company_setting_safe(tenant),
     })
 
 
@@ -9033,7 +9129,7 @@ def purchase_withholding_tax_view(request, purchase_id):
         initial = {
             'certificate_date': purchase.pdate,
             'gross_amount': purchase.total,
-            'withheld_amount': Decimal('0.00'),
+            'withheld_amount': Decimal(str(purchase.withholding_tax or 0)) or Decimal('0.00'),
             'payer_name': cs.company_name if cs else '',
             'payer_tax_id': cs.tax_id if cs else '',
             'payer_address': cs.address if cs else '',
@@ -9041,6 +9137,8 @@ def purchase_withholding_tax_view(request, purchase_id):
             'payee_tax_id': purchase.supplier.tax_id if purchase.supplier.tax_id else '',
             'payee_address': purchase.supplier.address if purchase.supplier.address else '',
             'tax_rate': Decimal('3.00'),
+            'show_signature': bool(cs and cs.show_signature_on_docs),
+            'show_stamp': bool(cs and cs.show_stamp_on_docs),
         }
         form = WithholdingTaxCertificateForm(instance=certificate, initial=initial if not certificate else None)
 
@@ -9049,6 +9147,7 @@ def purchase_withholding_tax_view(request, purchase_id):
         'purchase': purchase,
         'certificate': certificate,
         'form': form,
+        'company_settings': get_company_setting_safe(tenant),
     })
 
 

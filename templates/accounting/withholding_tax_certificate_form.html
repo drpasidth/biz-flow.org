@@ -108,6 +108,54 @@
                     </div>
                 </div>
                 <div class="col-12">
+                    <label class="form-label fw-semibold">ลงนาม / ประทับตราบนหนังสือรับรอง</label>
+                    <div class="border rounded p-3 bg-light">
+                        <div class="row g-3 align-items-center">
+                            <div class="col-md-5">
+                                <div class="form-check mb-2">
+                                    {{ form.show_signature }}
+                                    <label class="form-check-label" for="{{ form.show_signature.id_for_label }}">
+                                        ลงลายเซ็นอิเล็กทรอนิกส์
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    {{ form.show_stamp }}
+                                    <label class="form-check-label" for="{{ form.show_stamp.id_for_label }}">
+                                        ประทับตรายางบริษัท
+                                    </label>
+                                </div>
+                                <div class="form-text mt-2">
+                                    ใช้รูปจาก
+                                    <a href="{% tenant_url 'accounting:company_settings' %}">ตั้งค่าบริษัท</a>
+                                    — เปิด/ปิดได้แยกกันต่อใบ
+                                </div>
+                            </div>
+                            <div class="col-md-7">
+                                <div class="d-flex align-items-end gap-3 flex-wrap">
+                                    {% if company_settings.signature_image %}
+                                    <div class="text-center">
+                                        <div class="small text-muted mb-1">ลายเซ็น</div>
+                                        <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น"
+                                             style="max-height:64px; max-width:160px; object-fit:contain; background:#fff; border:1px dashed #cbd5e1; padding:4px; border-radius:6px;">
+                                    </div>
+                                    {% else %}
+                                    <div class="text-muted small">ยังไม่มีลายเซ็นในตั้งค่าบริษัท</div>
+                                    {% endif %}
+                                    {% if company_settings.stamp_image %}
+                                    <div class="text-center">
+                                        <div class="small text-muted mb-1">ตรายาง</div>
+                                        <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง"
+                                             style="max-height:72px; max-width:72px; object-fit:contain; background:#fff; border:1px dashed #cbd5e1; padding:4px; border-radius:6px;">
+                                    </div>
+                                    {% else %}
+                                    <div class="text-muted small">ยังไม่มีตรายางในตั้งค่าบริษัท</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12">
                     <label class="form-label">หมายเหตุ</label>
                     {{ form.note }}
                 </div>

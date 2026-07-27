@@ -240,7 +240,7 @@ def _ensure_hashlib_md5_compat():
 # Apply as early as possible when this module is imported.
 _ensure_hashlib_md5_compat()
 
-WHT_EXPORT_REV = 'wht-pillow-20260715e'
+WHT_EXPORT_REV = 'wht-pillow-20260727d'
 
 
 def _merge_overlay_pdf_with_fitz(template_path, overlay_bytes):
@@ -1486,6 +1486,14 @@ WHT_CERTIFICATE_LAYOUT = {
     'issue_date_day': (350, 76),
     'issue_date_month': (380, 76),
     'issue_date_year': (425, 76),
+    # Electronic signature centered on "ลงชื่อ …… ผู้จ่ายเงิน"; stamp centered in legal-entity circle
+    # Coordinates are CENTER of the image (not bottom-left).
+    'signature_pos': (400, 92),
+    'signature_max_w': 100,
+    'signature_max_h': 18,
+    'stamp_pos': (520, 82),
+    'stamp_max_w': 44,
+    'stamp_max_h': 44,
 }
 
 WHT_FORM_TEMPLATE = Path(__file__).resolve().parent.parent / 'assets' / 'wht' / 'wht_form_blank.pdf'
@@ -1572,6 +1580,49 @@ def _wht_pdf_to_px(x, y, scale, font_px=0):
     """Convert ReportLab PDF coords (origin bottom-left) to Pillow (origin top-left)."""
     page_h = 841.92
     return x * scale, (page_h - y) * scale - font_px
+
+
+def _wht_load_company_image(field_file):
+    """Return a Pillow RGBA image from a Django ImageField, or None."""
+    if not field_file:
+        return None
+    try:
+        from PIL import Image
+        path = getattr(field_file, 'path', None)
+        if not path:
+            return None
+        img = Image.open(path)
+        if img.mode != 'RGBA':
+            img = img.convert('RGBA')
+        return img
+    except Exception:
+        return None
+
+
+def _wht_paste_image(base_img, overlay, pdf_x, pdf_y, max_w_pt, max_h_pt, scale, anchor='center'):
+    """Paste overlay onto base. pdf_x/pdf_y are center (default) or bottom-left of image box."""
+    if overlay is None:
+        return
+    from PIL import Image
+    max_w = max(1, int(round(max_w_pt * scale)))
+    max_h = max(1, int(round(max_h_pt * scale)))
+    ow, oh = overlay.size
+    ratio = min(max_w / ow, max_h / oh, 1.0)
+    nw = max(1, int(round(ow * ratio)))
+    nh = max(1, int(round(oh * ratio)))
+    resample = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
+    if (nw, nh) != (ow, oh):
+        overlay = overlay.resize((nw, nh), resample=resample)
+    page_h = 841.92
+    if anchor == 'center':
+        px = int(round(pdf_x * scale - nw / 2))
+        py = int(round((page_h - pdf_y) * scale - nh / 2))
+    else:
+        px = int(round(pdf_x * scale))
+        py = int(round((page_h - pdf_y) * scale - nh))
+    composed = base_img.convert('RGBA')
+    composed.paste(overlay, (px, py), overlay)
+    base_img.paste(composed.convert('RGB'))
 
 
 def export_wht_certificate_pdf(certificate, template_path=None):
@@ -1680,6 +1731,34 @@ def export_wht_certificate_pdf(certificate, template_path=None):
         text_at(*layout['issue_date_day'], issue_date.day, size=9, center=True)
         text_at(*layout['issue_date_month'], issue_date.month, size=9, center=True)
         text_at(*layout['issue_date_year'], issue_date.year, size=9, center=True)
+
+    # Electronic signature / company stamp (optional per certificate)
+    company = None
+    tenant = getattr(certificate, 'tenant', None)
+    if tenant is not None:
+        try:
+            from .models import CompanySetting
+            company = CompanySetting.objects.filter(tenant=tenant).first()
+        except Exception:
+            company = None
+    want_sig = bool(getattr(certificate, 'show_signature', True))
+    want_stamp = bool(getattr(certificate, 'show_stamp', True))
+    if company and want_sig and getattr(company, 'signature_image', None):
+        sig = _wht_load_company_image(company.signature_image)
+        _wht_paste_image(
+            img, sig,
+            layout['signature_pos'][0], layout['signature_pos'][1],
+            layout['signature_max_w'], layout['signature_max_h'],
+            scale,
+        )
+    if company and want_stamp and getattr(company, 'stamp_image', None):
+        stamp = _wht_load_company_image(company.stamp_image)
+        _wht_paste_image(
+            img, stamp,
+            layout['stamp_pos'][0], layout['stamp_pos'][1],
+            layout['stamp_max_w'], layout['stamp_max_h'],
+            scale,
+        )
 
     out = io.BytesIO()
     # PNG is 2× A4@72dpi → resolution 144 keeps physical page size ≈ A4

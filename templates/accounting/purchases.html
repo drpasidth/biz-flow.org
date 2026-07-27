@@ -63,6 +63,7 @@
             <thead>
                 <tr>
                     <th>เลขที่</th>
+                    <th>ประเภท</th>
                     <th>วันที่</th>
                     <th>ครบกำหนด</th>
                     <th>ผู้จำหน่าย</th>
@@ -81,6 +82,13 @@
             {% for purchase in purchases %}
                 <tr class="purchase-row" data-bs-toggle="popover" data-bs-trigger="hover" data-bs-placement="right">
                     <td><strong>{{ purchase.pur_no }}</strong></td>
+                    <td>
+                        {% if purchase.doc_kind == 'hire' %}
+                        <span class="badge bg-info text-dark">ใบสั่งจ้าง</span>
+                        {% else %}
+                        <span class="badge bg-secondary">ใบสั่งซื้อ</span>
+                        {% endif %}
+                    </td>
                     <td>{{ purchase.pdate|date:"d/m/Y" }}</td>
                     <td>{{ purchase.due_date|date:"d/m/Y" }}</td>
                     <td>{{ purchase.supplier.name }}</td>
@@ -94,6 +102,9 @@
                             <span class="badge bg-success">ชำระแล้ว</span>
                         {% else %}
                             <span class="badge bg-warning text-dark">ค้างชำระ</span>
+                        {% endif %}
+                        {% if purchase.journal %}
+                        <div class="small text-muted mt-1">{{ purchase.journal.entry_no }}</div>
                         {% endif %}
                     </td>
                     <td>
@@ -150,7 +161,7 @@
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">🛒 สั่งซื้อสินค้า</h5>
+                <h5 class="modal-title" id="purchaseModalTitle">🛒 สั่งซื้อสินค้า</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form method="post" id="purchaseForm" enctype="multipart/form-data">
@@ -158,6 +169,13 @@
                 <input type="hidden" name="action" value="create_purchase">
                 <div class="modal-body">
                     <div class="row g-3 mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label">ประเภทเอกสาร <span class="text-danger">*</span></label>
+                            <select name="doc_kind" id="purchaseDocKind" class="form-select">
+                                <option value="purchase">ใบสั่งซื้อ</option>
+                                <option value="hire">ใบสั่งจ้าง</option>
+                            </select>
+                        </div>
                         <div class="col-md-4">
                             <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
                                 <label class="form-label mb-0">ผู้จำหน่าย <span class="text-danger">*</span></label>
@@ -173,7 +191,7 @@
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label">วันที่สั่งซื้อ</label>
                             <input type="date" name="pdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
                         </div>
@@ -225,6 +243,42 @@
                                 <option value="{{ job.id }}" {% if selected_job_order_id == job.id|stringformat:"s" %}selected{% endif %}>{{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}</option>
                                 {% endfor %}
                             </select>
+                        </div>
+                        <div class="col-12" id="purchaseWhtSection" style="display:none;">
+                            <input type="hidden" name="use_wht" id="use_wht" value="">
+                            <div class="card border-warning bg-light">
+                                <div class="card-body py-3">
+                                    <div class="fw-semibold mb-2">ภาษีหัก ณ ที่จ่าย (ใบสั่งจ้าง)</div>
+                                    <div class="row g-3 align-items-end">
+                                        <div class="col-md-4">
+                                            <label class="form-label" for="wht_rate_choice">อัตราหัก ณ ที่จ่าย</label>
+                                            <select name="wht_rate_choice" id="wht_rate_choice" class="form-select">
+                                                <option value="">-- เลือกอัตรา --</option>
+                                                <option value="1">1%</option>
+                                                <option value="2">2%</option>
+                                                <option value="3" selected>3% (บริการ/ค่าจ้างทั่วไป)</option>
+                                                <option value="5">5% (ค่าเช่า)</option>
+                                                <option value="15">15%</option>
+                                                <option value="custom">กำหนดอัตราเอง (%)</option>
+                                                <option value="amount">กำหนดจำนวนเงินเอง (บาท)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-3" id="wht-rate-custom-wrap" style="display:none;">
+                                            <label class="form-label" for="wht_rate">อัตรา (%)</label>
+                                            <input type="number" step="0.01" min="0" name="wht_rate" id="wht_rate" class="form-control" placeholder="เช่น 3">
+                                        </div>
+                                        <div class="col-md-3" id="wht-amount-custom-wrap" style="display:none;">
+                                            <label class="form-label" for="wht_amount">จำนวนเงินหัก (บาท)</label>
+                                            <input type="number" step="0.01" min="0" name="wht_amount" id="wht_amount" class="form-control" placeholder="0.00">
+                                        </div>
+                                        <div class="col-md-5">
+                                            <div class="form-text mb-0">
+                                                คำนวณจากยอดก่อน VAT — ลงบัญชีเครดิตภาษีหัก ณ ที่จ่ายค้างจ่าย (เช่น 2202)
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="mb-3">
@@ -310,6 +364,16 @@
                             <tr class="table-success">
                                 <td colspan="5" class="text-end fw-bold">รวมทั้งสิ้น</td>
                                 <td class="text-end fw-bold" id="totalDisplay">0.00</td>
+                                <td></td>
+                            </tr>
+                            <tr class="table-warning d-none" id="whtRow">
+                                <td colspan="5" class="text-end">ภาษีหัก ณ ที่จ่าย</td>
+                                <td class="text-end text-danger" id="whtDisplay">0.00</td>
+                                <td></td>
+                            </tr>
+                            <tr class="table-info d-none" id="netPayRow">
+                                <td colspan="5" class="text-end fw-bold">จ่ายสุทธิ</td>
+                                <td class="text-end fw-bold" id="netPayDisplay">0.00</td>
                                 <td></td>
                             </tr>
                         </tfoot>
@@ -777,6 +841,41 @@ document.addEventListener('DOMContentLoaded', function () {
         return qty * cost;
     }
 
+    function computeWht(baseSubtotal) {
+        const docKind = document.getElementById('purchaseDocKind');
+        if (!docKind || docKind.value !== 'hire') return 0;
+        const choice = (document.getElementById('wht_rate_choice') || {}).value || '';
+        if (choice === 'amount') {
+            return parseFloat((document.getElementById('wht_amount') || {}).value) || 0;
+        }
+        let rate = 0;
+        if (choice === 'custom') {
+            rate = parseFloat((document.getElementById('wht_rate') || {}).value) || 0;
+        } else if (choice) {
+            rate = parseFloat(choice) || 0;
+        }
+        return baseSubtotal * rate / 100;
+    }
+
+    function syncDocKindUi() {
+        const docKind = document.getElementById('purchaseDocKind');
+        const whtSection = document.getElementById('purchaseWhtSection');
+        const useWht = document.getElementById('use_wht');
+        const title = document.getElementById('purchaseModalTitle');
+        const isHire = docKind && docKind.value === 'hire';
+        if (whtSection) whtSection.style.display = isHire ? '' : 'none';
+        if (useWht) useWht.value = isHire ? 'on' : '';
+        if (title) title.textContent = isHire ? '🧾 ใบสั่งจ้าง' : '🛒 สั่งซื้อสินค้า';
+        const rateChoice = document.getElementById('wht_rate_choice');
+        const rateWrap = document.getElementById('wht-rate-custom-wrap');
+        const amtWrap = document.getElementById('wht-amount-custom-wrap');
+        if (rateChoice && rateWrap && amtWrap) {
+            rateWrap.style.display = rateChoice.value === 'custom' ? '' : 'none';
+            amtWrap.style.display = rateChoice.value === 'amount' ? '' : 'none';
+        }
+        recalc();
+    }
+
     function recalc() {
         let subtotal = 0;
         document.querySelectorAll('#itemsBody .item-row').forEach(row => {
@@ -789,12 +888,14 @@ document.addEventListener('DOMContentLoaded', function () {
         let vat = 0;
         let total = subtotal;
         let grossPrice = 0;
+        let baseForWht = subtotal;
 
         if (useVat) {
             if (inclusive) {
                 total = subtotal;
                 vat = total * 0.07 / 1.07;
                 grossPrice = total - vat;
+                baseForWht = grossPrice;
                 document.getElementById('vatType').value = 'inclusive';
                 document.getElementById('grossPriceRow').classList.remove('d-none');
             } else {
@@ -808,11 +909,23 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('grossPriceRow').classList.add('d-none');
         }
 
+        const wht = computeWht(baseForWht);
+        const netPay = total - wht;
+        const isHire = document.getElementById('purchaseDocKind')?.value === 'hire';
+
         document.getElementById('subtotalDisplay').textContent = subtotal.toLocaleString('th-TH', {minimumFractionDigits: 2});
         document.getElementById('vatDisplay').textContent = vat.toLocaleString('th-TH', {minimumFractionDigits: 2});
         document.getElementById('totalDisplay').textContent = total.toLocaleString('th-TH', {minimumFractionDigits: 2});
         if (inclusive && useVat) {
             document.getElementById('grossPriceDisplay').textContent = grossPrice.toLocaleString('th-TH', {minimumFractionDigits: 2});
+        }
+        const whtRow = document.getElementById('whtRow');
+        const netPayRow = document.getElementById('netPayRow');
+        if (whtRow && netPayRow) {
+            whtRow.classList.toggle('d-none', !isHire);
+            netPayRow.classList.toggle('d-none', !isHire);
+            document.getElementById('whtDisplay').textContent = (-wht).toLocaleString('th-TH', {minimumFractionDigits: 2});
+            document.getElementById('netPayDisplay').textContent = netPay.toLocaleString('th-TH', {minimumFractionDigits: 2});
         }
     }
 
@@ -876,8 +989,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const wrap = document.getElementById('cashAccountWrap');
         wrap.classList.toggle('d-none', this.value === 'credit');
     });
+    document.getElementById('purchaseDocKind')?.addEventListener('change', syncDocKindUi);
+    document.getElementById('wht_rate_choice')?.addEventListener('change', syncDocKindUi);
+    document.getElementById('wht_rate')?.addEventListener('input', recalc);
+    document.getElementById('wht_amount')?.addEventListener('input', recalc);
     document.querySelectorAll('#itemsBody .product-select').forEach(initPurchaseProductSelect);
-    recalc();
+    syncDocKindUi();
 
     // Pre-select product / job from URL after purchase modal is shown
     const params = new URLSearchParams(window.location.search);

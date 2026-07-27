@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ใบสั่งซื้อ {{ purchase.pur_no }}</title>
+    <title>{% if purchase.doc_kind == 'hire' %}ใบสั่งจ้าง{% else %}ใบสั่งซื้อ{% endif %} {{ purchase.pur_no }}</title>
     <style>
         body {
             font-family: 'Sarabun', sans-serif;
@@ -131,8 +131,13 @@
     </div>
 
     <div class="header">
+        {% if purchase.doc_kind == 'hire' %}
+        <h1>ใบสั่งจ้าง</h1>
+        <h2>HIRE ORDER</h2>
+        {% else %}
         <h1>ใบสั่งซื้อ</h1>
         <h2>PURCHASE ORDER</h2>
+        {% endif %}
     </div>
 
     <div class="info-box">
@@ -191,6 +196,16 @@
             <div class="label">รวมทั้งสิ้น:</div>
             <div class="value">{{ purchase.total|currency }}</div>
         </div>
+        {% if purchase.withholding_tax %}
+        <div class="row">
+            <div class="label">ภาษีหัก ณ ที่จ่าย:</div>
+            <div class="value">-{{ purchase.withholding_tax|currency }}</div>
+        </div>
+        <div class="row" style="font-size: 16px;">
+            <div class="label">จ่ายสุทธิ:</div>
+            <div class="value">{{ purchase.net_payable|currency }}</div>
+        </div>
+        {% endif %}
     </div>
 
     {% if purchase.note %}

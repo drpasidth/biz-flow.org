@@ -232,7 +232,7 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
                   'tax_rate', 'gross_amount', 'withheld_amount',
                   'payer_name', 'payer_tax_id', 'payer_branch_code', 'payer_address',
                   'payee_name', 'payee_tax_id', 'payee_branch_code', 'payee_address',
-                  'payer_condition', 'note']
+                  'payer_condition', 'note', 'show_signature', 'show_stamp']
         widgets = {
             'certificate_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
             'payment_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
@@ -259,6 +259,8 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
             'payee_address': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
             'payer_condition': forms.RadioSelect(attrs={'class': 'form-check-input'}),
             'note': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
+            'show_signature': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'show_stamp': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
     def clean_payer_tax_id(self):
