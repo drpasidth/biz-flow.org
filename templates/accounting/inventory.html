@@ -497,7 +497,7 @@
                 </form>
                 <div class="table-responsive">
                     <table class="table table-striped table-hover align-middle mb-0">
-                        <thead><tr><th>วันที่</th><th>สินค้า</th><th>ประเภท</th><th>จำนวน</th><th>ต้นทุน</th><th>อ้างอิง</th><th>หมายเหตุ</th></tr></thead>
+                        <thead><tr><th>วันที่</th><th>สินค้า</th><th>ประเภท</th><th>จำนวน</th><th>ต้นทุน</th><th>Lot/Batch</th><th>อ้างอิง</th><th>หมายเหตุ</th></tr></thead>
                         <tbody>
                         {% for move in moves %}
                             <tr>
@@ -506,11 +506,12 @@
                                 <td>{{ move.get_move_type_display }}</td>
                                 <td>{{ move.qty }}</td>
                                 <td>{{ move.cost|currency }}</td>
+                                <td>{% if move.lot_number %}{{ move.lot_number }}{% else %}<span class="text-muted">-</span>{% endif %}</td>
                                 <td>{{ move.ref_type }} {{ move.ref_id }}</td>
                                 <td>{{ move.note }}</td>
                             </tr>
                         {% empty %}
-                            <tr><td colspan="7" class="text-center text-muted">
+                            <tr><td colspan="8" class="text-center text-muted">
                                 {% if selected_move_products or moves_date_filter != 'all' %}
                                 ไม่พบความเคลื่อนไหวตามเงื่อนไขที่เลือก
                                 {% else %}

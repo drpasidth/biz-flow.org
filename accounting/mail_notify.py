@@ -800,7 +800,7 @@ def notify_online_order_slip_uploaded(*, order, tenant, request=None):
 
     admin_recipients = get_online_order_admin_emails(tenant)
     if admin_recipients:
-        payment_url = f'{site}/{tenant.slug}/sales/online/payment/{order.id}/'
+        payment_url = f'{site}/{tenant.slug}/online/payment/{order.id}/'
         subject = f'[{store_name}] ออเดอร์ใหม่รออนุมัติ {order_no}'
         text_body = (
             f'มีออเดอร์ออนไลน์อัปโหลดสลิปแล้ว รออนุมัติ\n\n'

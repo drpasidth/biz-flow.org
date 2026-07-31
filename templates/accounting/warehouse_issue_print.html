@@ -1,0 +1,139 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ invoice.inv_no }} — {{ doc_title_th }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { font-family: "Sarabun", Arial, sans-serif; background: #f8fafc; color: #111827; }
+        @page { size: A4; margin: 12mm; }
+        html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .container { max-width: 980px; }
+        .slip { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 28px 32px; }
+        .slip + .slip { margin-top: 24px; }
+        .title-primary { color: {{ accent_color }}; }
+        .meta-box { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 8px; padding: 12px 14px; }
+        .doc-table thead th { background: {{ accent_color }}; color: #fff; font-size: 13px; }
+        .doc-table td, .doc-table th { padding: 10px 8px; vertical-align: middle; }
+        .storage-cell { font-weight: 700; color: #0f766e; }
+        .signature-line { border-top: 1px solid #94a3b8; margin-top: 56px; padding-top: 8px; text-align: center; min-width: 160px; }
+        .page-break { page-break-after: always; break-after: page; }
+        .slip-count-badge { font-size: 13px; }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #fff !important; margin: 0 !important; }
+            .container { max-width: 100% !important; width: 100% !important; padding: 0 !important; }
+            .slip { border: 0 !important; border-radius: 0 !important; padding: 0 !important; box-shadow: none !important; margin: 0 !important; }
+            .slip + .slip { margin-top: 0 !important; }
+            .doc-table thead th { background: {{ accent_color }} !important; color: #fff !important; }
+            .meta-box { background: #f0fdfa !important; }
+        }
+    </style>
+</head>
+<body>
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-2">
+        <a href="{{ back_url }}" class="btn btn-outline-secondary">← ย้อนกลับ</a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% if slip_count > 1 %}
+            <span class="badge text-bg-warning slip-count-badge">แยก {{ slip_count }} ใบ ตามคลัง</span>
+            {% else %}
+            <span class="badge text-bg-success slip-count-badge">คลังเดียวกัน — พิมพ์ใบเดียว</span>
+            {% endif %}
+            <button onclick="window.print()" class="btn btn-success">🖨️ พิมพ์ใบเบิกของ</button>
+        </div>
+    </div>
+
+    {% for slip in slips %}
+    <div class="slip {% if not forloop.last %}page-break{% endif %}">
+        <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div>
+                {% include "accounting/_doc_logo.html" %}
+                <div class="fw-bold fs-5">{{ company_settings.company_name|default:company_print.name_th|default:'บริษัท' }}</div>
+                <div class="small text-muted" style="white-space: pre-line;">{{ company_settings.address|default:'' }}</div>
+                <div class="small text-muted">โทร {{ company_settings.phone|default:'-' }}</div>
+            </div>
+            <div class="text-end">
+                <div class="h3 mb-1 title-primary fw-bold">{{ doc_title_th }}</div>
+                <div class="text-muted small">{{ doc_title_en }}</div>
+                {% if slip_count > 1 %}
+                <div class="mt-2"><span class="badge text-bg-secondary">ใบที่ {{ forloop.counter }} / {{ slip_count }}</span></div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <div class="meta-box h-100">
+                    <div class="small text-muted mb-1">คลังที่เบิก / Location</div>
+                    <div class="fw-bold fs-5">{{ slip.warehouse_label }}</div>
+                    {% if slip.warehouse_address %}
+                    <div class="small mt-1" style="white-space: pre-line;">{{ slip.warehouse_address }}</div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="meta-box h-100">
+                    <div class="row g-2 small">
+                        <div class="col-5 text-muted">อ้างอิงใบขาย</div>
+                        <div class="col-7 fw-semibold">{{ invoice.inv_no }}</div>
+                        <div class="col-5 text-muted">วันที่ขาย</div>
+                        <div class="col-7 fw-semibold">{{ invoice.idate }}</div>
+                        <div class="col-5 text-muted">วันที่เบิก</div>
+                        <div class="col-7 fw-semibold">{{ today }}</div>
+                        <div class="col-5 text-muted">ลูกค้า</div>
+                        <div class="col-7 fw-semibold">{{ invoice.customer.name }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered doc-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="width:48px;" class="text-center">#</th>
+                        <th style="width:110px;">รหัส</th>
+                        <th>รายการสินค้า</th>
+                        <th style="width:140px;">ที่จัดเก็บ</th>
+                        <th style="width:90px;" class="text-end">จำนวน</th>
+                        <th style="width:80px;">หน่วย</th>
+                        <th style="width:110px;">หมายเหตุ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in slip.items %}
+                    <tr>
+                        <td class="text-center">{{ forloop.counter }}</td>
+                        <td>{{ row.code|default:'—' }}</td>
+                        <td>{{ row.name }}</td>
+                        <td class="storage-cell">{{ row.storage_location }}</td>
+                        <td class="text-end fw-semibold">{{ row.qty }}</td>
+                        <td>{{ row.unit|default:'—' }}</td>
+                        <td></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7" class="text-center text-muted">ไม่มีรายการ</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="small text-muted mt-2">
+            รวม {{ slip.items|length }} รายการ จากใบขาย {{ invoice.inv_no }}
+            — เรียงตามที่จัดเก็บเพื่อความสะดวกในการเบิก
+        </div>
+
+        <div class="d-flex justify-content-between flex-wrap gap-4 mt-5 px-2">
+            <div class="signature-line">ผู้เบิกของ</div>
+            <div class="signature-line">ผู้จ่ายของ / คลัง</div>
+            <div class="signature-line">ผู้รับของ</div>
+            <div class="signature-line">วันที่</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+</body>
+</html>

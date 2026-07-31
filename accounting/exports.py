@@ -1189,7 +1189,7 @@ def export_stock_moves_excel(moves):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Stock Movements'
-    ws.append(['วันที่', 'สินค้า', 'ประเภท', 'จำนวน', 'ต้นทุน', 'อ้างอิง', 'หมายเหตุ'])
+    ws.append(['วันที่', 'สินค้า', 'ประเภท', 'จำนวน', 'ต้นทุน', 'Lot/Batch', 'อ้างอิง', 'หมายเหตุ'])
     for move in moves:
         ws.append([
             str(move.sdate),
@@ -1197,6 +1197,7 @@ def export_stock_moves_excel(moves):
             move.get_move_type_display(),
             float(move.qty),
             float(move.cost),
+            getattr(move, 'lot_number', '') or '',
             f'{move.ref_type} {move.ref_id}'.strip(),
             move.note,
         ])

@@ -6,6 +6,11 @@
     <div>
         <h1 class="mb-0">🛍️ Ecommerce Settings</h1>
         <small class="text-muted">แยกเนื้อหาไทย / อังกฤษ ได้ทุกส่วน — ช่อง EN ว่างจะใช้ข้อความไทยแทน</small>
+        <div class="mt-2 small">
+            URL ร้านค้า:
+            <code id="eshopPublicUrl">/{% if current_tenant %}{{ current_tenant.slug }}{% endif %}/online/</code>
+            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" id="copyEshopUrlBtn">คัดลอก</button>
+        </div>
     </div>
     <div class="d-flex gap-2">
         <a href="{% tenant_url 'accounting:ecommerce_products_manage' %}" class="btn btn-outline-secondary">จัดการสินค้า</a>
@@ -503,4 +508,19 @@
     <div class="text-muted">ยังไม่พร้อมใช้งานหมวดสินค้า (รอ migrate)</div>
     {% endif %}
 </div>
+<script>
+(function () {
+  var btn = document.getElementById('copyEshopUrlBtn');
+  var el = document.getElementById('eshopPublicUrl');
+  if (!btn || !el) return;
+  var absolute = window.location.origin + el.textContent.trim();
+  el.textContent = absolute;
+  btn.addEventListener('click', function () {
+    navigator.clipboard.writeText(absolute).then(function () {
+      btn.textContent = 'คัดลอกแล้ว';
+      setTimeout(function () { btn.textContent = 'คัดลอก'; }, 1500);
+    });
+  });
+})();
+</script>
 {% endblock %}

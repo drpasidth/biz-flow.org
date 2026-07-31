@@ -47,6 +47,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1 class="mb-0">🏪 เจ้าหนี้ / ซื้อสินค้า</h1>
     <div class="d-flex gap-2">
+        <a href="{% tenant_url 'accounting:purchase_orders' %}" class="btn btn-outline-primary">🛒 รายการสั่งซื้อ</a>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#purchaseModal">🛒 สั่งซื้อ</button>
     </div>
 </div>
@@ -67,6 +68,7 @@
                     <th>วันที่</th>
                     <th>ครบกำหนด</th>
                     <th>ผู้จำหน่าย</th>
+                    <th>คลังรับ</th>
                     <th class="text-end">ก่อน VAT</th>
                     <th class="text-end">VAT</th>
                     <th class="text-end">รวมทั้งสิ้น</th>
@@ -92,6 +94,18 @@
                     <td>{{ purchase.pdate|date:"d/m/Y" }}</td>
                     <td>{{ purchase.due_date|date:"d/m/Y" }}</td>
                     <td>{{ purchase.supplier.name }}</td>
+                    <td>
+                        {% if purchase.warehouse %}
+                        <span class="badge text-bg-light border">{{ purchase.warehouse.code }}</span>
+                        {% else %}
+                        <span class="text-muted">-</span>
+                        {% endif %}
+                        {% if purchase.stock_received %}
+                        <div class="small text-success mt-1">รับแล้ว</div>
+                        {% elif purchase.can_receive_stock %}
+                        <div class="small text-warning mt-1">รอรับ</div>
+                        {% endif %}
+                    </td>
                     <td class="text-end">{{ purchase.subtotal|currency }}</td>
                     <td class="text-end">{{ purchase.vat|currency }}</td>
                     <td class="text-end fw-bold">{{ purchase.total|currency }}</td>
@@ -132,8 +146,25 @@
                     </td>
                     <td class="text-center">
                         <div class="d-flex gap-1 justify-content-center flex-wrap">
-                        {% if not purchase.journal %}
-                        <a href="{% tenant_url 'accounting:purchases' %}?pick_accounts={{ purchase.id }}" class="btn btn-sm btn-outline-warning" title="Reset ลงบัญชีใหม่">🔄 Reset ลงบัญชี</a>
+                        {% if purchase.can_receive_stock %}
+                        <button type="button" class="btn btn-sm btn-success"
+                            data-bs-toggle="modal" data-bs-target="#receivePurchaseModal"
+                            data-purchase-id="{{ purchase.id }}"
+                            data-pur-no="{{ purchase.pur_no }}"
+                            data-warehouse-id="{{ purchase.warehouse_id|default:'' }}"
+                            data-item-count="{{ purchase.stockable_count }}"
+                            data-tax-no="{{ purchase.supplier_tax_invoice_no }}"
+                            data-tax-date="{{ purchase.supplier_tax_invoice_date|date:'Y-m-d' }}"
+                            data-items="{{ purchase.stockable_items_json|escape }}">
+                            📦 รับสินค้า / ใบกำกับ
+                        </button>
+                        {% elif purchase.stock_received %}
+                        <span class="badge bg-success">📦 รับแล้ว</span>
+                        {% endif %}
+                        {% if not purchase.journal and purchase.doc_kind == 'hire' %}
+                        <a href="{% tenant_url 'accounting:purchases' %}?pick_accounts={{ purchase.id }}" class="btn btn-sm btn-outline-warning" title="ลงบัญชี">🔄 ลงบัญชี</a>
+                        {% elif not purchase.journal and purchase.supplier_tax_invoice_no and not purchase.stock_received %}
+                        <a href="{% tenant_url 'accounting:purchases' %}?pick_accounts={{ purchase.id }}&also_receive=1" class="btn btn-sm btn-outline-warning" title="เลือกบัญชีแล้วรับสินค้า">🔄 ลงบัญชี</a>
                         {% endif %}
                         <a href="{% tenant_url 'accounting:edit_purchase' purchase.id %}" class="btn btn-sm btn-outline-primary">✏️</a>
                         <button type="button" class="btn btn-sm btn-outline-danger"
@@ -243,6 +274,19 @@
                                 <option value="{{ job.id }}" {% if selected_job_order_id == job.id|stringformat:"s" %}selected{% endif %}>{{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}</option>
                                 {% endfor %}
                             </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">คลังรับสินค้า / Location <span class="text-danger">*</span></label>
+                            <select name="warehouse_id" id="purchaseWarehouseSelect" class="form-select" required>
+                                {% for wh in warehouses %}
+                                <option value="{{ wh.id }}" {% if wh.is_default %}selected{% endif %}>
+                                    {{ wh.code }} — {{ wh.name }}{% if wh.is_default %} (หลัก){% endif %}
+                                </option>
+                                {% empty %}
+                                <option value="">ยังไม่มีคลัง — ตั้งค่าที่ Company Settings</option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text">ลงบัญชีและรับเข้าคลังเมื่อกด <strong>รับสินค้า / ใบกำกับ</strong></div>
                         </div>
                         <div class="col-12" id="purchaseWhtSection" style="display:none;">
                             <input type="hidden" name="use_wht" id="use_wht" value="">
@@ -612,6 +656,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="post_purchase_journal">
                 <input type="hidden" name="purchase_id" value="{{ pending_purchase.id }}">
+                {% if also_receive %}<input type="hidden" name="also_receive" value="1">{% endif %}
                 <div class="modal-header">
                     <h5 class="modal-title">📒 เลือกบัญชีสำหรับ {{ pending_purchase.pur_no }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -620,7 +665,14 @@
                     <p class="text-muted small mb-3">
                         ระบบหาบัญชีอัตโนมัติไม่ครบ — กรุณาเลือกบัญชีจากผังบัญชีสำหรับแต่ละรายการด้านล่าง
                         (ผู้จำหน่าย: {{ pending_purchase.supplier.name }})
+                        {% if also_receive %}<br><strong class="text-success">หลังบันทึกบัญชี ระบบจะรับสินค้าเข้าคลังต่อ</strong>{% endif %}
                     </p>
+                    {% if also_receive %}
+                    <div class="mb-3">
+                        <label class="form-label">Lot / Batch number <span class="text-muted fw-normal">(ถ้ามี)</span></label>
+                        <input type="text" name="lot_number" class="form-control" maxlength="100" placeholder="ระบุเมื่อรับสินค้าเข้าคลัง" autocomplete="off">
+                    </div>
+                    {% endif %}
                     {% for role in pending_journal_roles %}
                     <div class="mb-3">
                         <label class="form-label fw-semibold">{{ role.label }}</label>
@@ -648,6 +700,102 @@
     </div>
 </div>
 {% endif %}
+
+<!-- Receive Purchase Stock Modal -->
+<div class="modal fade" id="receivePurchaseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form method="post" id="receivePurchaseForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="receive_purchase">
+                <input type="hidden" name="purchase_id" id="receivePurchaseId" value="">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">📦 รับสินค้า + ใบกำกับภาษี / ลงบัญชี</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">
+                        ใบสั่งซื้อ <strong id="receivePurNo"></strong>
+                        — สินค้าคงคลัง <strong id="receiveItemCount"></strong> รายการ
+                    </p>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">เลขที่ใบกำกับภาษีซื้อ <span class="text-danger">*</span></label>
+                            <input type="text" name="supplier_tax_invoice_no" id="receiveTaxNo" class="form-control" required placeholder="เช่น INV-001">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">วันที่ใบกำกับภาษีซื้อ <span class="text-danger">*</span></label>
+                            <input type="date" name="supplier_tax_invoice_date" id="receiveTaxDate" class="form-control" required value="{{ today|date:'Y-m-d' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">คลังรับสินค้า / Location <span class="text-danger">*</span></label>
+                            <select name="warehouse_id" id="receiveWarehouseSelect" class="form-select" required>
+                                {% for wh in warehouses %}
+                                <option value="{{ wh.id }}" {% if wh.is_default %}selected{% endif %}>
+                                    {{ wh.code }} — {{ wh.name }}{% if wh.is_default %} (หลัก){% endif %}
+                                </option>
+                                {% empty %}
+                                <option value="">ยังไม่มีคลัง — ตั้งค่าที่ Company Settings</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">วันที่รับสินค้า</label>
+                            <input type="date" name="receive_date" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Lot / Batch number <span class="text-muted fw-normal">(ถ้ามี)</span></label>
+                            <input type="text" name="lot_number" id="receiveLotNumber" class="form-control" maxlength="100" placeholder="ใช้ร่วมทุกรายการ หรือระบุทีละรายการด้านล่าง" autocomplete="off">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">การชำระ</label>
+                            <select name="payment_type" id="receivePaymentType" class="form-select">
+                                <option value="credit">เครดิต (เจ้าหนี้)</option>
+                                <option value="เงินสด">เงินสด</option>
+                                <option value="โอนเงิน">โอนเงิน</option>
+                                <option value="เช็ค">เช็ค</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 d-none" id="receiveCashAccountWrap">
+                            <label class="form-label">บัญชีจ่ายเงิน</label>
+                            <select name="cash_account_code" class="form-select">
+                                {% for acc in cash_accounts %}
+                                <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3 d-none" id="receiveLotItemsWrap">
+                        <label class="form-label mb-1">Lot / Batch รายสินค้า <span class="text-muted fw-normal">(ไม่บังคับ)</span></label>
+                        <div class="table-responsive border rounded">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>สินค้า</th>
+                                        <th class="text-end" style="width:7rem">จำนวน</th>
+                                        <th style="width:40%">Lot / Batch</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="receiveLotItemsBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="form-text">ถ้าไม่กรอกรายสินค้า ระบบใช้ค่า Lot / Batch ด้านบนกับทุกรายการ</div>
+                    </div>
+                    {% with account_fields=purchase_account_fields account_fields_collapsible=True %}
+                    {% include 'accounting/_account_fields.html' %}
+                    {% endwith %}
+                    <div class="alert alert-light border small mb-0">
+                        ระบบจะลงบัญชีซื้อตามวันที่ใบกำกับภาษี รับสินค้าเข้าคลังที่เลือก และบันทึก Lot/Batch (ถ้ามี) ในความเคลื่อนไหวสต็อก
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-success">ยืนยันรับสินค้าและลงบัญชี</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <!-- Delete Confirmation Modal -->
 <div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
@@ -677,6 +825,67 @@ document.getElementById('deleteModal').addEventListener('show.bs.modal', functio
     const btn = e.relatedTarget;
     document.getElementById('deleteNo').textContent = btn.dataset.no;
     document.getElementById('deleteForm').action = btn.dataset.url;
+});
+document.getElementById('receivePurchaseModal').addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    if (!btn) return;
+    document.getElementById('receivePurchaseId').value = btn.dataset.purchaseId || '';
+    document.getElementById('receivePurNo').textContent = btn.dataset.purNo || '';
+    document.getElementById('receiveItemCount').textContent = btn.dataset.itemCount || '0';
+    const whSelect = document.getElementById('receiveWarehouseSelect');
+    const preferred = btn.dataset.warehouseId || '';
+    if (whSelect && preferred) {
+        whSelect.value = preferred;
+    }
+    const taxNo = document.getElementById('receiveTaxNo');
+    const taxDate = document.getElementById('receiveTaxDate');
+    if (taxNo) taxNo.value = btn.dataset.taxNo || '';
+    if (taxDate && btn.dataset.taxDate) taxDate.value = btn.dataset.taxDate;
+    const lotInput = document.getElementById('receiveLotNumber');
+    if (lotInput) lotInput.value = '';
+    const wrap = document.getElementById('receiveLotItemsWrap');
+    const body = document.getElementById('receiveLotItemsBody');
+    if (wrap && body) {
+        body.innerHTML = '';
+        let items = [];
+        try {
+            items = JSON.parse(btn.dataset.items || '[]');
+        } catch (err) {
+            items = [];
+        }
+        if (items.length) {
+            wrap.classList.remove('d-none');
+            items.forEach(function (item) {
+                const tr = document.createElement('tr');
+                const nameTd = document.createElement('td');
+                const nameDiv = document.createElement('div');
+                nameDiv.className = 'fw-semibold';
+                nameDiv.textContent = (item.code ? item.code + ' — ' : '') + (item.name || '—');
+                nameTd.appendChild(nameDiv);
+                const qtyTd = document.createElement('td');
+                qtyTd.className = 'text-end text-nowrap';
+                qtyTd.textContent = (item.qty || '') + (item.unit ? ' ' + item.unit : '');
+                const lotTd = document.createElement('td');
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'form-control form-control-sm';
+                input.name = 'lot_item_' + item.id;
+                input.maxLength = 100;
+                input.placeholder = 'Lot / Batch';
+                input.autocomplete = 'off';
+                lotTd.appendChild(input);
+                tr.appendChild(nameTd);
+                tr.appendChild(qtyTd);
+                tr.appendChild(lotTd);
+                body.appendChild(tr);
+            });
+        } else {
+            wrap.classList.add('d-none');
+        }
+    }
+});
+document.getElementById('receivePaymentType')?.addEventListener('change', function () {
+    document.getElementById('receiveCashAccountWrap')?.classList.toggle('d-none', this.value === 'credit');
 });
 </script>
 {% endblock %}

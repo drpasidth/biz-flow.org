@@ -61,6 +61,7 @@ MESSAGES = {
     'nav.credit_debit_notes': {'th': '📋 เครดิต/เดบิตโน้ต', 'en': '📋 Credit/Debit Notes'},
     'nav.tax_reports_sales': {'th': '🧾 รายงานภาษีขาย', 'en': '🧾 Output VAT Reports'},
     'nav.purchases': {'th': '🏪 เจ้าหนี้/ซื้อ', 'en': '🏪 Purchases'},
+    'nav.purchase_orders': {'th': '🛒 รายการสั่งซื้อ', 'en': '🛒 Purchase Orders'},
     'nav.electricity_bills': {'th': '⚡ ค่าไฟฟ้า (KWH)', 'en': '⚡ Electricity (KWH)'},
     'nav.tax_reports_purchase': {'th': '🧾 รายงานภาษีซื้อ', 'en': '🧾 Input VAT Reports'},
     'nav.job_orders': {'th': '🏭 ใบสั่งงาน', 'en': '🏭 Job Orders'},

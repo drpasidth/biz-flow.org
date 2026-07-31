@@ -1,0 +1,16 @@
+---
+description: Auto-deploy accounting_2-pos code changes to cloud ecommerce after edits
+alwaysApply: true
+---
+
+# Cloud deploy after code changes
+
+When changing code in this repo (`accounting_2-pos`) that affects the live app:
+
+1. After finishing the code change (and local migrate/check if needed), **deploy to cloud without waiting for the user to ask**.
+2. Target: `178.128.92.242` → `/var/www/accounting_ecommerce/` (gunicorn `gunicorn-accounting_ecommerce`, port 3014).
+3. Prefer `python scripts/deploy_purchase_receive_to_cloud.py` or update that script’s `FILES` list to include the files you changed, then run it.
+4. Always upload changed `.py` / templates / migrations, run `migrate` on the server when migrations were added, restart gunicorn, and verify HTTP 200 on `:3014`.
+5. Tell the user briefly that cloud deploy succeeded (or failed with the error).
+
+Do **not** deploy unrelated media, secrets, venv, or local-only scratch files.

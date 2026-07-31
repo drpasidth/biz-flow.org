@@ -17,7 +17,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
             <h1 class="h3 mb-1">จัดการแพ็กเกจ</h1>
-            <p class="text-muted mb-0">เลือกฟีเจอร์สำหรับ Starter / Business / Enterprise — ผู้เช่าจะใช้ได้เฉพาะฟีเจอร์ในแพ็กเกจ</p>
+            <p class="text-muted mb-0">Superuser สามารถสร้าง / แก้ไขแพ็กเกจและเลือกฟีเจอร์ได้ — ผู้เช่าจะใช้ได้เฉพาะฟีเจอร์ในแพ็กเกจ</p>
         </div>
         <div class="d-flex gap-2">
             <a href="{% url 'tenants' %}" class="btn btn-outline-secondary">Tenants</a>
@@ -27,9 +27,102 @@
 
     {% if messages %}
         {% for message in messages %}
-            <div class="alert alert-info">{{ message }}</div>
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
         {% endfor %}
     {% endif %}
+
+    <div class="card pkg-card mb-4 border-primary">
+        <div class="card-header bg-white">
+            <strong class="fs-5">➕ เพิ่มแพ็กเกจใหม่</strong>
+        </div>
+        <div class="card-body">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_package">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label">รหัสแพ็กเกจ (code)</label>
+                        <input type="text" name="code" class="form-control" required
+                               pattern="[a-z][a-z0-9_-]{1,29}"
+                               placeholder="เช่น pro, partner, ecommerce">
+                        <div class="form-text">a-z ขึ้นต้น · ใช้ a-z 0-9 _ -</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">ชื่อแพ็กเกจ</label>
+                        <input type="text" name="name" class="form-control" required placeholder="เช่น Pro">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">คำโปรย</label>
+                        <input type="text" name="tagline" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">ป้ายราคา</label>
+                        <input type="text" name="price_label" class="form-control" placeholder="฿999/ปี">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">ราคาชำระ (บาท)</label>
+                        <input type="number" name="price_amount" class="form-control" min="0" step="0.01" value="0">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">ผู้ใช้สูงสุด</label>
+                        <input type="number" name="max_users" class="form-control" min="1" value="5">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">ทดลองใช้ (วัน)</label>
+                        <input type="number" name="trial_days" class="form-control" min="0" value="0">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">อายุหลังชำระ (วัน)</label>
+                        <input type="number" name="subscription_days" class="form-control" min="1" value="365">
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label">ลำดับ</label>
+                        <input type="number" name="sort_order" class="form-control" value="{{ next_sort }}">
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end gap-3 pb-2">
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" name="is_featured">
+                            แนะนำ
+                        </label>
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" name="is_active" checked>
+                            แสดง
+                        </label>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">หมายเหตุราคา</label>
+                        <input type="text" name="price_note" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">รายละเอียด</label>
+                        <input type="text" name="description" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">จุดเด่นหน้าเว็บ (หนึ่งบรรทัดต่อข้อ)</label>
+                        <textarea name="highlight_features" class="form-control" rows="3"></textarea>
+                    </div>
+                </div>
+
+                <h6 class="mb-2">ฟีเจอร์ในแพ็กเกจ</h6>
+                {% for group in feature_groups %}
+                <div class="mb-3">
+                    <div class="fw-semibold text-secondary small mb-1">{{ group.label }}</div>
+                    <div class="feature-grid">
+                        {% for feat in group.features %}
+                        <label class="form-check">
+                            <input type="checkbox" class="form-check-input" name="feature_{{ feat.key }}"
+                                   {% if feat.key == 'dashboard' %}checked onclick="return false;"{% endif %}>
+                            {{ feat.label }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+
+                <button type="submit" class="btn btn-success">สร้างแพ็กเกจ</button>
+            </form>
+        </div>
+    </div>
 
     {% for row in package_rows %}
     {% with pkg=row.package %}
@@ -42,12 +135,22 @@
                 {% if pkg.trial_days %}<span class="badge text-bg-warning">ทดลอง {{ pkg.trial_days }} วัน</span>{% endif %}
                 <div class="small text-muted">ผู้เช่าที่ใช้แพ็กเกจนี้: {{ row.tenant_count }} · ฟีเจอร์: {{ row.enabled|length }}</div>
             </div>
-            <form method="post" class="d-inline">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="reset_features">
-                <input type="hidden" name="package_id" value="{{ pkg.id }}">
-                <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('รีเซ็ตฟีเจอร์เป็นค่าเริ่มต้น?')">รีเซ็ตฟีเจอร์</button>
-            </form>
+            <div class="d-flex gap-2">
+                <form method="post" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset_features">
+                    <input type="hidden" name="package_id" value="{{ pkg.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('รีเซ็ตฟีเจอร์เป็นค่าเริ่มต้น?')">รีเซ็ตฟีเจอร์</button>
+                </form>
+                {% if row.tenant_count == 0 %}
+                <form method="post" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_package">
+                    <input type="hidden" name="package_id" value="{{ pkg.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('ลบแพ็กเกจ {{ pkg.name }}?')">ลบ</button>
+                </form>
+                {% endif %}
+            </div>
         </div>
         <div class="card-body">
             <form method="post">
@@ -69,8 +172,20 @@
                         <input type="text" name="price_label" class="form-control" value="{{ pkg.price_label }}">
                     </div>
                     <div class="col-md-2">
+                        <label class="form-label">ราคาชำระ (บาท)</label>
+                        <input type="number" name="price_amount" class="form-control" min="0" step="0.01" value="{{ pkg.price_amount }}">
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label">ผู้ใช้สูงสุด</label>
+                        <input type="number" name="max_users" class="form-control" min="1" value="{{ pkg.max_users }}">
+                    </div>
+                    <div class="col-md-2">
                         <label class="form-label">ทดลองใช้ (วัน)</label>
                         <input type="number" name="trial_days" class="form-control" min="0" value="{{ pkg.trial_days }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">อายุหลังชำระ (วัน)</label>
+                        <input type="number" name="subscription_days" class="form-control" min="1" value="{{ pkg.subscription_days }}">
                     </div>
                     <div class="col-md-1">
                         <label class="form-label">ลำดับ</label>
@@ -123,7 +238,7 @@
     </div>
     {% endwith %}
     {% empty %}
-    <div class="alert alert-warning">ยังไม่มีแพ็กเกจ — รัน migration ก่อน</div>
+    <div class="alert alert-warning">ยังไม่มีแพ็กเกจ — สร้างด้านบน หรือรัน migration</div>
     {% endfor %}
 </div>
 </body>

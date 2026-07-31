@@ -83,6 +83,7 @@ def record_stock_move(
     ref_type='',
     ref_id='',
     note='',
+    lot_number='',
     warehouse=None,
     transfer_warehouse=None,
     update_product_cost=False,
@@ -139,6 +140,7 @@ def record_stock_move(
         cost=unit_cost,
         ref_type=ref_type or '',
         ref_id=ref_id or '',
+        lot_number=(lot_number or '').strip()[:100],
         note=note or '',
     )
 

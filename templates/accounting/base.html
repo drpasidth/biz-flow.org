@@ -387,6 +387,7 @@
                         <span class="nav-group-chevron" aria-hidden="true">▼</span>
                     </button>
                     <div class="nav-group-items">
+                        {% if nav_can.purchase_orders %}<a href="{% tenant_url 'accounting:purchase_orders' %}" class="nav-link {% if section == 'purchase_orders' %}active{% endif %}">{% ui "nav.purchase_orders" %}</a>{% endif %}
                         {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui "nav.purchases" %}</a>{% endif %}
                         {% if nav_can.electricity_bills %}<a href="{% tenant_url 'accounting:electricity_bills' %}" class="nav-link {% if section == 'electricity_bills' %}active{% endif %}">{% ui "nav.electricity_bills" %}</a>{% endif %}
                         {% if nav_can.tax_reports %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui "nav.tax_reports_purchase" %}</a>{% endif %}

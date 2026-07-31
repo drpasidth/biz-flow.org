@@ -42,6 +42,7 @@
                             <button type="button" class="btn btn-sm btn-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')">ลบ</button>
                             <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:billing_note_print' invoice.id %}" target="_blank">ใบวางบิล</a>
                             <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}" target="_blank">ใบส่งของ</a>
+                            <a class="btn btn-sm btn-outline-teal" href="{% tenant_url 'accounting:warehouse_issue_print' invoice.id %}" target="_blank" style="border-color:#0f766e;color:#0f766e;">ใบเบิกของ</a>
                             <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:invoice_print' invoice.id %}" target="_blank">ใบกำกับภาษี</a>
                             {% with receipt=invoice.receipt_set.first %}
                                 {% if receipt %}

@@ -1,7 +1,7 @@
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
+from django.views.static import serve
 from accounting.views import (
     tenants_view,
     tenant_export_sql_view,
@@ -37,4 +37,6 @@ urlpatterns = [
     path('register/google/', register_google_view, name='register_google'),
     path('', home_view, name='home'),
     path('', include('accounting.urls')),
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    # Serve uploads even when DEBUG=False (gunicorn has no nginx for /media/)
+    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
+]

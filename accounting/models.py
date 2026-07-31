@@ -970,6 +970,10 @@ class StockMove(models.Model):
     cost = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     ref_type = models.CharField(max_length=50, blank=True)
     ref_id = models.CharField(max_length=50, blank=True)
+    lot_number = models.CharField(
+        max_length=100, blank=True, default='',
+        verbose_name='Lot / Batch number',
+    )
     note = models.CharField(max_length=255, blank=True)
 
     class Meta:
@@ -1143,7 +1147,10 @@ class Package(models.Model):
         CODE_ENTERPRISE: 20,
     }
 
-    code = models.CharField(max_length=30, unique=True, choices=CODE_CHOICES, verbose_name='รหัสแพ็กเกจ')
+    code = models.CharField(
+        max_length=30, unique=True, verbose_name='รหัสแพ็กเกจ',
+        help_text='เช่น starter, business, enterprise หรือรหัสใหม่ที่กำหนดเอง (a-z, 0-9, _, -)',
+    )
     name = models.CharField(max_length=100, verbose_name='ชื่อแพ็กเกจ')
     tagline = models.CharField(max_length=255, blank=True, default='', verbose_name='คำโปรย')
     description = models.TextField(blank=True, default='', verbose_name='รายละเอียด')
@@ -1157,7 +1164,7 @@ class Package(models.Model):
     max_users = models.PositiveIntegerField(
         default=3,
         verbose_name='จำนวนผู้ใช้สูงสุด',
-        help_text='Starter 3 / Business 10 / Enterprise 20',
+        help_text='Starter 3 / Business 10 / Enterprise 20 (หรือกำหนดเอง)',
     )
     trial_days = models.PositiveIntegerField(default=0, verbose_name='ทดลองใช้ (วัน)')
     subscription_days = models.PositiveIntegerField(
@@ -1723,6 +1730,10 @@ class Invoice(models.Model):
         'JobOrder', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='invoices', verbose_name='ใบสั่งงาน',
     )
+    warehouse = models.ForeignKey(
+        'Warehouse', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='invoices', verbose_name='คลังตัดสต็อก / Location',
+    )
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
@@ -1759,6 +1770,10 @@ class Invoice(models.Model):
 class InvoiceItem(models.Model):
     invoice = models.ForeignKey(Invoice, related_name='items', on_delete=models.CASCADE)
     product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.SET_NULL)
+    warehouse = models.ForeignKey(
+        'Warehouse', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='invoice_items', verbose_name='คลังตัดสต็อก / Location',
+    )
     line_no = models.CharField(max_length=30, blank=True, default='', verbose_name='หมายเลขหัวข้อ')
     description = models.CharField(max_length=255)
     unit = models.CharField(max_length=50, blank=True, default='', verbose_name='หน่วย')
@@ -1797,6 +1812,16 @@ class Purchase(models.Model):
     job_order = models.ForeignKey(
         'JobOrder', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='purchases', verbose_name='ใบสั่งงาน',
+    )
+    warehouse = models.ForeignKey(
+        'Warehouse', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='purchases', verbose_name='คลังรับสินค้า / Location',
+    )
+    stock_received = models.BooleanField(
+        default=False, verbose_name='รับสินค้าเข้าคลังแล้ว',
+    )
+    received_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='วันเวลารับสินค้า',
     )
     doc_kind = models.CharField(
         max_length=20, choices=DOC_KIND_CHOICES, default='purchase',
