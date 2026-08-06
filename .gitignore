@@ -54,3 +54,7 @@ admin/
 deploy_scp.ps1
 *.bak
 *.orig
+
+# Office lock files
+~$*
+**/~$*
