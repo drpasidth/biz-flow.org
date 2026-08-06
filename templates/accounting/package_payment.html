@@ -1,0 +1,169 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="mb-1">💳 ชำระเงินแพ็กเกจ {{ package.name }}</h1>
+        <div class="text-muted small">{{ billing_info.label }}</div>
+    </div>
+    <a href="{% tenant_url 'accounting:package_renew' %}" class="btn btn-outline-secondary btn-sm">← กลับเลือกแพ็กเกจ</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card panel h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">สรุปรายการ</h2>
+                <div class="d-flex justify-content-between mb-2">
+                    <span>แพ็กเกจ</span>
+                    <strong>{{ package.name }}</strong>
+                </div>
+                {% if current_package %}
+                <div class="d-flex justify-content-between mb-2 small text-muted">
+                    <span>แพ็กเกจปัจจุบัน</span>
+                    <span>{{ current_package.name }}</span>
+                </div>
+                {% endif %}
+                {% if billing_info.list_price %}
+                <div class="d-flex justify-content-between mb-2 small">
+                    <span>ราคาเต็ม</span>
+                    <span>{{ billing_info.list_price|currency }}</span>
+                </div>
+                {% endif %}
+                {% if billing_info.credit %}
+                <div class="d-flex justify-content-between mb-2 small text-success">
+                    <span>เครดิตแพ็กเกจเดิม</span>
+                    <span>- {{ billing_info.credit|currency }}</span>
+                </div>
+                {% endif %}
+                <hr>
+                <div class="d-flex justify-content-between align-items-end">
+                    <span class="fw-semibold">ยอดชำระ</span>
+                    <span class="fs-3 fw-bold text-primary">{{ amount|currency }}</span>
+                </div>
+                {% if expiry_date and not billing_info.extend_period %}
+                <div class="small text-muted mt-2">อัปเกรดส่วนต่าง — คงวันหมดอายุเดิมถึง {{ expiry_date|date:"d/m/Y" }}</div>
+                {% elif billing_info.extend_period %}
+                <div class="small text-muted mt-2">หลังอนุมัติ จะต่ออายุ {{ period_days }} วัน</div>
+                {% endif %}
+
+                <div class="mt-4 p-3 rounded bg-light border small">
+                    <div class="fw-semibold mb-1">ผู้รับเงิน — {{ billing_company_name|default:"-" }}</div>
+                    {% if billing_tax_id %}<div>เลขผู้เสียภาษี {{ billing_tax_id }}</div>{% endif %}
+                    {% if billing_address %}<div style="white-space:pre-line;">{{ billing_address }}</div>{% endif %}
+
+                    {% if has_bank_details %}
+                    <div class="mt-2 pt-2 border-top">
+                        <div class="fw-semibold text-primary">โอนเข้าบัญชีธนาคาร</div>
+                        {% if billing_bank_name %}<div>ธนาคาร {{ billing_bank_name }}{% if billing_bank_branch %} สาขา {{ billing_bank_branch }}{% endif %}</div>{% endif %}
+                        {% if billing_bank_account_no %}<div>เลขที่บัญชี <strong class="fs-6">{{ billing_bank_account_no }}</strong></div>{% endif %}
+                        {% if billing_bank_account_name %}<div>ชื่อบัญชี {{ billing_bank_account_name }}</div>{% endif %}
+                    </div>
+                    {% endif %}
+
+                    <div class="mt-2 pt-2 border-top">
+                        <div>PromptPay: <strong>{{ qr_promptpay_display }}</strong></div>
+                        {% if promptpay_account_name %}<div>ชื่อบัญชี: {{ promptpay_account_name }}</div>{% endif %}
+                    </div>
+                </div>
+
+                <div class="mt-3 p-3 rounded border bg-white text-center">
+                    <div class="fw-semibold mb-2 small">สแกน QR ชำระเงิน</div>
+                    {% if qr_data_uri %}
+                    <img src="{{ qr_data_uri }}" alt="QR ชำระเงิน" class="img-fluid mb-2" style="max-width:220px;">
+                    <div class="small text-muted">ยอด <strong>{{ amount|currency }}</strong> บาท</div>
+                    <div class="small text-muted">PromptPay {{ qr_promptpay_display }}</div>
+                    {% else %}
+                    <div class="alert alert-warning small mb-0 py-2">{{ qr_error|default:"สร้าง QR ไม่สำเร็จ" }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card panel mb-3">
+            <div class="card-body">
+                <h2 class="h5 mb-3">ข้อมูลผู้ชำระ / ออกใบกำกับภาษี</h2>
+                <p class="small text-muted mb-3">
+                    กรอกให้ครบเพื่อบันทึกเป็นลูกค้าและออกใบกำกับภาษีหลังอนุมัติการชำระ
+                    {% if billing_tenant %}· ออกใบกำกับที่ Tenant <code>{{ billing_tenant.slug }}</code>{% else %}· <span class="text-warning">ยังไม่ได้ตั้ง Tenant ออกใบกำกับ (Super Admin)</span>{% endif %}
+                </p>
+                <form method="post" enctype="multipart/form-data" id="paymentForm">
+                    {% csrf_token %}
+                    <div class="row g-3 mb-3">
+                        <div class="col-12">
+                            <label class="form-label">ชื่อบริษัท*</label>
+                            <input type="text" name="payer_company_name" class="form-control {% if payer_errors.payer_company_name %}is-invalid{% endif %}"
+                                   value="{{ payment.payer_company_name }}" required maxlength="255">
+                            {% if payer_errors.payer_company_name %}<div class="invalid-feedback d-block">{{ payer_errors.payer_company_name }}</div>{% endif %}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">ที่อยู่*</label>
+                            <textarea name="payer_address" class="form-control {% if payer_errors.payer_address %}is-invalid{% endif %}" rows="2" required>{{ payment.payer_address }}</textarea>
+                            {% if payer_errors.payer_address %}<div class="invalid-feedback d-block">{{ payer_errors.payer_address }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">เลขนิติบุคคล / เลขผู้เสียภาษี*</label>
+                            <input type="text" name="payer_tax_id" class="form-control {% if payer_errors.payer_tax_id %}is-invalid{% endif %}"
+                                   value="{{ payment.payer_tax_id }}" required maxlength="20" inputmode="numeric">
+                            {% if payer_errors.payer_tax_id %}<div class="invalid-feedback d-block">{{ payer_errors.payer_tax_id }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">ชื่อผู้ติดต่อ*</label>
+                            <input type="text" name="payer_contact_name" class="form-control {% if payer_errors.payer_contact_name %}is-invalid{% endif %}"
+                                   value="{{ payment.payer_contact_name }}" required maxlength="255">
+                            {% if payer_errors.payer_contact_name %}<div class="invalid-feedback d-block">{{ payer_errors.payer_contact_name }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">เบอร์โทร*</label>
+                            <input type="tel" name="payer_phone" class="form-control {% if payer_errors.payer_phone %}is-invalid{% endif %}"
+                                   value="{{ payment.payer_phone }}" required maxlength="50">
+                            {% if payer_errors.payer_phone %}<div class="invalid-feedback d-block">{{ payer_errors.payer_phone }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">อีเมล</label>
+                            <input type="email" name="payer_email" class="form-control" value="{{ payment.payer_email }}" maxlength="254">
+                        </div>
+                    </div>
+                    <button type="submit" name="action" value="save_payer" class="btn btn-outline-secondary btn-sm mb-3">บันทึกข้อมูลผู้ชำระ / ลูกค้า</button>
+                    <button type="submit" name="action" value="request_quotation" class="btn btn-outline-success btn-sm mb-3 ms-1">📄 ขอใบเสนอราคา</button>
+                    {% if payment.quotation_id %}
+                    <a href="{% tenant_url 'accounting:package_quotation_print' payment.id %}" class="btn btn-outline-primary btn-sm mb-3 ms-1" target="_blank">🖨 ดูใบเสนอราคา {{ payment.quotation.quot_no }}</a>
+                    {% endif %}
+
+                    <hr class="my-3">
+                    <h2 class="h5 mb-2">ชำระเงินแล้วอัปโหลดสลิป</h2>
+                    <p class="small text-muted mb-3">
+                        โอนเงินตาม QR / บัญชีธนาคาร / PromptPay ในกล่องสรุปด้านซ้าย
+                        · ยอด <strong>{{ amount|currency }}</strong> บาท
+                    </p>
+
+                    <h2 class="h5 mb-3">อัปโหลดสลิปโอนเงิน</h2>
+                    {% if payment.status == 'pending_approval' %}
+                    <div class="alert alert-info">
+                        ส่งสลิปแล้ว — รอผู้ดูแลอนุมัติ
+                        {% if slip_ok %}
+                        · <a href="{% tenant_url 'accounting:package_payment_slip' payment.id %}" target="_blank">ดูสลิป</a>
+                        {% endif %}
+                        {% if payment.customer %}· ลูกค้า {{ payment.customer.code }}{% endif %}
+                    </div>
+                    {% endif %}
+                    <div class="mb-3">
+                        <label class="form-label">ไฟล์สลิป (รูปภาพหรือ PDF)</label>
+                        <input type="file" name="slip" class="form-control" accept="image/*,.pdf" {% if payment.status != 'pending_approval' %}required{% endif %}>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">หมายเหตุ (ถ้ามี)</label>
+                        <textarea name="note" class="form-control" rows="2" maxlength="500">{{ payment.note }}</textarea>
+                    </div>
+                    <button type="submit" name="action" value="upload_slip" class="btn btn-primary">
+                        {% if payment.status == 'pending_approval' %}อัปโหลดสลิปใหม่{% else %}ส่งสลิปเพื่อรออนุมัติ{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -38,7 +38,31 @@
                                 <button type="submit" class="btn btn-sm btn-outline-warning" title="ลงบัญชีใหม่เพราะครั้งก่อนไม่สำเร็จ">🔄 Reset ลงบัญชี</button>
                             </form>
                             {% endif %}
-                            <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:edit_invoice' invoice.id %}">แก้ไข</a>
+                            <div class="btn-group">
+                                <button type="button" class="btn btn-sm btn-warning dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                                    แก้ไข
+                                </button>
+                                <ul class="dropdown-menu">
+                                    <li>
+                                        <a class="dropdown-item" href="{% tenant_url 'accounting:edit_invoice' invoice.id %}">
+                                            📄 ใบกำกับภาษี ({{ invoice.inv_no }})
+                                        </a>
+                                    </li>
+                                    {% with receipt=invoice.receipt_set.first %}
+                                    {% if receipt %}
+                                    <li>
+                                        <a class="dropdown-item" href="{% tenant_url 'accounting:edit_receipt' receipt.id %}">
+                                            🧾 ใบเสร็จรับเงิน ({{ receipt.rec_no }})
+                                        </a>
+                                    </li>
+                                    {% else %}
+                                    <li>
+                                        <span class="dropdown-item-text text-muted small">ยังไม่มีใบเสร็จรับเงิน</span>
+                                    </li>
+                                    {% endif %}
+                                    {% endwith %}
+                                </ul>
+                            </div>
                             <button type="button" class="btn btn-sm btn-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')">ลบ</button>
                             <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:billing_note_print' invoice.id %}" target="_blank">ใบวางบิล</a>
                             <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}" target="_blank">ใบส่งของ</a>
@@ -46,6 +70,7 @@
                             <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:invoice_print' invoice.id %}" target="_blank">ใบกำกับภาษี</a>
                             {% with receipt=invoice.receipt_set.first %}
                                 {% if receipt %}
+                                    <a class="btn btn-sm btn-success" href="{% tenant_url 'accounting:receipt_voucher_print' receipt.id %}?back=sales_history" target="_blank" title="พิมพ์ใบสำคัญรับเงิน">ใบสำคัญรับเงิน</a>
                                     <a class="btn btn-sm btn-outline-success" href="{% tenant_url 'accounting:receipt_print' receipt.id %}" target="_blank">ใบเสร็จรับเงิน</a>
                                     {% if not receipt.journal %}
                                     <form method="post" class="d-inline">

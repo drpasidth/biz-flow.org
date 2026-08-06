@@ -13,6 +13,7 @@ from accounting.views import (
 from accounting.package_views import packages_view
 from accounting.contact_views import contact_view, contact_messages_admin_view
 from accounting.package_payment_views import package_payments_admin_view
+from accounting.applicant_views import package_applicants_view, package_applicant_detail_view
 from accounting.registration_views import (
     register_trial_view,
     register_google_view,
@@ -27,6 +28,8 @@ urlpatterns = [
     path('tenants/<int:tenant_id>/import-sql/', tenant_import_sql_view, name='tenant_import_sql'),
     path('packages/', packages_view, name='packages'),
     path('package-payments/', package_payments_admin_view, name='package_payments_admin'),
+    path('applicants/', package_applicants_view, name='package_applicants'),
+    path('applicants/<int:applicant_id>/', package_applicant_detail_view, name='package_applicant_detail'),
     path('contact/', contact_view, name='contact'),
     path('contact-messages/', contact_messages_admin_view, name='contact_messages_admin'),
     path('login/', login_view, name='login'),

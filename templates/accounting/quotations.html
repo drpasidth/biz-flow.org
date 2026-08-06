@@ -30,6 +30,16 @@
     </div>
 </div>
 
+{% if quot_prefill %}
+<div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span>
+        กำลัง<strong>สร้างใบเสนอราคาใหม่</strong> โดยดึงข้อมูลจาก
+        <strong>{{ quot_prefill.source_no }}</strong> มาเติมในฟอร์ม —
+        ยังไม่บันทึกจนกว่าจะกดบันทึก (จะได้เลขที่เอกสารใหม่)
+    </span>
+</div>
+{% endif %}
+
 <!-- Status badges legend -->
 <div class="d-flex gap-2 mb-3 flex-wrap">
     <span class="badge bg-secondary">ร่าง</span>
@@ -93,7 +103,7 @@
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <a class="dropdown-item" href="{% tenant_url 'accounting:duplicate_quotation' q.id %}">
-                                    📋 Duplicate
+                                    📋 สร้างใหม่จากใบนี้
                                 </a>
                             </li>
                             <li>
@@ -171,7 +181,14 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="create_quotation">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title fw-bold">📄 สร้างใบเสนอราคา</h5>
+                <h5 class="modal-title fw-bold">
+                    {% if quot_prefill %}
+                    📄 สร้างใบเสนอราคาใหม่
+                    <span class="fs-6 fw-normal opacity-75">(ข้อมูลจาก {{ quot_prefill.source_no }})</span>
+                    {% else %}
+                    📄 สร้างใบเสนอราคา
+                    {% endif %}
+                </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body px-4">
@@ -189,64 +206,64 @@
                             <select name="customer_id" class="form-select" required>
                                 <option value="">-- เลือกลูกค้า --</option>
                                 {% for c in customers %}
-                                <option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>
+                                <option value="{{ c.id }}" {% if quot_prefill and c.id == quot_prefill.customer_id %}selected{% endif %}>{{ c.code }} — {{ c.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label fw-semibold">วันที่</label>
-                            <input type="date" name="qdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                            <input type="date" name="qdate" class="form-control" value="{% if quot_prefill %}{{ quot_prefill.qdate }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" required>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label fw-semibold">ใช้ได้ถึง</label>
-                            <input type="date" name="valid_until" class="form-control">
+                            <input type="date" name="valid_until" class="form-control" value="{% if quot_prefill %}{{ quot_prefill.valid_until }}{% endif %}">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-semibold">ส่วนลด</label>
                             <div class="input-group">
-                                <input type="number" step="0.01" min="0" name="discount" id="qDiscount" class="form-control" value="0">
+                                <input type="number" step="0.01" min="0" name="discount" id="qDiscount" class="form-control" value="{% if quot_prefill %}{{ quot_prefill.discount }}{% else %}0{% endif %}">
                                 <select name="discount_type" id="qDiscountType" class="form-select" style="max-width:5.5rem;">
-                                    <option value="amount" selected>บาท</option>
-                                    <option value="percent">%</option>
+                                    <option value="amount" {% if not quot_prefill or quot_prefill.discount_type == 'amount' %}selected{% endif %}>บาท</option>
+                                    <option value="percent" {% if quot_prefill and quot_prefill.discount_type == 'percent' %}selected{% endif %}>%</option>
                                 </select>
                             </div>
                         </div>
                         <div class="col-md-2 d-flex align-items-end gap-3 pb-1 flex-wrap">
                             <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="use_vat" id="qUseVat" checked>
+                                <input class="form-check-input" type="checkbox" name="use_vat" id="qUseVat" {% if not quot_prefill or quot_prefill.use_vat %}checked{% endif %}>
                                 <label class="form-check-label fw-semibold" for="qUseVat">มี VAT 7%</label>
                             </div>
                             <div class="form-check" id="qInclusiveWrap">
-                                <input class="form-check-input" type="checkbox" id="qInclusiveVat">
+                                <input class="form-check-input" type="checkbox" id="qInclusiveVat" {% if quot_prefill and quot_prefill.vat_type == 'inclusive' %}checked{% endif %}>
                                 <label class="form-check-label fw-semibold text-warning" for="qInclusiveVat">Inclusive VAT</label>
                             </div>
-                            <input type="hidden" name="vat_type" id="qVatType" value="exclusive">
+                            <input type="hidden" name="vat_type" id="qVatType" value="{% if quot_prefill and quot_prefill.vat_type == 'inclusive' %}inclusive{% else %}exclusive{% endif %}">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">ชื่อโครงการ</label>
-                            <input type="text" name="project_name" class="form-control" placeholder="ชื่อโครงการ (ถ้ามี)">
+                            <input type="text" name="project_name" class="form-control" placeholder="ชื่อโครงการ (ถ้ามี)" value="{% if quot_prefill %}{{ quot_prefill.project_name }}{% endif %}">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">หมายเลขอ้างอิง</label>
-                            <input type="text" name="reference_doc" class="form-control" placeholder="เอกสาร/เลขอ้างอิง">
+                            <input type="text" name="reference_doc" class="form-control" placeholder="เอกสาร/เลขอ้างอิง" value="{% if quot_prefill %}{{ quot_prefill.reference_doc }}{% endif %}">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">พนักงานขาย</label>
                             <select name="salesperson_id" class="form-select">
                                 <option value="">-- เลือกพนักงานขาย --</option>
                                 {% for e in employees %}
-                                <option value="{{ e.id }}">{{ e.emp_no }} — {{ e.name }}</option>
+                                <option value="{{ e.id }}" {% if quot_prefill and e.id == quot_prefill.salesperson_id %}selected{% endif %}>{{ e.emp_no }} — {{ e.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">เงื่อนไขชำระเงิน</label>
-                            <textarea name="payment_terms" class="form-control" rows="3" list="paymentTermsSuggestions" placeholder="เช่น เงินสด, เครดิต 30 วัน&#10;กด Enter เพื่อขึ้นบรรทัดใหม่"></textarea>
+                            <textarea name="payment_terms" class="form-control" rows="3" list="paymentTermsSuggestions" placeholder="เช่น เงินสด, เครดิต 30 วัน&#10;กด Enter เพื่อขึ้นบรรทัดใหม่">{% if quot_prefill %}{{ quot_prefill.payment_terms }}{% endif %}</textarea>
                             <div class="form-text">พิมพ์ได้ยาว และกด Enter เพื่อขึ้นบรรทัดใหม่</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">หมายเหตุ</label>
-                            <input type="text" name="note" class="form-control" placeholder="หมายเหตุ (ถ้ามี)">
+                            <input type="text" name="note" class="form-control" placeholder="หมายเหตุ (ถ้ามี)" value="{% if quot_prefill %}{{ quot_prefill.note }}{% endif %}">
                         </div>
                         <datalist id="paymentTermsSuggestions">
                             <option value="เงินสด"></option>
@@ -283,6 +300,27 @@
                                 </tr>
                             </thead>
                             <tbody id="qItemsBody">
+                                {% if quot_prefill_items %}
+                                {% for row in quot_prefill_items %}
+                                <tr class="q-item-row">
+                                    <td><input type="text" name="line_no" class="form-control form-control-sm q-line-no" placeholder="1" value="{{ row.line_no }}"></td>
+                                    <td>
+                                        <select name="product_id" class="form-select form-select-sm q-product-select">
+                                            <option value="">-- ไม่ผูกสต็อค --</option>
+                                            {% for p in products %}
+                                            <option value="{{ p.id }}" data-price="{{ p.price }}" data-unit="{{ p.unit }}" data-name="{{ p.name }}" {% if row.product_id and p.id == row.product_id %}selected{% endif %}>{{ p.code }} — {{ p.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                    <td><input type="text" name="item_description" class="form-control form-control-sm q-desc" placeholder="ระบุรายการเองได้" value="{{ row.description }}"></td>
+                                    <td><input type="number" step="0.01" min="0" name="qty" class="form-control form-control-sm text-end q-qty" value="{{ row.qty }}"></td>
+                                    <td><input type="text" name="unit" class="form-control form-control-sm q-unit" placeholder="เช่น งาน, ชุด" list="quotUnitSuggestions" value="{{ row.unit }}"></td>
+                                    <td><input type="number" step="0.01" min="0" name="unit_price" class="form-control form-control-sm text-end q-price" value="{{ row.unit_price }}"></td>
+                                    <td class="text-end fw-semibold q-row-total">0.00</td>
+                                    <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger q-remove-row">✕</button></td>
+                                </tr>
+                                {% endfor %}
+                                {% else %}
                                 {% for _ in line_count %}
                                 <tr class="q-item-row">
                                     <td><input type="text" name="line_no" class="form-control form-control-sm q-line-no" placeholder="1"></td>
@@ -302,6 +340,7 @@
                                     <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger q-remove-row">✕</button></td>
                                 </tr>
                                 {% endfor %}
+                                {% endif %}
                             </tbody>
                         </table>
                         <datalist id="quotUnitSuggestions">
@@ -335,7 +374,9 @@
             </div>
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
-                <button type="submit" class="btn btn-primary px-4">💾 บันทึกใบเสนอราคา</button>
+                <button type="submit" class="btn btn-primary px-4">
+                    {% if quot_prefill %}💾 บันทึกเป็นใบเสนอราคาใหม่{% else %}💾 บันทึกใบเสนอราคา{% endif %}
+                </button>
             </div>
         </form>
     </div>
@@ -495,5 +536,8 @@ document.getElementById('createQuotModal').addEventListener('hidden.bs.modal', f
     qRecalc();
 });
 qRecalc();
+{% if quot_prefill %}
+new bootstrap.Modal(document.getElementById('createQuotModal')).show();
+{% endif %}
 </script>
 {% endblock %}

@@ -4,8 +4,45 @@
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1 class="mb-0">✏️ แก้ไขใบสั่งซื้อ {{ purchase.pur_no }}</h1>
     <div class="d-flex gap-2">
-        <a href="{% tenant_url 'accounting:print_purchase' purchase.id %}" target="_blank" class="btn btn-outline-primary">🖨️ พิมพ์</a>
+        <button type="button"
+                class="btn btn-outline-primary"
+                data-bs-toggle="modal"
+                data-bs-target="#printPurchaseModal"
+                data-print-url="{% tenant_url 'accounting:print_purchase' purchase.id %}"
+                data-pur-no="{{ purchase.pur_no }}"
+                data-has-attachment="{% if purchase.attachment %}1{% else %}0{% endif %}"
+                data-has-wht="{% if has_wht_certificate %}1{% else %}0{% endif %}"
+                data-attachment-name="{{ purchase.attachment_name|default:'ไฟล์แนบ' }}">
+            🖨️ พิมพ์
+        </button>
         <a href="{% tenant_url 'accounting:purchases' %}" class="btn btn-outline-secondary">← กลับ</a>
+    </div>
+</div>
+
+<div class="modal fade" id="printPurchaseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">🖨️ เลือกเอกสารที่จะพิมพ์</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">ใบสั่งซื้อ/ใบสั่งจ้าง <strong id="printPurchaseNo"></strong> จะพิมพ์เสมอ</p>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="printOptAttachment" checked>
+                    <label class="form-check-label" for="printOptAttachment" id="printOptAttachmentLabel">พิมพ์ไฟล์แนบ</label>
+                </div>
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="printOptWht" checked>
+                    <label class="form-check-label" for="printOptWht">พิมพ์ใบหัก ณ ที่จ่าย</label>
+                </div>
+                <div class="small text-muted mt-2" id="printOptHint"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="button" class="btn btn-primary" id="printPurchaseConfirmBtn">🖨️ พิมพ์</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -40,6 +77,24 @@
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="use_vat" id="useVat" {% if purchase.vat > 0 %}checked{% endif %}>
                     <label class="form-check-label" for="useVat">VAT</label>
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="border rounded p-3 bg-light">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-7">
+                            <label class="form-label fw-semibold">เชื่อมโยงใบสั่งงาน (Job Costing)</label>
+                            <select name="job_order_id" id="purchaseJobOrderSelect" class="form-select">
+                                <option value="">— ไม่ระบุงาน —</option>
+                                {% for job in open_job_orders %}
+                                <option value="{{ job.id }}" {% if purchase.job_order_id == job.id %}selected{% endif %}>
+                                    {{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text mb-0">เลือกงานที่เปิดอยู่ เพื่อผูกต้นทุนซื้อเข้าใบสั่งงาน</div>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="col-12" id="purchaseWhtSection" {% if purchase.doc_kind != 'hire' %}style="display:none;"{% endif %}>
@@ -304,6 +359,46 @@
     document.getElementById('wht_rate')?.addEventListener('input', recalc);
     document.getElementById('wht_amount')?.addEventListener('input', recalc);
     syncDocKindUi();
+})();
+
+(function setupPrintPurchaseModal() {
+    const modal = document.getElementById('printPurchaseModal');
+    if (!modal) return;
+    let printUrl = '';
+    modal.addEventListener('show.bs.modal', function (e) {
+        const btn = e.relatedTarget;
+        if (!btn) return;
+        printUrl = btn.dataset.printUrl || '';
+        const hasAttachment = btn.dataset.hasAttachment === '1';
+        const hasWht = btn.dataset.hasWht === '1';
+        const attachmentName = btn.dataset.attachmentName || 'ไฟล์แนบ';
+        document.getElementById('printPurchaseNo').textContent = btn.dataset.purNo || '';
+        const attCb = document.getElementById('printOptAttachment');
+        const whtCb = document.getElementById('printOptWht');
+        const attLabel = document.getElementById('printOptAttachmentLabel');
+        const hint = document.getElementById('printOptHint');
+        attCb.disabled = !hasAttachment;
+        attCb.checked = hasAttachment;
+        attLabel.textContent = hasAttachment
+            ? `พิมพ์ไฟล์แนบ (${attachmentName})`
+            : 'พิมพ์ไฟล์แนบ (ไม่มีไฟล์แนบ)';
+        whtCb.disabled = !hasWht;
+        whtCb.checked = hasWht;
+        const notes = [];
+        if (!hasAttachment) notes.push('รายการนี้ไม่มีไฟล์แนบ');
+        if (!hasWht) notes.push('รายการนี้ยังไม่มีใบหัก ณ ที่จ่าย');
+        hint.textContent = notes.join(' · ');
+    });
+    document.getElementById('printPurchaseConfirmBtn')?.addEventListener('click', function () {
+        if (!printUrl) return;
+        const params = new URLSearchParams();
+        params.set('attachment', document.getElementById('printOptAttachment').checked ? '1' : '0');
+        params.set('wht', document.getElementById('printOptWht').checked ? '1' : '0');
+        params.set('autoprint', '1');
+        const sep = printUrl.includes('?') ? '&' : '?';
+        window.open(printUrl + sep + params.toString(), '_blank');
+        bootstrap.Modal.getInstance(modal)?.hide();
+    });
 })();
 </script>
 {% endblock %}

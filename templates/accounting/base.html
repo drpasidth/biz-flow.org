@@ -21,14 +21,23 @@
         .app-shell {
             display: flex;
             min-height: 100vh;
+            align-items: flex-start;
         }
         .app-sidebar {
             width: 280px;
             max-width: 280px;
             flex: 0 0 280px;
-            min-height: 100vh;
+            position: sticky;
+            top: 0;
+            align-self: flex-start;
+            height: 100vh;
+            height: 100dvh;
+            max-height: 100vh;
+            max-height: 100dvh;
             overflow-x: hidden;
             overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
             transition: flex-basis .25s ease, width .25s ease, max-width .25s ease, opacity .2s ease;
         }
         html.sidebar-preload-collapsed .app-sidebar,
@@ -44,6 +53,7 @@
         .app-main {
             flex: 1 1 auto;
             min-width: 0;
+            min-height: 100vh;
         }
         .app-topbar {
             position: sticky;
@@ -84,7 +94,7 @@
             background: rgba(255,255,255,.16);
             outline: none;
         }
-        .sidebar { min-height: 100vh; background: var(--app-sidebar); color: var(--app-sidebar-text) !important; }
+        .sidebar { background: var(--app-sidebar); color: var(--app-sidebar-text) !important; }
         .sidebar h3, .sidebar small, .sidebar .brand-small, .sidebar .text-white-50 { color: var(--app-sidebar-text) !important; }
         .sidebar .brand-small, .sidebar .text-white-50 { opacity: .78; }
         .sidebar .nav-link { color: var(--app-sidebar-text); border-radius: .75rem; margin-bottom: .35rem; opacity: .9; }
@@ -124,6 +134,52 @@
         .sidebar .nav-group.collapsed .nav-group-chevron { transform: rotate(-90deg); }
         .sidebar .nav-group-items { overflow: hidden; }
         .sidebar .nav-group.collapsed .nav-group-items { display: none; }
+        .sidebar-nav-search-wrap { position: sticky; top: 0; z-index: 2; margin-bottom: .75rem; padding-bottom: .25rem; background: var(--app-sidebar); }
+        .sidebar-nav-search {
+            width: 100%;
+            border: 1px solid rgba(255,255,255,.28);
+            border-radius: .65rem;
+            background: rgba(255,255,255,.1);
+            color: var(--app-sidebar-text);
+            padding: .45rem .7rem;
+            font-size: .88rem;
+        }
+        .sidebar-nav-search::placeholder { color: rgba(255,255,255,.55); }
+        .sidebar-nav-search:focus {
+            outline: none;
+            border-color: rgba(255,255,255,.55);
+            background: rgba(255,255,255,.16);
+            box-shadow: 0 0 0 .15rem rgba(255,255,255,.12);
+        }
+        .sidebar-nav-fold-btns {
+            display: flex;
+            gap: .35rem;
+            margin-top: .45rem;
+        }
+        .sidebar-nav-fold-btns .btn {
+            flex: 1 1 0;
+            font-size: .72rem;
+            line-height: 1.2;
+            padding: .28rem .35rem;
+            border-color: rgba(255,255,255,.35);
+            color: var(--app-sidebar-text);
+            background: rgba(255,255,255,.08);
+        }
+        .sidebar-nav-fold-btns .btn:hover,
+        .sidebar-nav-fold-btns .btn:focus-visible {
+            background: rgba(255,255,255,.18);
+            border-color: rgba(255,255,255,.55);
+            color: var(--app-sidebar-text);
+        }
+        .sidebar .nav-link.nav-search-hit {
+            background: rgba(255,255,255,.28);
+            opacity: 1;
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,.35);
+        }
+        .sidebar .nav-link.nav-search-miss,
+        .sidebar .nav-group.nav-search-miss { display: none !important; }
+        .sidebar .nav-group.nav-search-open .nav-group-items { display: block; }
+        .sidebar .nav-group.nav-search-open.collapsed .nav-group-chevron { transform: none; }
         .panel { border: 0; border-radius: 1rem; box-shadow: 0 2px 14px rgba(0,0,0,.06); background: var(--app-panel-bg); }
         .table thead th { background: var(--app-table-header); color: #fff; }
         .btn-primary { background-color: var(--app-primary); border-color: var(--app-primary); }
@@ -257,6 +313,19 @@
                         {% elif not tenant_package_entitled %}
                         <div class="text-warning mt-1" style="font-size:.68rem;">expired</div>
                         {% endif %}
+                        <a href="{% tenant_url 'accounting:package_renew' %}"
+                           class="btn btn-warning btn-sm w-100 mt-2 fw-semibold"
+                           style="font-size:.78rem;">
+                            ⬆️ อัปเกรดแพ็กเกจ
+                        </a>
+                    </div>
+                    {% elif current_tenant %}
+                    <div class="mt-2">
+                        <a href="{% tenant_url 'accounting:package_renew' %}"
+                           class="btn btn-warning btn-sm w-100 mt-1 fw-semibold"
+                           style="font-size:.78rem;">
+                            ⬆️ อัปเกรดแพ็กเกจ
+                        </a>
                     </div>
                     {% endif %}
                 </div>
@@ -301,6 +370,23 @@
                 {% endif %}
             </div>
             <hr class="border-secondary my-2">
+            <div class="sidebar-nav-search-wrap">
+                <input type="search"
+                       id="sidebarNavSearch"
+                       class="sidebar-nav-search"
+                       placeholder="{% ui "common.search_menu" %}"
+                       aria-label="{% ui "common.search_menu_aria" %}"
+                       autocomplete="off"
+                       spellcheck="false">
+                <div class="sidebar-nav-fold-btns" role="group" aria-label="{% ui "common.expand_all_nav" %} / {% ui "common.collapse_all_nav" %}">
+                    <button type="button" class="btn btn-sm btn-outline-light" id="sidebarExpandAllBtn" title="{% ui "common.expand_all_nav" %}">
+                        ▾ {% ui "common.expand_all_nav" %}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-light" id="sidebarCollapseAllBtn" title="{% ui "common.collapse_all_nav" %}">
+                        ▸ {% ui "common.collapse_all_nav" %}
+                    </button>
+                </div>
+            </div>
             <nav class="nav flex-column" id="sidebarNav">
                 <div class="nav-group" data-nav-group="home">
                     <button type="button" class="nav-group-toggle" aria-expanded="true">
@@ -388,6 +474,7 @@
                     </button>
                     <div class="nav-group-items">
                         {% if nav_can.purchase_orders %}<a href="{% tenant_url 'accounting:purchase_orders' %}" class="nav-link {% if section == 'purchase_orders' %}active{% endif %}">{% ui "nav.purchase_orders" %}</a>{% endif %}
+                        {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui "nav.purchase_history" %}</a>{% endif %}
                         {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui "nav.purchases" %}</a>{% endif %}
                         {% if nav_can.electricity_bills %}<a href="{% tenant_url 'accounting:electricity_bills' %}" class="nav-link {% if section == 'electricity_bills' %}active{% endif %}">{% ui "nav.electricity_bills" %}</a>{% endif %}
                         {% if nav_can.tax_reports %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui "nav.tax_reports_purchase" %}</a>{% endif %}
@@ -438,6 +525,7 @@
                         {% if nav_can.reports %}<a href="{% tenant_url 'accounting:reports' %}" class="nav-link {% if section == 'reports' %}active{% endif %}">{% ui "nav.reports" %}</a>{% endif %}
                         {% if nav_can.job_cost_report %}<a href="{% tenant_url 'accounting:job_cost_report' %}" class="nav-link {% if section == 'job_cost_report' %}active{% endif %}">{% ui "nav.job_cost_report" %}</a>{% endif %}
                         <a href="{% tenant_url 'accounting:manual_accounting' %}" class="nav-link" target="_blank" rel="noopener">{% ui "nav.manual" %}</a>
+                        <a href="{% tenant_url 'accounting:manual_accounting_docx' %}" class="nav-link">⬇️ คู่มือ Word</a>
                     </div>
                 </div>
 
@@ -485,24 +573,34 @@
             <main class="p-4 pt-3">
             {% if current_tenant and tenant_package %}
                 {% if not tenant_package_entitled %}
-                <div class="alert alert-danger">
-                    แพ็กเกจ <strong>{{ tenant_package.name }}</strong> หมดอายุการทดลองใช้แล้ว
-                    — ฟีเจอร์ถูกล็อกเหลือเฉพาะ Dashboard กรุณาติดต่อผู้ดูแลระบบเพื่ออัปเกรดแพ็กเกจ
+                <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                        แพ็กเกจ <strong>{{ tenant_package.name }}</strong> หมดอายุการทดลองใช้แล้ว
+                        — ฟีเจอร์ถูกล็อกเหลือเฉพาะ Dashboard
+                    </div>
+                    <a href="{% tenant_url 'accounting:package_renew' %}" class="btn btn-warning btn-sm fw-semibold">⬆️ อัปเกรดแพ็กเกจ</a>
                 </div>
                 {% elif tenant_trial_ends_at %}
-                <div class="alert alert-warning py-2">
-                    แพ็กเกจ <strong>{{ tenant_package.name }}</strong>
-                    · ทดลองใช้ถึง {{ tenant_trial_ends_at|date:"d/m/Y" }}
+                <div class="alert alert-warning py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>
+                        แพ็กเกจ <strong>{{ tenant_package.name }}</strong>
+                        · ทดลองใช้ถึง {{ tenant_trial_ends_at|date:"d/m/Y" }}
+                        {% if tenant_package_days_left is not None %}
+                        · เหลือ {{ tenant_package_days_left }} วัน
+                        {% endif %}
+                    </div>
+                    <a href="{% tenant_url 'accounting:package_renew' %}" class="btn btn-outline-warning btn-sm">⬆️ อัปเกรดแพ็กเกจ</a>
                 </div>
                 {% else %}
-                <div class="alert alert-light border py-2 small mb-3">
-                    แพ็กเกจปัจจุบัน: <strong>{{ tenant_package.name }}</strong>
+                <div class="alert alert-light border py-2 small mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div>แพ็กเกจปัจจุบัน: <strong>{{ tenant_package.name }}</strong></div>
+                    <a href="{% tenant_url 'accounting:package_renew' %}" class="btn btn-outline-secondary btn-sm">⬆️ อัปเกรด / ต่ออายุ</a>
                 </div>
                 {% endif %}
             {% endif %}
             {% if messages %}
                 {% for message in messages %}
-                    <div class="alert alert-info">{{ message }}</div>
+                    <div class="alert {% if message.tags == 'error' or 'error' in message.tags %}alert-danger{% elif message.tags == 'success' or 'success' in message.tags %}alert-success{% elif message.tags == 'warning' or 'warning' in message.tags %}alert-warning{% else %}alert-info{% endif %}">{{ message }}</div>
                 {% endfor %}
             {% endif %}
             {% block content %}{% endblock %}
@@ -705,6 +803,7 @@
                             <label class="form-label fw-semibold">เบอร์โทรศัพท์</label>
                             <input type="text" name="phone" class="form-control" placeholder="0x-xxxx-xxxx">
                         </div>
+                        {% include 'accounting/_contact_branch_fields.html' %}
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">เครดิต (วัน)</label>
                             <input type="number" name="credit_days" class="form-control" value="30" min="0">
@@ -713,6 +812,7 @@
                             <label class="form-label fw-semibold">ที่อยู่</label>
                             <textarea name="address" class="form-control" rows="3" placeholder="ที่อยู่สำหรับออกเอกสาร"></textarea>
                         </div>
+                        {% include 'accounting/_contact_extra_fields.html' %}
                     </div>
                 </form>
             </div>
@@ -737,6 +837,17 @@ function switchContactTab(type) {
 document.getElementById('globalContactModal').addEventListener('hidden.bs.modal', function () {
     switchContactTab('customer');
     this.querySelector('form').reset();
+});
+
+document.addEventListener('change', function (event) {
+    if (!event.target.classList.contains('contact-branch-kind')) return;
+    const form = event.target.closest('form') || event.target.closest('.modal-body') || event.target.closest('.row');
+    if (!form) return;
+    const wrap = form.querySelector('.contact-branch-code-wrap');
+    const input = form.querySelector('.contact-branch-code');
+    const isBranch = event.target.value === 'branch';
+    if (wrap) wrap.style.display = isBranch ? '' : 'none';
+    if (input && !isBranch) input.value = '';
 });
 
 function showAppLoading(message) {
@@ -854,7 +965,97 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    function setAllNavGroupsExpanded(expanded) {
+        document.querySelectorAll('#sidebarNav .nav-group[data-nav-group]').forEach(function (group) {
+            setNavGroupExpanded(group, expanded);
+        });
+        saveNavGroupState();
+    }
+
+    document.getElementById('sidebarExpandAllBtn')?.addEventListener('click', function () {
+        setAllNavGroupsExpanded(true);
+    });
+    document.getElementById('sidebarCollapseAllBtn')?.addEventListener('click', function () {
+        setAllNavGroupsExpanded(false);
+    });
+
     loadNavGroupState();
+
+    (function setupSidebarNavSearch() {
+        const searchInput = document.getElementById('sidebarNavSearch');
+        const sidebarNav = document.getElementById('sidebarNav');
+        const sidebar = document.getElementById('appSidebar');
+        if (!searchInput || !sidebarNav) return;
+
+        function normalizeText(value) {
+            return String(value || '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function clearSearchClasses() {
+            sidebarNav.querySelectorAll('.nav-search-hit, .nav-search-miss, .nav-search-open').forEach(function (el) {
+                el.classList.remove('nav-search-hit', 'nav-search-miss', 'nav-search-open');
+            });
+        }
+
+        function applySidebarNavSearch() {
+            const query = normalizeText(searchInput.value);
+            clearSearchClasses();
+            if (!query) {
+                return;
+            }
+
+            let firstHit = null;
+            sidebarNav.querySelectorAll('.nav-group').forEach(function (group) {
+                const groupLabel = normalizeText(group.querySelector('.nav-group-toggle')?.textContent || '');
+                const links = Array.from(group.querySelectorAll('.nav-link'));
+                let groupHasHit = groupLabel.includes(query);
+                links.forEach(function (link) {
+                    const text = normalizeText(link.textContent);
+                    const isHit = text.includes(query) || groupLabel.includes(query);
+                    if (isHit) {
+                        link.classList.add('nav-search-hit');
+                        if (!firstHit) firstHit = link;
+                        groupHasHit = true;
+                    } else {
+                        link.classList.add('nav-search-miss');
+                    }
+                });
+                if (groupHasHit) {
+                    group.classList.add('nav-search-open');
+                    setNavGroupExpanded(group, true);
+                } else {
+                    group.classList.add('nav-search-miss');
+                }
+            });
+
+            if (firstHit) {
+                firstHit.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                if (sidebar) {
+                    const linkTop = firstHit.offsetTop;
+                    const sidebarRect = sidebar.getBoundingClientRect();
+                    const linkRect = firstHit.getBoundingClientRect();
+                    if (linkRect.top < sidebarRect.top + 40 || linkRect.bottom > sidebarRect.bottom - 20) {
+                        sidebar.scrollTo({ top: Math.max(0, linkTop - 80), behavior: 'smooth' });
+                    }
+                }
+            }
+        }
+
+        searchInput.addEventListener('input', applySidebarNavSearch);
+        searchInput.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            const hit = sidebarNav.querySelector('.nav-link.nav-search-hit:not(.nav-search-miss)');
+            if (hit && hit.href) {
+                window.location.href = hit.href;
+            }
+        });
+    })();
 
     document.querySelectorAll('form[data-loading-message]').forEach(function (form) {
         form.addEventListener('submit', function () {

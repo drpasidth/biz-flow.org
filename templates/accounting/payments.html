@@ -28,11 +28,39 @@
         flex: 1 1 auto;
         min-height: 0;
     }
+    /* Keep AP pay footer visible while body scrolls */
+    #apPayModal .modal-dialog {
+        max-height: calc(100vh - 1rem);
+        margin: 0.5rem auto;
+    }
+    #apPayModal .modal-content {
+        max-height: calc(100vh - 1rem);
+        overflow: hidden;
+    }
+    #apPayModal #apPayForm {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100vh - 1rem);
+        min-height: 0;
+    }
+    #apPayModal .modal-header,
+    #apPayModal .modal-footer {
+        flex-shrink: 0;
+    }
+    #apPayModal .modal-body {
+        overflow-y: auto;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<h1 class="mb-4">💳 รับ-จ่ายชำระ</h1>
+<h1 class="mb-2">💳 รับ-จ่ายชำระ</h1>
+<p class="text-muted small mb-4">
+    พิมพ์ <strong>ใบสำคัญรับเงิน</strong> ได้จากตาราง <strong>ประวัติใบเสร็จ / ใบสำคัญรับเงิน</strong> ด้านล่าง
+    · พิมพ์ <strong>ใบสำคัญจ่ายเงิน</strong> จากประวัติการจ่ายชำระ
+</p>
 
 <div class="row g-4 mb-4">
     <!-- รับชำระ AR -->
@@ -135,7 +163,11 @@
                                         data-purno="{{ p.obj.pur_no }}"
                                         data-supplier="{{ p.obj.supplier.name }}"
                                         data-total="{{ p.obj.total }}"
+                                        data-subtotal="{{ p.subtotal }}"
+                                        data-vat="{{ p.vat }}"
                                         data-wht="{{ p.wht_amount }}"
+                                        data-wht-journal="{{ p.wht_payment_journal }}"
+                                        data-wht-booked="{% if p.wht_already_booked %}1{% else %}0{% endif %}"
                                         data-net="{{ p.net_amount }}"
                                         data-bs-toggle="modal" data-bs-target="#apPayModal">
                                     💳 จ่ายชำระ
@@ -363,22 +395,43 @@
 
 <!-- AP Payment Modal -->
 <div class="modal fade" id="apPayModal" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header">
+            <div class="modal-header py-2">
                 <h5 class="modal-title">💳 จ่ายชำระ</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="post">
+            <form method="post" id="apPayForm">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="create_payment">
                 <input type="hidden" name="purchase_id" id="apPayPurchaseId">
                 <div class="modal-body">
                     <div class="alert alert-primary py-2 mb-3" id="apPayInfo"></div>
-                    <div id="apWhtBadge" class="alert alert-warning py-2 mb-3" style="display:none;">
-                        หัก ณ ที่จ่าย: <strong id="apWhtAmt"></strong> บาท
-                        &nbsp;→&nbsp; ยอดสุทธิที่จ่าย: <strong id="apNetAmt"></strong> บาท
+
+                    <div class="border rounded p-3 mb-3 bg-light">
+                        <div class="fw-semibold mb-2">รายละเอียดเอกสาร</div>
+                        <div class="row g-2 small">
+                            <div class="col-6 col-md-3">มูลค่าสินค้า/บริการ<br><strong id="apSumSubtotal">0.00</strong></div>
+                            <div class="col-6 col-md-3">ภาษีมูลค่าเพิ่ม (VAT)<br><strong id="apSumVat" class="text-primary">0.00</strong></div>
+                            <div class="col-6 col-md-3">ยอดรวมเอกสาร<br><strong id="apSumTotal">0.00</strong></div>
+                            <div class="col-6 col-md-3">หัก ณ ที่จ่าย<br><strong id="apSumWht" class="text-danger">0.00</strong></div>
+                            <div class="col-12 mt-2 pt-2 border-top">
+                                ยอดสุทธิที่จ่าย
+                                <strong class="text-success fs-5 ms-1" id="apSumNet">0.00</strong> บาท
+                                <span class="text-muted ms-2" id="apVatNote" style="display:none;">· VAT ลงบัญชีตอนซื้อ/รับสินค้าแล้ว</span>
+                                <span class="text-muted ms-2" id="apWhtBookedNote" style="display:none;">· หัก ณ ที่จ่ายลงบัญชีตอนซื้อแล้ว</span>
+                            </div>
+                        </div>
                     </div>
+
+                    <div id="apWhtBadge" class="alert alert-warning py-2 mb-3" style="display:none;">
+                        รายการหักภาษี ณ ที่จ่าย: <strong id="apWhtAmt"></strong> บาท
+                        &nbsp;→&nbsp; ยอดสุทธิที่จ่าย: <strong id="apNetAmt"></strong> บาท
+                        <div class="small mt-1" id="apWhtJournalHint" style="display:none;">
+                            จะลงบัญชี Dr. ภาษีหัก ณ ที่จ่ายรอนำส่ง / Cr. ภาษีหัก ณ ที่จ่ายรอเครดิต ในรอบนี้
+                        </div>
+                    </div>
+
                     <div class="row g-3">
                         <div class="col-sm-6">
                             <label class="form-label">วันที่จ่าย</label>
@@ -386,7 +439,7 @@
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">วิธีจ่าย</label>
-                            <select name="method" class="form-select">
+                            <select name="method" class="form-select" id="apPayMethod">
                                 <option>โอนเงิน</option><option>เงินสด</option><option>เช็ค</option>
                             </select>
                         </div>
@@ -400,7 +453,7 @@
                         </div>
                         <div class="col-12">
                             <label class="form-label">บัญชีจ่ายเงิน / เงินฝากธนาคาร (เครดิต)</label>
-                            <select name="cash_account_code" class="form-select">
+                            <select name="cash_account_code" class="form-select" id="apPayCashAccount">
                                 {% for acc in cash_accounts %}
                                 <option value="{{ acc.code }}" {% if selected_cash_account == acc.code %}selected{% endif %}>{{ acc.code }} — {{ acc.name }}</option>
                                 {% endfor %}
@@ -408,7 +461,7 @@
                         </div>
                         <div class="col-12">
                             <label class="form-label">{{ payment_account_fields.ap.label }} <span class="text-danger">*</span></label>
-                            <select name="{{ payment_account_fields.ap.field_name }}" class="form-select" required>
+                            <select name="{{ payment_account_fields.ap.field_name }}" class="form-select" id="apPayApAccount" required>
                                 <option value="">-- เลือกบัญชี --</option>
                                 {% for acc in payment_account_fields.ap.accounts %}
                                 <option value="{{ acc.code }}" {% if payment_account_fields.ap.suggested_code == acc.code %}selected{% endif %}>{{ acc.code }} — {{ acc.name }}</option>
@@ -417,7 +470,7 @@
                         </div>
                         <div class="col-md-6" id="apWhtPayableField" style="display:none;">
                             <label class="form-label">{{ payment_account_fields.wht_payable.label }}</label>
-                            <select name="{{ payment_account_fields.wht_payable.field_name }}" class="form-select">
+                            <select name="{{ payment_account_fields.wht_payable.field_name }}" class="form-select" id="apPayWhtPayable">
                                 <option value="">-- เลือกบัญชี --</option>
                                 {% for acc in payment_account_fields.wht_payable.accounts %}
                                 <option value="{{ acc.code }}" {% if payment_account_fields.wht_payable.suggested_code == acc.code %}selected{% endif %}>{{ acc.code }} — {{ acc.name }}</option>
@@ -426,13 +479,40 @@
                         </div>
                         <div class="col-md-6" id="apWhtReceivableField" style="display:none;">
                             <label class="form-label">{{ payment_account_fields.wht_receivable.label }}</label>
-                            <select name="{{ payment_account_fields.wht_receivable.field_name }}" class="form-select">
+                            <select name="{{ payment_account_fields.wht_receivable.field_name }}" class="form-select" id="apPayWhtReceivable">
                                 <option value="">-- เลือกบัญชี --</option>
                                 {% for acc in payment_account_fields.wht_receivable.accounts %}
                                 <option value="{{ acc.code }}" {% if payment_account_fields.wht_receivable.suggested_code == acc.code %}selected{% endif %}>{{ acc.code }} — {{ acc.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
+                    </div>
+
+                    <h6 class="mt-4 mb-2">รายการลงบัญชี (เดบิต / เครดิต)</h6>
+                    <div class="table-responsive border rounded">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>บัญชี</th>
+                                    <th class="text-end" style="width:130px;">เดบิต</th>
+                                    <th class="text-end" style="width:130px;">เครดิต</th>
+                                </tr>
+                            </thead>
+                            <tbody id="apPayJournalBody">
+                                <tr><td colspan="3" class="text-center text-muted">เลือกบัญชีเพื่อดูรายการ</td></tr>
+                            </tbody>
+                            <tfoot class="table-light">
+                                <tr>
+                                    <th class="text-end">รวม</th>
+                                    <th class="text-end" id="apPayDrTotal">0.00</th>
+                                    <th class="text-end" id="apPayCrTotal">0.00</th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <div class="form-text mt-2">
+                        Dr. เจ้าหนี้การค้า (ยอดสุทธิที่จ่าย) · Cr. เงินสด/ธนาคาร
+                        · VAT และรายการซื้อลงบัญชีตอนรับสินค้า/ใบสั่งจ้างแล้ว
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -449,7 +529,7 @@
     <div class="col-lg-6">
         <div class="card panel">
             <div class="card-header d-flex align-items-center gap-2" style="background:#f8fafc;">
-                <span>📋</span><h6 class="mb-0">ประวัติใบเสร็จรับเงิน</h6>
+                <span>📋</span><h6 class="mb-0">ประวัติใบเสร็จ / ใบสำคัญรับเงิน</h6>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -474,7 +554,11 @@
                                             <button type="submit" class="btn btn-sm btn-outline-warning" title="ลงบัญชีใหม่">🔄 Reset</button>
                                         </form>
                                         {% endif %}
-                                        <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:receipt_print' receipt.id %}" target="_blank">🖨️ พิมพ์</a>
+                                        <a class="btn btn-sm btn-success"
+                                           href="{% tenant_url 'accounting:receipt_voucher_print' receipt.id %}?back=payments"
+                                           target="_blank"
+                                           title="พิมพ์ใบสำคัญรับเงิน">🖨️ ใบสำคัญรับเงิน</a>
+                                        <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:receipt_print' receipt.id %}" target="_blank" title="พิมพ์ใบเสร็จรับเงิน">ใบเสร็จ</a>
                                     </div>
                                 </td>
                             </tr>
@@ -493,7 +577,7 @@
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table id="paymentTable" class="table table-hover align-middle mb-0 small">
-                        <thead><tr><th>เลขที่</th><th>วันที่</th><th class="text-end">จำนวน</th><th>วิธี</th><th>ประเภท</th></tr></thead>
+                        <thead><tr><th>เลขที่</th><th>วันที่</th><th class="text-end">จำนวน</th><th>วิธี</th><th>ประเภท</th><th></th></tr></thead>
                         <tbody>
                         {% for payment in payments %}
                             <tr>
@@ -514,6 +598,19 @@
                                         {% endif %}
                                     </div>
                                 </td>
+                                <td class="text-end">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#printPaymentModal"
+                                            data-print-url="{% tenant_url 'accounting:payment_print' payment.id %}"
+                                            data-pay-no="{{ payment.pay_no }}"
+                                            data-back="payments"
+                                            data-has-attachment="{% if payment.has_attachment %}1{% else %}0{% endif %}"
+                                            data-has-wht="{% if payment.has_wht_certificate %}1{% else %}0{% endif %}"
+                                            data-attachment-name="{{ payment.attachment_name|default:'ไฟล์แนบ' }}"
+                                            title="พิมพ์ใบสำคัญจ่ายเงิน">🖨️</button>
+                                </td>
                             </tr>
                         {% endfor %}
                         {% for pp in paid_payroll %}
@@ -523,6 +620,7 @@
                                 <td class="text-end">{{ pp.net_pay|currency }}</td>
                                 <td><span class="badge bg-success">โอนเงินเดือน/ค่าแรง</span></td>
                                 <td><span class="badge bg-warning text-dark">Payroll</span></td>
+                                <td></td>
                             </tr>
                         {% endfor %}
                         </tbody>
@@ -774,36 +872,112 @@ $(document).ready(function () {
     }
 })();
 
-// AP Pay Modal — populate fields from button data attributes
-document.querySelectorAll('.pay-ap-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-        const id       = this.dataset.id;
-        const purno    = this.dataset.purno;
-        const supplier = this.dataset.supplier;
-        const net      = parseFloat(this.dataset.net)  || 0;
-        const wht      = parseFloat(this.dataset.wht)  || 0;
-        const total    = parseFloat(this.dataset.total) || 0;
+// AP Pay Modal — populate fields + live Dr/Cr preview
+(function () {
+    const accountNames = {{ payment_account_names_json|default:"{}"|safe }};
+    let state = { whtJournal: 0, vat: 0, whtBooked: false };
 
-        document.getElementById('apPayPurchaseId').value = id;
-        document.getElementById('apPayAmount').value     = net.toFixed(2);
-        document.getElementById('apPayInfo').textContent  = purno + ' — ' + supplier;
-
-        const whtBadge = document.getElementById('apWhtBadge');
-        const whtPayableField = document.getElementById('apWhtPayableField');
-        const whtReceivableField = document.getElementById('apWhtReceivableField');
-        if (wht > 0) {
-            document.getElementById('apWhtAmt').textContent = wht.toFixed(2);
-            document.getElementById('apNetAmt').textContent = net.toFixed(2);
-            whtBadge.style.display = '';
-            if (whtPayableField) whtPayableField.style.display = '';
-            if (whtReceivableField) whtReceivableField.style.display = '';
+    function fmt(n) {
+        return (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function accLabel(code) {
+        if (!code) return '—';
+        return code + (accountNames[code] ? ' — ' + accountNames[code] : '');
+    }
+    function refreshApJournal() {
+        const body = document.getElementById('apPayJournalBody');
+        if (!body) return;
+        const amount = parseFloat(document.getElementById('apPayAmount')?.value) || 0;
+        const apCode = document.getElementById('apPayApAccount')?.value || '';
+        const cashCode = document.getElementById('apPayCashAccount')?.value || '';
+        const whtPay = document.getElementById('apPayWhtPayable')?.value || '';
+        const whtRecv = document.getElementById('apPayWhtReceivable')?.value || '';
+        const whtJ = state.whtJournal || 0;
+        const rows = [];
+        let dr = 0, cr = 0;
+        if (apCode && amount > 0) {
+            rows.push([accLabel(apCode), amount, 0]);
+            dr += amount;
+        }
+        if (cashCode && amount > 0) {
+            rows.push([accLabel(cashCode), 0, amount]);
+            cr += amount;
+        }
+        if (whtJ > 0) {
+            if (whtPay) { rows.push([accLabel(whtPay), whtJ, 0]); dr += whtJ; }
+            if (whtRecv) { rows.push([accLabel(whtRecv), 0, whtJ]); cr += whtJ; }
+        }
+        if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="3" class="text-center text-muted">เลือกบัญชีเพื่อดูรายการ</td></tr>';
         } else {
-            whtBadge.style.display = 'none';
-            if (whtPayableField) whtPayableField.style.display = 'none';
-            if (whtReceivableField) whtReceivableField.style.display = 'none';
+            body.innerHTML = rows.map(function (r) {
+                return '<tr><td>' + r[0] + '</td><td class="text-end">' +
+                    (r[1] ? fmt(r[1]) : '') + '</td><td class="text-end">' +
+                    (r[2] ? fmt(r[2]) : '') + '</td></tr>';
+            }).join('');
+        }
+        const drEl = document.getElementById('apPayDrTotal');
+        const crEl = document.getElementById('apPayCrTotal');
+        if (drEl) drEl.textContent = fmt(dr);
+        if (crEl) crEl.textContent = fmt(cr);
+    }
+
+    document.querySelectorAll('.pay-ap-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const id = this.dataset.id;
+            const purno = this.dataset.purno;
+            const supplier = this.dataset.supplier;
+            const net = parseFloat(this.dataset.net) || 0;
+            const wht = parseFloat(this.dataset.wht) || 0;
+            const total = parseFloat(this.dataset.total) || 0;
+            const subtotal = parseFloat(this.dataset.subtotal) || 0;
+            const vat = parseFloat(this.dataset.vat) || 0;
+            const whtJournal = parseFloat(this.dataset.whtJournal) || 0;
+            const whtBooked = this.dataset.whtBooked === '1';
+
+            state = { whtJournal: whtJournal, vat: vat, whtBooked: whtBooked };
+
+            document.getElementById('apPayPurchaseId').value = id;
+            document.getElementById('apPayAmount').value = net.toFixed(2);
+            document.getElementById('apPayInfo').textContent = purno + ' — ' + supplier;
+
+            document.getElementById('apSumSubtotal').textContent = fmt(subtotal);
+            document.getElementById('apSumVat').textContent = fmt(vat);
+            document.getElementById('apSumTotal').textContent = fmt(total);
+            document.getElementById('apSumWht').textContent = fmt(wht);
+            document.getElementById('apSumNet').textContent = fmt(net);
+            document.getElementById('apVatNote').style.display = vat > 0 ? '' : 'none';
+            document.getElementById('apWhtBookedNote').style.display = whtBooked && wht > 0 ? '' : 'none';
+
+            const whtBadge = document.getElementById('apWhtBadge');
+            const whtPayableField = document.getElementById('apWhtPayableField');
+            const whtReceivableField = document.getElementById('apWhtReceivableField');
+            const whtJournalHint = document.getElementById('apWhtJournalHint');
+            if (wht > 0) {
+                document.getElementById('apWhtAmt').textContent = fmt(wht);
+                document.getElementById('apNetAmt').textContent = fmt(net);
+                whtBadge.style.display = '';
+                const showWhtJournal = whtJournal > 0;
+                if (whtPayableField) whtPayableField.style.display = showWhtJournal ? '' : 'none';
+                if (whtReceivableField) whtReceivableField.style.display = showWhtJournal ? '' : 'none';
+                if (whtJournalHint) whtJournalHint.style.display = showWhtJournal ? '' : 'none';
+            } else {
+                whtBadge.style.display = 'none';
+                if (whtPayableField) whtPayableField.style.display = 'none';
+                if (whtReceivableField) whtReceivableField.style.display = 'none';
+            }
+            refreshApJournal();
+        });
+    });
+
+    ['apPayAmount', 'apPayCashAccount', 'apPayApAccount', 'apPayWhtPayable', 'apPayWhtReceivable'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('change', refreshApJournal);
+            el.addEventListener('input', refreshApJournal);
         }
     });
-});
+})();
 </script>
 
 {% if pending_payroll %}
@@ -1007,5 +1181,81 @@ function openPayrollModal(id, name, type, amount, wht, ssf) {
 }
 </script>
 {% endif %}
+
+<div class="modal fade" id="printPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">🖨️ พิมพ์ใบสำคัญจ่ายเงิน</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">ใบสำคัญจ่าย (ครึ่ง A4) <strong id="printPaymentNo"></strong> จะแสดงเสมอ</p>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="printPayOptAttachment" checked>
+                    <label class="form-check-label" for="printPayOptAttachment" id="printPayOptAttachmentLabel">
+                        แสดงไฟล์แนบใน preview
+                    </label>
+                </div>
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" id="printPayOptWht" checked>
+                    <label class="form-check-label" for="printPayOptWht">
+                        แสดงใบหัก ณ ที่จ่ายใน preview
+                    </label>
+                </div>
+                <div class="small text-muted mt-2" id="printPayOptHint"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="button" class="btn btn-primary" id="printPaymentConfirmBtn">🖨️ เปิด Preview</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function setupPrintPaymentModal() {
+    const modal = document.getElementById('printPaymentModal');
+    if (!modal) return;
+    let printUrl = '';
+    let back = '';
+    modal.addEventListener('show.bs.modal', function (e) {
+        const btn = e.relatedTarget;
+        if (!btn) return;
+        printUrl = btn.dataset.printUrl || '';
+        back = btn.dataset.back || '';
+        const hasAttachment = btn.dataset.hasAttachment === '1';
+        const hasWht = btn.dataset.hasWht === '1';
+        const attachmentName = btn.dataset.attachmentName || 'ไฟล์แนบ';
+        document.getElementById('printPaymentNo').textContent = btn.dataset.payNo || '';
+        const attCb = document.getElementById('printPayOptAttachment');
+        const whtCb = document.getElementById('printPayOptWht');
+        const attLabel = document.getElementById('printPayOptAttachmentLabel');
+        const hint = document.getElementById('printPayOptHint');
+        attCb.disabled = !hasAttachment;
+        attCb.checked = hasAttachment;
+        attLabel.textContent = hasAttachment
+            ? `แสดงไฟล์แนบใน preview (${attachmentName})`
+            : 'แสดงไฟล์แนบ (ไม่มีไฟล์แนบ)';
+        whtCb.disabled = !hasWht;
+        whtCb.checked = hasWht;
+        const notes = [];
+        if (!hasAttachment) notes.push('ไม่มีไฟล์แนบ');
+        if (!hasWht) notes.push('ยังไม่มีใบหัก ณ ที่จ่าย');
+        hint.textContent = notes.join(' · ');
+    });
+    document.getElementById('printPaymentConfirmBtn')?.addEventListener('click', function () {
+        if (!printUrl) return;
+        const params = new URLSearchParams();
+        params.set('attachment', document.getElementById('printPayOptAttachment').checked ? '1' : '0');
+        params.set('wht', document.getElementById('printPayOptWht').checked ? '1' : '0');
+        params.set('autoprint', '0');
+        if (back) params.set('back', back);
+        const sep = printUrl.includes('?') ? '&' : '?';
+        window.open(printUrl + sep + params.toString(), '_blank');
+        bootstrap.Modal.getInstance(modal)?.hide();
+    });
+})();
+</script>
 
 {% endblock %}

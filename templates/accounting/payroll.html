@@ -70,7 +70,8 @@
                                     data-vehicle-age="{{ emp.vehicle_age }}"
                                     data-fuel-type="{{ emp.fuel_type }}"
                                     data-commute-distance-km="{{ emp.commute_distance_km }}"
-                                    data-annual-allowance="{{ emp.annual_allowance }}">✏️ แก้ไข</button>
+                                    data-annual-allowance="{{ emp.annual_allowance }}"
+                                    data-deduct-social-security="{% if emp.deduct_social_security %}1{% else %}0{% endif %}">✏️ แก้ไข</button>
                                 <button type="button" class="btn btn-sm btn-danger btn-delete-emp"
                                     data-id="{{ emp.id }}"
                                     data-name="{{ emp.name }}">🗑️ ลบ</button>
@@ -185,6 +186,17 @@
                     <td class="text-center">
                         <a href="/{{ request.tenant.slug }}{% url 'accounting:payroll_slip_print' payment.id %}" target="_blank" class="btn btn-sm btn-outline-primary">🖨️ Slip</a>
                         {% if not payment.is_paid %}
+                        <button type="button" class="btn btn-sm btn-success btn-pay-payroll"
+                            data-id="{{ payment.id }}"
+                            data-employee="{{ payment.employee.name }}"
+                            data-period="{{ payment.period.month }}/{{ payment.period.year }}"
+                            data-type="{{ payment.payment_type }}"
+                            data-amount="{{ payment.amount }}"
+                            data-wht="{{ payment.withholding_tax }}"
+                            data-ssf="{{ payment.ssf_amount }}"
+                            data-net="{{ payment.net_pay }}">
+                            💸 บันทึกจ่ายค่าจ้าง
+                        </button>
                         <button type="button" class="btn btn-sm btn-warning btn-edit-payment"
                             data-id="{{ payment.id }}"
                             data-amount="{{ payment.amount }}"
@@ -310,6 +322,15 @@
                         <div class="col-md-6">
                             <label class="form-label">วันที่เริ่มงาน *</label>
                             <input type="date" name="start_date" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="deduct_social_security" id="deductSocialSecurity" value="on" checked>
+                                <label class="form-check-label" for="deductSocialSecurity">
+                                    หักประกันสังคม
+                                </label>
+                            </div>
+                            <small class="text-muted">ยกเลิกเครื่องหมายเมื่อเป็นผู้บริหารหรือผู้ที่ไม่ต้องหักประกันสังคม</small>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">เลขประจำตัวผู้เสียภาษี</label>
@@ -463,7 +484,8 @@ document.addEventListener('click', function(e) {
         document.getElementById('editPaymentWHT').value = parseFloat(d.wht || 0).toFixed(2);
         const amount = parseFloat(d.amount || 0) || 0;
         const defaultSSF = getDefaultEditPaymentSSF(amount);
-        document.getElementById('editPaymentSSF').value = parseFloat(d.ssf || defaultSSF || 0).toFixed(2);
+        const storedSSF = (d.ssf !== undefined && d.ssf !== '') ? parseFloat(d.ssf) : NaN;
+        document.getElementById('editPaymentSSF').value = (Number.isFinite(storedSSF) ? storedSSF : defaultSSF).toFixed(2);
         document.getElementById('editPaymentNote').value = d.note;
         recalcEditPaymentSummary();
         new bootstrap.Modal(document.getElementById('editPaymentModal')).show();
@@ -474,6 +496,11 @@ document.addEventListener('click', function(e) {
         if (confirm(`ต้องการลบรายการของ ${delPayBtn.dataset.name} หรือไม่?`)) {
             postAction({action: 'delete_payment', payment_id: delPayBtn.dataset.id});
         }
+    }
+
+    const payBtn = e.target.closest('.btn-pay-payroll');
+    if (payBtn && typeof window.openPayPayrollModal === 'function') {
+        window.openPayPayrollModal(payBtn);
     }
 });
 
@@ -493,6 +520,7 @@ document.querySelector('[data-bs-target="#addEmployeeModal"]').addEventListener(
     document.getElementById('employeeId').value = '';
     document.querySelector('#addEmployeeModal form').reset();
     document.getElementById('employeeEmpNo').value = '{{ next_employee_no }}';
+    document.getElementById('deductSocialSecurity').checked = true;
     toggleVehicleFields();
 });
 
@@ -722,10 +750,238 @@ document.getElementById('editPaymentSSF')?.addEventListener('input', recalcEditP
     </div>
 </div>
 
+<!-- Pay Payroll Modal -->
+<div class="modal fade" id="payPayrollModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form method="post" class="modal-content" id="payPayrollForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="pay_payroll">
+            <input type="hidden" name="payroll_payment_id" id="payPayrollId" value="">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title">💸 บันทึกจ่ายค่าจ้าง / เงินเดือน</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-light border mb-3">
+                    <div class="fw-semibold" id="payPayrollInfo">—</div>
+                    <div class="small text-muted mt-1">
+                        ยอดรวม <strong id="payPayrollGross">0.00</strong>
+                        · หักภาษี <strong class="text-danger" id="payPayrollWht">0.00</strong>
+                        · หักประกันสังคม <strong class="text-primary" id="payPayrollSsf">0.00</strong>
+                        · จ่ายสุทธิ <strong class="text-success" id="payPayrollNet">0.00</strong>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่จ่าย <span class="text-danger">*</span></label>
+                        <input type="date" name="pay_date" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">ช่องทางจ่ายเงิน <span class="text-danger">*</span></label>
+                        <div class="d-flex flex-wrap gap-3 pt-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="pay_method" id="payMethodCash" value="cash" checked>
+                                <label class="form-check-label" for="payMethodCash">เงินสด</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="pay_method" id="payMethodBank" value="bank">
+                                <label class="form-check-label" for="payMethodBank">บัญชีธนาคาร</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">บัญชีค่าใช้จ่าย (เดบิต) <span class="text-danger">*</span></label>
+                        <select name="expense_account_code" id="payPayrollExpenseAccount" class="form-select" required>
+                            {% for acc in payroll_expense_accounts %}
+                            <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" id="payPayrollCashLabel">บัญชีจ่ายเงิน (เครดิต) <span class="text-danger">*</span></label>
+                        <select name="cash_account_code" id="payPayrollCashAccount" class="form-select" required>
+                            {% for acc in cash_only_accounts %}
+                            <option value="{{ acc.code }}" data-group="cash">{{ acc.code }} — {{ acc.name }}</option>
+                            {% endfor %}
+                            {% for acc in bank_deposit_accounts %}
+                            <option value="{{ acc.code }}" data-group="bank">{{ acc.code }} — {{ acc.name }}</option>
+                            {% endfor %}
+                            {% if not cash_only_accounts and not bank_deposit_accounts %}
+                            {% for acc in cash_accounts %}
+                            <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                            {% endfor %}
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">ใบสั่งงาน (ถ้าเป็นค่าแรงงานตรง)</label>
+                        <select name="job_order_id" class="form-select">
+                            <option value="">— ไม่ระบุงาน —</option>
+                            {% for job in open_job_orders %}
+                            <option value="{{ job.id }}">{{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <h6 class="mb-2">รายการลงบัญชี (เดบิต / เครดิต)</h6>
+                <div class="table-responsive border rounded">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>บัญชี</th>
+                                <th class="text-end" style="width:140px;">เดบิต</th>
+                                <th class="text-end" style="width:140px;">เครดิต</th>
+                            </tr>
+                        </thead>
+                        <tbody id="payPayrollJournalBody">
+                            <tr><td colspan="3" class="text-center text-muted">เลือกบัญชีเพื่อดูรายการ</td></tr>
+                        </tbody>
+                        <tfoot class="table-light">
+                            <tr>
+                                <th class="text-end">รวม</th>
+                                <th class="text-end" id="payPayrollDrTotal">0.00</th>
+                                <th class="text-end" id="payPayrollCrTotal">0.00</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div class="form-text mt-2">
+                    Dr. ค่าใช้จ่ายเงินเดือน/ค่าแรง (ยอดรวม) · Cr. เงินสดหรือธนาคาร (ยอดสุทธิ)
+                    {% if wht_payable_code %} · Cr. {{ wht_payable_code }} ภาษีหัก ณ ที่จ่ายค้างจ่าย{% endif %}
+                    {% if ssf_payable_code %} · Cr. {{ ssf_payable_code }} ประกันสังคมรอนำส่ง{% endif %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-success">ยืนยันบันทึกจ่ายค่าจ้าง</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 document.getElementById('checkAllSalary').addEventListener('change', function() {
     document.querySelectorAll('.salary-check').forEach(cb => cb.checked = this.checked);
 });
+
+(function () {
+    const accountNames = {{ payroll_account_names_json|default:"{}"|safe }};
+    const whtCode = '{{ wht_payable_code|default:"" }}';
+    const ssfCode = '{{ ssf_payable_code|default:"" }}';
+    const defaultSalaryExpense = '{{ default_salary_expense|default:"" }}';
+    const defaultWageExpense = '{{ default_wage_expense|default:"" }}';
+    let currentPay = { amount: 0, wht: 0, ssf: 0, net: 0 };
+
+    function fmt(n) {
+        return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function accountLabel(code) {
+        if (!code) return '—';
+        const name = accountNames[code] || '';
+        return name ? (code + ' — ' + name) : code;
+    }
+
+    function filterCashAccountsByMethod() {
+        const method = document.querySelector('input[name="pay_method"]:checked')?.value || 'cash';
+        const select = document.getElementById('payPayrollCashAccount');
+        if (!select) return;
+        const options = Array.from(select.options);
+        let firstVisible = null;
+        options.forEach(function (opt) {
+            if (!opt.value) return;
+            const group = opt.dataset.group || '';
+            const show = !group || group === method || (method === 'cash' && !group) || (method === 'bank' && !group);
+            // Prefer matching group; if neither cash nor bank groups exist, show all.
+            const hasGroups = options.some(o => o.dataset.group === 'cash' || o.dataset.group === 'bank');
+            const visible = hasGroups ? (group === method) : true;
+            opt.hidden = !visible;
+            opt.disabled = !visible;
+            if (visible && !firstVisible) firstVisible = opt;
+        });
+        if (firstVisible && (select.selectedOptions[0]?.hidden || !select.value)) {
+            select.value = firstVisible.value;
+        }
+        document.getElementById('payPayrollCashLabel').innerHTML =
+            (method === 'cash' ? 'บัญชีเงินสด (เครดิต)' : 'บัญชีธนาคาร (เครดิต)') +
+            ' <span class="text-danger">*</span>';
+        renderJournalPreview();
+    }
+
+    function renderJournalPreview() {
+        const body = document.getElementById('payPayrollJournalBody');
+        const expenseCode = document.getElementById('payPayrollExpenseAccount')?.value || '';
+        const cashCode = document.getElementById('payPayrollCashAccount')?.value || '';
+        const rows = [];
+        const amount = currentPay.amount;
+        const wht = currentPay.wht;
+        const ssf = currentPay.ssf;
+        const net = currentPay.net;
+        if (expenseCode) {
+            rows.push({ account: accountLabel(expenseCode), debit: amount, credit: 0 });
+        }
+        if (cashCode) {
+            rows.push({ account: accountLabel(cashCode), debit: 0, credit: net });
+        }
+        if (wht > 0 && whtCode) {
+            rows.push({ account: accountLabel(whtCode), debit: 0, credit: wht });
+        }
+        if (ssf > 0 && ssfCode) {
+            rows.push({ account: accountLabel(ssfCode), debit: 0, credit: ssf });
+        }
+        if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="3" class="text-center text-muted">เลือกบัญชีเพื่อดูรายการ</td></tr>';
+            document.getElementById('payPayrollDrTotal').textContent = '0.00';
+            document.getElementById('payPayrollCrTotal').textContent = '0.00';
+            return;
+        }
+        let dr = 0, cr = 0;
+        body.innerHTML = rows.map(function (row) {
+            dr += Number(row.debit || 0);
+            cr += Number(row.credit || 0);
+            return '<tr><td>' + row.account + '</td>' +
+                '<td class="text-end">' + (row.debit ? fmt(row.debit) : '') + '</td>' +
+                '<td class="text-end">' + (row.credit ? fmt(row.credit) : '') + '</td></tr>';
+        }).join('');
+        document.getElementById('payPayrollDrTotal').textContent = fmt(dr);
+        document.getElementById('payPayrollCrTotal').textContent = fmt(cr);
+    }
+
+    document.querySelectorAll('input[name="pay_method"]').forEach(function (el) {
+        el.addEventListener('change', filterCashAccountsByMethod);
+    });
+    document.getElementById('payPayrollExpenseAccount')?.addEventListener('change', renderJournalPreview);
+    document.getElementById('payPayrollCashAccount')?.addEventListener('change', renderJournalPreview);
+
+    window.openPayPayrollModal = function (btn) {
+        if (!btn) return;
+        currentPay = {
+            amount: parseFloat(btn.dataset.amount || '0') || 0,
+            wht: parseFloat(btn.dataset.wht || '0') || 0,
+            ssf: parseFloat(btn.dataset.ssf || '0') || 0,
+            net: parseFloat(btn.dataset.net || '0') || 0,
+        };
+        document.getElementById('payPayrollId').value = btn.dataset.id || '';
+        const typeLabel = btn.dataset.type === 'wage' ? 'ค่าแรง' : 'เงินเดือน';
+        document.getElementById('payPayrollInfo').textContent =
+            typeLabel + ' — ' + (btn.dataset.employee || '') + ' · รอบ ' + (btn.dataset.period || '');
+        document.getElementById('payPayrollGross').textContent = fmt(currentPay.amount);
+        document.getElementById('payPayrollWht').textContent = fmt(currentPay.wht);
+        document.getElementById('payPayrollSsf').textContent = fmt(currentPay.ssf);
+        document.getElementById('payPayrollNet').textContent = fmt(currentPay.net);
+
+        const expenseSelect = document.getElementById('payPayrollExpenseAccount');
+        const preferred = btn.dataset.type === 'wage' ? defaultWageExpense : defaultSalaryExpense;
+        if (expenseSelect && preferred) {
+            expenseSelect.value = preferred;
+        }
+        document.getElementById('payMethodCash').checked = true;
+        filterCashAccountsByMethod();
+        new bootstrap.Modal(document.getElementById('payPayrollModal')).show();
+    };
+})();
 </script>
 
 {% endblock %}

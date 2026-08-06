@@ -1,0 +1,130 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ applicant.company_name }} — ประวัติผู้สมัคร</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+<div class="container mt-4 mb-5">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <a href="{% url 'package_applicants' %}" class="small text-decoration-none">← รายการผู้สมัคร</a>
+            <h1 class="h3 mb-1 mt-1">{{ applicant.company_name|default:"ผู้สมัคร" }}</h1>
+            <div class="text-muted small">ติดตามความก้าวหน้าตลอดวงจรแพ็กเกจ</div>
+        </div>
+        <div class="d-flex gap-2">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="sync">
+                <button type="submit" class="btn btn-outline-primary btn-sm">ซิงก์จาก Tenant</button>
+            </form>
+            {% if applicant.tenant %}
+            <a href="/{{ applicant.tenant.slug }}/" class="btn btn-outline-secondary btn-sm">เปิด Tenant</a>
+            {% endif %}
+            <a href="{% url 'tenants' %}" class="btn btn-outline-secondary btn-sm">Tenants</a>
+            <form method="post" onsubmit="return confirm('ลบผู้สมัครนี้?');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete">
+                {% if applicant.tenant and not applicant.tenant.is_active %}
+                <input type="hidden" name="delete_tenant" value="1">
+                {% endif %}
+                <button type="submit" class="btn btn-outline-danger btn-sm">ลบ</button>
+            </form>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-info">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header fw-semibold">รายละเอียดผู้สมัคร</div>
+                <div class="card-body small">
+                    <div class="mb-2"><span class="text-muted">สถานะ:</span>
+                        <span class="badge text-bg-primary">{{ applicant.get_status_display }}</span>
+                    </div>
+                    <div class="mb-2"><span class="text-muted">บริษัท:</span> {{ applicant.company_name|default:"-" }}</div>
+                    <div class="mb-2"><span class="text-muted">เลขผู้เสียภาษี:</span> {{ applicant.tax_id|default:"-" }}</div>
+                    <div class="mb-2"><span class="text-muted">ที่อยู่:</span>
+                        <div style="white-space:pre-line;">{{ applicant.address|default:"-" }}</div>
+                    </div>
+                    <div class="mb-2"><span class="text-muted">ชื่อ-นามสกุล:</span> {{ applicant.applicant_full_name|default:"-" }}</div>
+                    <div class="mb-2"><span class="text-muted">ชื่อผู้ใช้ (ล็อกอิน):</span>
+                        <code>{% firstof applicant.login_username applicant.user.username "-" %}</code>
+                    </div>
+                    <div class="mb-2"><span class="text-muted">รหัสผ่าน:</span>
+                        {% if applicant.login_password %}<code>{{ applicant.login_password }}</code>{% else %}<span class="text-muted">ยังไม่มีบันทึก</span>{% endif %}
+                    </div>
+                    <form method="post" class="mb-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="set_password">
+                        <label class="form-label small text-muted mb-1">ตั้ง/แก้รหัสผ่าน (จะอัปเดตการล็อกอินด้วย)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" name="login_password" class="form-control" placeholder="รหัสผ่านใหม่" required minlength="4" autocomplete="new-password">
+                            <button type="submit" class="btn btn-outline-secondary">บันทึก</button>
+                        </div>
+                    </form>
+                    <div class="mb-2"><span class="text-muted">อีเมล:</span> {{ applicant.email|default:"-" }}</div>
+                    <div class="mb-2"><span class="text-muted">เบอร์:</span> {{ applicant.phone|default:"-" }}</div>
+                    <div class="mb-2"><span class="text-muted">หมายเหตุตอนสมัคร:</span>
+                        <div style="white-space:pre-line;">{{ applicant.note|default:"-" }}</div>
+                    </div>
+                    <hr>
+                    <div class="mb-2"><span class="text-muted">แพ็กเกจ:</span> {{ applicant.package_name|default:"-" }} ({{ applicant.package_code|default:"-" }})</div>
+                    <div class="mb-2"><span class="text-muted">วันหมดอายุ:</span> {% if applicant.expiry_date %}{{ applicant.expiry_date|date:"d/m/Y" }}{% else %}-{% endif %}</div>
+                    <div class="mb-2"><span class="text-muted">เหลือ:</span>
+                        {% if days_left is None %}-{% elif days_left < 0 %}<span class="text-danger">หมดอายุแล้ว</span>{% elif days_left <= 60 %}<strong class="text-danger">{{ days_left }} วัน</strong>{% else %}{{ days_left }} วัน{% endif %}
+                    </div>
+                    <div class="mb-2"><span class="text-muted">อนุมัติเมื่อ:</span> {% if applicant.approved_at %}{{ applicant.approved_at|date:"d/m/Y H:i" }}{% else %}-{% endif %}</div>
+                    <div class="mb-0"><span class="text-muted">ต่ออายุล่าสุด:</span> {% if applicant.last_renewed_at %}{{ applicant.last_renewed_at|date:"d/m/Y H:i" }}{% else %}-{% endif %}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">เพิ่มบันทึกภายใน</div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="add_note">
+                        <textarea name="note" class="form-control mb-2" rows="2" required placeholder="เช่น ติดต่อลูกค้าแล้ว / นัดชำระ..."></textarea>
+                        <button type="submit" class="btn btn-primary btn-sm">บันทึก</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header fw-semibold">ไทม์ไลน์ความก้าวหน้า</div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for ev in events %}
+                        <li class="list-group-item">
+                            <div class="d-flex justify-content-between gap-2">
+                                <div>
+                                    <div class="fw-semibold">{{ ev.title }}</div>
+                                    <div class="small text-muted">{{ ev.get_event_type_display }}{% if ev.package_name %} · {{ ev.package_name }}{% endif %}{% if ev.amount is not None %} · {{ ev.amount|currency }}{% endif %}</div>
+                                    {% if ev.detail %}<div class="small mt-1" style="white-space:pre-line;">{{ ev.detail }}</div>{% endif %}
+                                </div>
+                                <div class="text-end small text-muted text-nowrap">
+                                    {{ ev.created_at|date:"d/m/Y H:i" }}
+                                    {% if ev.created_by %}<div>{{ ev.created_by.username }}</div>{% endif %}
+                                </div>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-muted">ยังไม่มีประวัติ</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

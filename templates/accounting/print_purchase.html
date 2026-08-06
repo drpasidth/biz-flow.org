@@ -112,12 +112,40 @@
             margin-top: 60px;
             padding-top: 5px;
         }
+        .attachment-page {
+            page-break-before: always;
+            break-before: page;
+            margin-top: 24px;
+        }
+        .attachment-page h3 {
+            font-size: 16px;
+            margin: 0 0 12px 0;
+            border-bottom: 1px solid #000;
+            padding-bottom: 6px;
+        }
+        .attachment-page img {
+            display: block;
+            max-width: 100%;
+            max-height: 260mm;
+            margin: 0 auto;
+            object-fit: contain;
+        }
+        .attachment-missing {
+            margin-top: 24px;
+            padding: 12px;
+            border: 1px dashed #999;
+            color: #555;
+            font-size: 13px;
+        }
         @media print {
             body {
                 padding: 0;
             }
             .no-print {
                 display: none;
+            }
+            .attachment-page {
+                margin-top: 0;
             }
         }
     </style>
@@ -229,15 +257,113 @@
         </div>
     </div>
 
+    {% if attachment_pages %}
+        {% for page in attachment_pages %}
+        <div class="attachment-page">
+            <h3>เอกสารแนบ — {{ page.label }}</h3>
+            <img src="{{ page.data_uri }}" alt="{{ page.label }}">
+        </div>
+        {% endfor %}
+    {% elif include_attachment and has_attachment %}
+        <div class="attachment-missing no-print">
+            มีไฟล์แนบ ({{ purchase.attachment_name|default:'ไฟล์แนบ' }}) แต่ไม่สามารถรวมในหน้าพิมพ์ได้ —
+            <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener">เปิดไฟล์แนบ</a>
+        </div>
+    {% endif %}
+
+    {% if wht_pages %}
+        {% for page in wht_pages %}
+        <div class="attachment-page">
+            <h3>{{ page.label }}</h3>
+            <img src="{{ page.data_uri }}" alt="{{ page.label }}">
+        </div>
+        {% endfor %}
+    {% elif include_wht and has_wht %}
+        <div class="attachment-missing no-print">
+            มีใบหัก ณ ที่จ่าย แต่ไม่สามารถรวมในหน้าพิมพ์ได้
+            {% if wht_certificate %}
+            — <a href="{% tenant_url 'accounting:withholding_tax_certificate_print' wht_certificate.id %}?inline=1" target="_blank" rel="noopener">เปิดใบหัก ณ ที่จ่าย</a>
+            {% endif %}
+        </div>
+    {% endif %}
+
     <div class="no-print" style="margin-top: 30px; text-align: center;">
-        <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px;">🖨️ พิมพ์</button>
-        <button onclick="window.close()" style="padding: 10px 20px; font-size: 16px; margin-left: 10px;">ปิด</button>
+        <form method="get" id="printOptionsForm" style="display:inline-block; text-align:left; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #ccc; border-radius: 8px; background: #fafafa;">
+            <div style="font-weight: 600; margin-bottom: 8px;">เอกสารที่จะพิมพ์</div>
+            <div style="margin-bottom: 6px; color: #333;">✓ ใบสั่งซื้อ/ใบสั่งจ้าง (พิมพ์เสมอ)</div>
+            {% if has_attachment %}
+            <label style="display:block; margin-bottom: 6px;">
+                <input type="checkbox" name="attachment" value="1" {% if include_attachment %}checked{% endif %}>
+                พิมพ์ไฟล์แนบ ({{ purchase.attachment_name|default:'ไฟล์แนบ' }})
+            </label>
+            {% else %}
+            <input type="hidden" name="attachment" value="0">
+            <div style="margin-bottom: 6px; color: #888;">ไม่มีไฟล์แนบ</div>
+            {% endif %}
+            {% if has_wht %}
+            <label style="display:block; margin-bottom: 6px;">
+                <input type="checkbox" name="wht" value="1" {% if include_wht %}checked{% endif %}>
+                พิมพ์ใบหัก ณ ที่จ่าย{% if wht_certificate %} ({{ wht_certificate.certificate_no }}){% endif %}
+            </label>
+            {% else %}
+            <input type="hidden" name="wht" value="0">
+            <div style="margin-bottom: 6px; color: #888;">ไม่มีใบหัก ณ ที่จ่าย</div>
+            {% endif %}
+            <input type="hidden" name="autoprint" value="0">
+            <button type="submit" style="margin-top: 8px; padding: 6px 12px;">อัปเดตเอกสาร</button>
+        </form>
+        <div>
+            <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px;">
+                🖨️ พิมพ์{% if attachment_pages or wht_pages %} (รวม {% if attachment_pages %}แนบ {{ attachment_pages|length }}{% endif %}{% if attachment_pages and wht_pages %} + {% endif %}{% if wht_pages %}ใบหัก {{ wht_pages|length }}{% endif %} หน้า){% endif %}
+            </button>
+            {% if has_attachment %}
+            <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener" style="padding: 10px 20px; font-size: 16px; margin-left: 10px; display: inline-block; border: 1px solid #666; text-decoration: none; color: #111;">📎 เปิดไฟล์แนบ</a>
+            {% endif %}
+            <button onclick="window.close()" style="padding: 10px 20px; font-size: 16px; margin-left: 10px;">ปิด</button>
+        </div>
+        {% if attachment_included %}
+        <div style="margin-top: 10px; color: #0f766e; font-size: 13px;">รวมเอกสารแนบในงานพิมพ์แล้ว</div>
+        {% endif %}
+        {% if wht_included %}
+        <div style="margin-top: 4px; color: #0f766e; font-size: 13px;">รวมใบหัก ณ ที่จ่ายในงานพิมพ์แล้ว</div>
+        {% endif %}
+        {% if include_wht and has_wht and not wht_included %}
+        <div style="margin-top: 4px; color: #b45309; font-size: 13px;">ไม่สามารถสร้างภาพใบหัก ณ ที่จ่ายได้ — ใช้ปุ่มเปิดใบหักแยก</div>
+        {% endif %}
     </div>
 
     <script>
+        document.getElementById('printOptionsForm')?.addEventListener('submit', function () {
+            const att = this.querySelector('input[name="attachment"][type="checkbox"]');
+            const wht = this.querySelector('input[name="wht"][type="checkbox"]');
+            if (att && !att.checked) {
+                let hidden = this.querySelector('input[name="attachment"][type="hidden"]');
+                if (!hidden) {
+                    hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'attachment';
+                    this.appendChild(hidden);
+                }
+                hidden.value = '0';
+                att.disabled = true;
+            }
+            if (wht && !wht.checked) {
+                let hidden = this.querySelector('input[name="wht"][type="hidden"]');
+                if (!hidden) {
+                    hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'wht';
+                    this.appendChild(hidden);
+                }
+                hidden.value = '0';
+                wht.disabled = true;
+            }
+        });
+        {% if auto_print %}
         window.onload = function() {
             window.print();
         };
+        {% endif %}
     </script>
 </body>
 </html>

@@ -12,6 +12,8 @@
         <h1 class="h3 mb-0">จัดการ Tenants</h1>
         <div class="d-flex gap-2">
             <a href="{% url 'packages' %}" class="btn btn-outline-primary">จัดการแพ็กเกจ</a>
+            <a href="{% url 'package_applicants' %}" class="btn btn-outline-warning">รายการผู้สมัครใช้งาน</a>
+            <a href="{% url 'package_payments_admin' %}" class="btn btn-outline-success">อนุมัติชำระแพ็กเกจ</a>
             <a href="{% url 'home' %}" class="btn btn-outline-secondary">หน้าแรก</a>
             <a href="/admin/" class="btn btn-outline-secondary">Django Admin</a>
         </div>
@@ -146,7 +148,10 @@
                             {% if tenant.is_active %}
                                 <span class="badge bg-success">ใช้งาน</span>
                             {% else %}
-                                <span class="badge bg-secondary">ปิดใช้งาน</span>
+                                <span class="badge bg-warning text-dark">รออนุมัติ</span>
+                            {% endif %}
+                            {% if tenant.signup_note %}
+                            <div class="small text-muted mt-1" style="max-width:180px;">หมายเหตุ: {{ tenant.signup_note|truncatechars:80 }}</div>
                             {% endif %}
                         </td>
                         <td>
@@ -173,7 +178,7 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="activate">
                                 <input type="hidden" name="tenant_id" value="{{ tenant.id }}">
-                                <button type="submit" class="btn btn-sm btn-success">เปิด</button>
+                                <button type="submit" class="btn btn-sm btn-success">อนุมัติ</button>
                             </form>
                             {% endif %}
                             <form method="post" class="d-inline" onsubmit="return confirm('ยืนยันลบ Tenant {{ tenant.name }}?\n\nข้อมูลทั้งหมดของ Tenant นี้ (ใบแจ้งหนี้, สมุดรายวัน, ลูกค้า ฯลฯ) จะถูกลบถาวร')">

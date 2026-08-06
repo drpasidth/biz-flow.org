@@ -67,6 +67,12 @@ tbody tr:hover:not(.journal-alt-row) {
             <button type="submit" class="btn btn-outline-danger" form="reverse-journal-form" name="action" value="export_selected_journals_pdf">พิมพ์ PDF (หลายรายการ)</button>
             <button type="submit" class="btn btn-outline-success" form="reverse-journal-form" name="action" value="export_selected_journals_excel">พิมพ์ Excel (หลายรายการ)</button>
             <button type="submit" class="btn btn-warning" form="reverse-journal-form" name="action" value="reverse_journal_preview">Reverse Entry</button>
+            {% if is_superuser %}
+            <button type="submit" class="btn btn-danger" form="reverse-journal-form" name="action" value="delete_journals_preview"
+                    title="ลบรายการที่เลือกถาวร รวม Reverse Entry — เฉพาะ Superuser">
+                🗑️ ลบรายการ
+            </button>
+            {% endif %}
         </div>
     </div>
     <form method="get" class="card bg-light border-0 mb-3 p-3" id="journalDateFilterForm">
@@ -160,6 +166,11 @@ tbody tr:hover:not(.journal-alt-row) {
                             </td>
                             <td rowspan="{{ group.lines|length }}" class="align-top {% if forloop.parentloop.counter|divisibleby:2 %}journal-alt-row{% endif %}">
                                 <div>{{ group.journal.entry_no }}</div>
+                                {% if group.journal.ref_type == 'reverse_entry' %}
+                                <span class="badge text-bg-warning">Reverse Entry</span>
+                                {% elif group.journal.ref_type and group.journal.ref_type != 'manual' %}
+                                <span class="badge text-bg-secondary">{{ group.journal.ref_type }}</span>
+                                {% endif %}
                                 <div class="journal-export-actions">
                                     <a href="{% tenant_url 'accounting:export_journal_entry_pdf' group.journal.id %}" class="btn btn-sm btn-outline-danger" target="_blank" rel="noopener">PDF</a>
                                     <a href="{% tenant_url 'accounting:export_journal_entry_excel' group.journal.id %}" class="btn btn-sm btn-outline-success">Excel</a>
@@ -353,6 +364,83 @@ document.addEventListener('DOMContentLoaded', function () {
         if (reverseEntryModalElement) {
             const reverseEntryModal = new bootstrap.Modal(reverseEntryModalElement);
             reverseEntryModal.show();
+        }
+    });
+</script>
+{% endif %}
+{% if delete_preview and is_superuser %}
+<div class="modal fade" id="deleteJournalsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-danger">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">ยืนยันลบรายการบัญชี (Superuser)</h5>
+                <a href="{% tenant_url 'accounting:journals' %}" class="btn-close btn-close-white"></a>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger">
+                    จะ<strong>ลบถาวร</strong> {{ delete_preview.count }} รายการ รวมบรรทัดบัญชีและไฟล์แนบ
+                    (ใช้ได้กับรายการปกติและ Reverse Entry) — เอกสารที่อ้างอิง Journal นี้จะถูกตัดลิงก์ออก (SET NULL)
+                    การลบนี้ไม่สามารถกู้คืนได้
+                </div>
+                {% for item in delete_preview.items %}
+                <div class="card mb-3 {% if item.is_reverse %}border-warning{% endif %}">
+                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <strong>{{ item.journal.entry_no }}</strong>
+                            · {{ item.journal.jdate|date:'d/m/Y' }}
+                            {% if item.is_reverse %}
+                            <span class="badge text-bg-warning">Reverse Entry</span>
+                            {% else %}
+                            <span class="badge text-bg-secondary">{{ item.ref_type }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="small text-muted">
+                            เดบิต {{ item.total_debit|currency }} · เครดิต {{ item.total_credit|currency }}
+                            · บรรทัด {{ item.line_count }} · แนบ {{ item.attachment_count }}
+                        </div>
+                    </div>
+                    <div class="card-body py-2">
+                        <div class="mb-2">{{ item.journal.description }}</div>
+                        <table class="table table-sm table-striped mb-0 align-middle">
+                            <thead><tr><th>บัญชี</th><th>รายละเอียด</th><th class="text-end">เดบิต</th><th class="text-end">เครดิต</th></tr></thead>
+                            <tbody>
+                            {% for line in item.lines %}
+                                <tr>
+                                    <td>{{ line.account.code }} — {{ line.account.name }}</td>
+                                    <td>{{ line.description }}</td>
+                                    <td class="text-end">{{ line.debit|currency }}</td>
+                                    <td class="text-end">{{ line.credit|currency }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="modal-footer">
+                <a href="{% tenant_url 'accounting:journals' %}" class="btn btn-outline-secondary">ยกเลิก</a>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_journals_confirm">
+                    {% for jid in delete_preview.journal_ids %}
+                    <input type="hidden" name="delete_journal_ids" value="{{ jid }}">
+                    {% endfor %}
+                    <button type="submit" class="btn btn-danger"
+                            onclick="return confirm('ยืนยันลบรายการบัญชีถาวร {{ delete_preview.count }} รายการ?');">
+                        🗑️ ยืนยันลบถาวร
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const deleteJournalsModalElement = document.getElementById('deleteJournalsModal');
+        if (deleteJournalsModalElement) {
+            const deleteJournalsModal = new bootstrap.Modal(deleteJournalsModalElement);
+            deleteJournalsModal.show();
         }
     });
 </script>

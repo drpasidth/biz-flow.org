@@ -16,6 +16,7 @@ class TenantMiddleware:
             or request.path.startswith('/tenants/')
             or request.path.startswith('/packages/')
             or request.path.startswith('/package-payments/')
+            or request.path.startswith('/applicants/')
             or request.path.startswith('/login/')
             or request.path.startswith('/logout/')
             or request.path.startswith('/register/')
@@ -72,7 +73,7 @@ class PackageLockMiddleware:
         ):
             path = request.path or ''
             allowed = (
-                path.startswith('/renew/')
+                '/renew/' in path
                 or path.startswith('/media/')
                 or path.startswith('/static/')
                 or any(path == s or path.endswith(s) for s in self.ALLOWED_SUFFIXES)

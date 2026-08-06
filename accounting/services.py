@@ -76,6 +76,66 @@ def next_no(prefix, model, field_name, tenant=None):
     return f'{prefix}{seq:05d}'
 
 
+def normalize_wht_certificate_no(value):
+    """Normalize WHT doc no to mm-xxx when possible; otherwise keep trimmed text."""
+    import re
+    raw = (value or '').strip()
+    if not raw:
+        return ''
+    match = re.match(r'^(\d{1,2})\s*[-/]\s*(\d{1,6})$', raw)
+    if match:
+        return f'{int(match.group(1)):02d}-{int(match.group(2)):03d}'
+    return raw
+
+
+def next_wht_certificate_no(tenant, cert_date):
+    """
+    Monthly running number: mm-xxx (e.g. 07-001).
+    Running resets each calendar month and is unique within that month for the tenant.
+    """
+    from .models import WithholdingTaxCertificate
+
+    if not cert_date:
+        from datetime import date as _date
+        cert_date = _date.today()
+    month = int(cert_date.month)
+    year = int(cert_date.year)
+    prefix = f'{month:02d}-'
+    existing = WithholdingTaxCertificate.objects.filter(
+        tenant=tenant,
+        certificate_date__year=year,
+        certificate_date__month=month,
+        certificate_no__startswith=prefix,
+    ).values_list('certificate_no', flat=True)
+    max_run = 0
+    for no in existing:
+        normalized = normalize_wht_certificate_no(no)
+        parts = normalized.split('-')
+        if len(parts) == 2 and parts[0] == f'{month:02d}':
+            try:
+                max_run = max(max_run, int(parts[1]))
+            except ValueError:
+                continue
+    return f'{month:02d}-{max_run + 1:03d}'
+
+
+def wht_certificate_no_is_unique(tenant, certificate_no, cert_date, *, exclude_pk=None):
+    """True if certificate_no is free within the same tenant + year/month."""
+    from .models import WithholdingTaxCertificate
+
+    if not tenant or not certificate_no or not cert_date:
+        return True
+    qs = WithholdingTaxCertificate.objects.filter(
+        tenant=tenant,
+        certificate_no=certificate_no,
+        certificate_date__year=cert_date.year,
+        certificate_date__month=cert_date.month,
+    )
+    if exclude_pk:
+        qs = qs.exclude(pk=exclude_pk)
+    return not qs.exists()
+
+
 def get_numbering_mode(tenant, doc_key):
     """doc_key: quotation | invoice | receipt"""
     from .models import CompanySetting

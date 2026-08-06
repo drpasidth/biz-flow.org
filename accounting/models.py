@@ -17,7 +17,11 @@ ACCOUNT_TYPES = [
     ('expense', 'ค่าใช้จ่าย'),
 ]
 NORMAL_SIDES = [('debit', 'เดบิต'), ('credit', 'เครดิต')]
-STATUS_CHOICES = [('issued', 'Issued'), ('paid', 'Paid')]
+STATUS_CHOICES = [
+    ('issued', 'Issued'),
+    ('paid', 'Paid'),
+    ('voided', 'ยกเลิก'),
+]
 PAYMENT_METHODS = [('โอนเงิน', 'โอนเงิน'), ('เงินสด', 'เงินสด'), ('เช็ค', 'เช็ค'), ('บัตรเครดิต', 'บัตรเครดิต'), ('มัดจำ', 'มัดจำ')]
 MOVE_TYPES = [('in', 'รับเข้า'), ('out', 'จ่ายออก'), ('adjust', 'ปรับปรุง'), ('transfer', 'ย้ายคลัง')]
 WITHHOLDING_FORM_TYPES = [
@@ -139,6 +143,27 @@ class AppSetting(models.Model):
         verbose_name='อีเมลแจ้งเตือนเมื่อมีผู้สมัครแพ็กเกจ',
         help_text='ส่งอีเมลถึงที่อยู่นี้เมื่อมีผู้สมัครใหม่ (นอกเหนือจากอีเมล Superuser)',
     )
+    smtp_host = models.CharField(
+        max_length=255, blank=True, default='smtp.gmail.com',
+        verbose_name='SMTP Host (ระบบ)',
+        help_text='ใช้ส่งอีเมลแจ้งแอดมินเมื่อมีผู้สมัคร / ติดต่อเรา',
+    )
+    smtp_port = models.PositiveIntegerField(default=587, verbose_name='SMTP Port (ระบบ)')
+    smtp_use_tls = models.BooleanField(default=True, verbose_name='ใช้ TLS')
+    smtp_use_ssl = models.BooleanField(default=False, verbose_name='ใช้ SSL')
+    smtp_username = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='SMTP Username / Email (ระบบ)',
+    )
+    smtp_password = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='SMTP App Password (ระบบ)',
+    )
+    smtp_from_email = models.EmailField(
+        blank=True, default='',
+        verbose_name='From Email (ระบบ)',
+        help_text='ถ้าว่าง จะใช้ SMTP Username',
+    )
     billing_company_name = models.CharField(
         max_length=255, blank=True, default='', verbose_name='ชื่อบริษัท (ใบแจ้งชำระ)',
     )
@@ -153,6 +178,49 @@ class AppSetting(models.Model):
     )
     promptpay_account_name = models.CharField(
         max_length=255, blank=True, default='', verbose_name='ชื่อบัญชี PromptPay',
+    )
+    PACKAGE_PAYMENT_QR_PROMPTPAY = 'promptpay'
+    PACKAGE_PAYMENT_QR_BANK = 'bank_transfer'
+    PACKAGE_PAYMENT_QR_MODE_CHOICES = [
+        (PACKAGE_PAYMENT_QR_PROMPTPAY, 'PromptPay (สแกน QR)'),
+        (PACKAGE_PAYMENT_QR_BANK, 'โอนเข้าบัญชีธนาคาร'),
+    ]
+    package_payment_qr_mode = models.CharField(
+        max_length=20,
+        choices=PACKAGE_PAYMENT_QR_MODE_CHOICES,
+        default=PACKAGE_PAYMENT_QR_PROMPTPAY,
+        verbose_name='รูปแบบ QR ชำระค่าแพ็กเกจ',
+        help_text='PromptPay และโอนเข้าบัญชีธนาคาร ใช้ QR PromptPay จากเบอร์โทรที่ตั้งค่า',
+    )
+    billing_bank_name = models.CharField(
+        max_length=100, blank=True, default='', verbose_name='ธนาคาร (รับชำระแพ็กเกจ)',
+    )
+    billing_bank_branch = models.CharField(
+        max_length=100, blank=True, default='', verbose_name='สาขาธนาคาร',
+    )
+    billing_bank_account_no = models.CharField(
+        max_length=30, blank=True, default='', verbose_name='เลขที่บัญชีธนาคาร',
+    )
+    billing_bank_account_name = models.CharField(
+        max_length=255, blank=True, default='', verbose_name='ชื่อบัญชีธนาคาร',
+    )
+    billing_tenant = models.ForeignKey(
+        'Tenant',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_billing_settings',
+        verbose_name='Tenant ออกใบกำกับแพ็กเกจ',
+        help_text='Tenant ของบริษัทผู้ให้บริการ — ใช้บันทึกลูกค้าและออกใบกำกับภาษีจากการชำระแพ็กเกจ',
+    )
+    package_quotation_tenant = models.ForeignKey(
+        'Tenant',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_quotation_settings',
+        verbose_name='Tenant รับใบเสนอราคา (ขอจากแพ็กเกจ)',
+        help_text='ใบเสนอราคาจากหน้าต่ออายุ/ชำระแพ็กเกจจะถูกบันทึกใน Tenant นี้ — ว่าง = ใช้ Tenant ออกใบกำกับ',
     )
     contact_phone = models.CharField(max_length=50, blank=True, default='', verbose_name='เบอร์โทรติดต่อ')
     contact_email = models.EmailField(
@@ -322,6 +390,12 @@ class JournalAttachment(models.Model):
 
 
 class Customer(models.Model):
+    BANK_ACCOUNT_TYPE_CHOICES = [
+        ('', '—'),
+        ('saving', 'Saving'),
+        ('current', 'Current'),
+    ]
+
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='customers', verbose_name='Tenant', null=True, blank=True)
     code = models.CharField(max_length=20)
     name = models.CharField(max_length=255)
@@ -333,6 +407,16 @@ class Customer(models.Model):
     )
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=50, blank=True)
+    email = models.EmailField(max_length=255, blank=True, default='', verbose_name='Email')
+    line_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Line ID')
+    bank_name = models.CharField(max_length=100, blank=True, default='', verbose_name='Bank')
+    bank_account_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Account Name')
+    bank_account_number = models.CharField(max_length=50, blank=True, default='', verbose_name='Account Number')
+    bank_account_type = models.CharField(
+        max_length=20, blank=True, default='',
+        choices=BANK_ACCOUNT_TYPE_CHOICES,
+        verbose_name='Account Type',
+    )
     credit_days = models.PositiveIntegerField(default=30)
 
     class Meta:
@@ -341,6 +425,12 @@ class Customer(models.Model):
 
 
 class Supplier(models.Model):
+    BANK_ACCOUNT_TYPE_CHOICES = [
+        ('', '—'),
+        ('saving', 'Saving'),
+        ('current', 'Current'),
+    ]
+
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='suppliers', verbose_name='Tenant', null=True, blank=True)
     code = models.CharField(max_length=20)
     name = models.CharField(max_length=255)
@@ -352,6 +442,16 @@ class Supplier(models.Model):
     )
     address = models.TextField(blank=True)
     phone = models.CharField(max_length=50, blank=True)
+    email = models.EmailField(max_length=255, blank=True, default='', verbose_name='Email')
+    line_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Line ID')
+    bank_name = models.CharField(max_length=100, blank=True, default='', verbose_name='Bank')
+    bank_account_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Account Name')
+    bank_account_number = models.CharField(max_length=50, blank=True, default='', verbose_name='Account Number')
+    bank_account_type = models.CharField(
+        max_length=20, blank=True, default='',
+        choices=BANK_ACCOUNT_TYPE_CHOICES,
+        verbose_name='Account Type',
+    )
     credit_days = models.PositiveIntegerField(default=30)
 
     class Meta:
@@ -1002,6 +1102,10 @@ class Tenant(models.Model):
         null=True, blank=True,
         verbose_name='ส่งแจ้งเตือน 14 วันแล้วสำหรับวันหมดอายุ',
     )
+    expiry_warn_60d_sent_for = models.DateField(
+        null=True, blank=True,
+        verbose_name='ส่งแจ้งเตือน 60 วันแล้วสำหรับวันหมดอายุ',
+    )
     lock_warn_sent_for = models.DateField(
         null=True, blank=True,
         verbose_name='ส่งแจ้งเตือนล็อกแล้วสำหรับวันหมดอายุ',
@@ -1011,9 +1115,14 @@ class Tenant(models.Model):
         verbose_name='เคยใช้ Starter แล้ว',
         help_text='Tenant ใช้แพ็กเกจ Starter ได้เพียงครั้งเดียว',
     )
+    signup_note = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='หมายเหตุตอนสมัคร',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
-    PACKAGE_EXPIRY_WARN_DAYS = 14
+    PACKAGE_EXPIRY_WARN_DAYS = 60
     PACKAGE_LOCK_GRACE_DAYS = 2
 
     class Meta:
@@ -1034,10 +1143,12 @@ class Tenant(models.Model):
         if package and package.trial_days and start_trial:
             self.trial_ends_at = now + timedelta(days=package.trial_days)
             self.expiry_warn_14d_sent_for = None
+            self.expiry_warn_60d_sent_for = None
             self.lock_warn_sent_for = None
         elif package and not package.trial_days:
             self.trial_ends_at = None
             self.expiry_warn_14d_sent_for = None
+            self.expiry_warn_60d_sent_for = None
             self.lock_warn_sent_for = None
         if package and getattr(package, 'is_free_tier', False):
             self.has_used_starter = True
@@ -1092,7 +1203,7 @@ class Tenant(models.Model):
         return bool(lock_at and timezone.now() >= lock_at)
 
     def needs_expiry_warning(self):
-        """True when within 14 days of expiry (and not yet expired/locked)."""
+        """True when within 60 days of expiry (and not yet expired/locked)."""
         days = self.days_until_package_expiry()
         if days is None:
             return False
@@ -1212,6 +1323,150 @@ class Package(models.Model):
         return self.subscription_days or 365
 
 
+class PackageApplicant(models.Model):
+    """Subscriber / trial applicant tracking record (superuser CRM)."""
+    STATUS_PENDING = 'pending_approval'
+    STATUS_ACTIVE_TRIAL = 'active_trial'
+    STATUS_ACTIVE_PAID = 'active_paid'
+    STATUS_EXPIRING = 'expiring_soon'
+    STATUS_EXPIRED = 'expired'
+    STATUS_LOCKED = 'locked'
+    STATUS_REJECTED = 'rejected'
+    STATUS_INACTIVE = 'inactive'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'รออนุมัติ'),
+        (STATUS_ACTIVE_TRIAL, 'ทดลองใช้'),
+        (STATUS_ACTIVE_PAID, 'ใช้งาน (ชำระแล้ว)'),
+        (STATUS_EXPIRING, 'ใกล้หมดอายุ'),
+        (STATUS_EXPIRED, 'หมดอายุ'),
+        (STATUS_LOCKED, 'ถูกล็อก'),
+        (STATUS_REJECTED, 'ปฏิเสธ'),
+        (STATUS_INACTIVE, 'ปิดใช้งาน'),
+    ]
+
+    tenant = models.OneToOneField(
+        'Tenant', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='package_applicant',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='package_applicants',
+    )
+    package = models.ForeignKey(
+        'Package', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='applicants',
+    )
+    status = models.CharField(
+        max_length=30, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True,
+    )
+    company_name = models.CharField(max_length=255, blank=True, default='')
+    address = models.TextField(blank=True, default='')
+    tax_id = models.CharField(max_length=50, blank=True, default='')
+    first_name = models.CharField(max_length=150, blank=True, default='')
+    last_name = models.CharField(max_length=150, blank=True, default='')
+    email = models.EmailField(blank=True, default='')
+    phone = models.CharField(max_length=40, blank=True, default='')
+    login_username = models.CharField(
+        max_length=150, blank=True, default='',
+        verbose_name='ชื่อผู้ใช้ (ล็อกอิน)',
+    )
+    login_password = models.CharField(
+        max_length=128, blank=True, default='',
+        verbose_name='รหัสผ่านตอนสมัคร (สำหรับติดตามโดยแอดมิน)',
+    )
+    note = models.TextField(blank=True, default='')
+    package_name = models.CharField(max_length=100, blank=True, default='')
+    package_code = models.CharField(max_length=30, blank=True, default='')
+    trial_ends_at = models.DateTimeField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True, db_index=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    last_renewed_at = models.DateTimeField(null=True, blank=True)
+    expiry_warn_60d_sent_for = models.DateField(
+        null=True, blank=True,
+        verbose_name='ส่งแจ้งเตือน 60 วันแล้วสำหรับวันหมดอายุ',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'ผู้สมัครใช้งาน'
+        verbose_name_plural = 'ผู้สมัครใช้งาน'
+        indexes = [
+            models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['expiry_date', 'status']),
+        ]
+
+    def __str__(self):
+        return f'{self.company_name or self.email} ({self.get_status_display()})'
+
+    @property
+    def applicant_full_name(self):
+        return ' '.join(p for p in [self.first_name, self.last_name] if p).strip()
+
+    def days_until_expiry(self):
+        from django.utils import timezone
+        if self.tenant_id:
+            return self.tenant.days_until_package_expiry()
+        if not self.expiry_date:
+            return None
+        return (self.expiry_date - timezone.localdate()).days
+
+
+class PackageApplicantEvent(models.Model):
+    """Timeline history for a package applicant."""
+    EVENT_SUBMITTED = 'submitted'
+    EVENT_APPROVED = 'approved'
+    EVENT_REJECTED = 'rejected'
+    EVENT_TRIAL_STARTED = 'trial_started'
+    EVENT_RENEW_REQUESTED = 'renew_requested'
+    EVENT_PAYMENT_SUBMITTED = 'payment_submitted'
+    EVENT_PAYMENT_APPROVED = 'payment_approved'
+    EVENT_PAYMENT_REJECTED = 'payment_rejected'
+    EVENT_PACKAGE_CHANGED = 'package_changed'
+    EVENT_EXPIRY_WARN_60D = 'expiry_warn_60d'
+    EVENT_EXPIRED = 'expired'
+    EVENT_LOCKED = 'locked'
+    EVENT_NOTE = 'note'
+    EVENT_CHOICES = [
+        (EVENT_SUBMITTED, 'ส่งคำขอสมัคร'),
+        (EVENT_APPROVED, 'อนุมัติใช้งาน'),
+        (EVENT_REJECTED, 'ปฏิเสธ'),
+        (EVENT_TRIAL_STARTED, 'เริ่มทดลองใช้'),
+        (EVENT_RENEW_REQUESTED, 'ขอต่ออายุ/อัปเกรด'),
+        (EVENT_PAYMENT_SUBMITTED, 'ส่งสลิปชำระเงิน'),
+        (EVENT_PAYMENT_APPROVED, 'อนุมัติการชำระเงิน'),
+        (EVENT_PAYMENT_REJECTED, 'ปฏิเสธการชำระเงิน'),
+        (EVENT_PACKAGE_CHANGED, 'เปลี่ยนแพ็กเกจ'),
+        (EVENT_EXPIRY_WARN_60D, 'แจ้งเตือนใกล้หมดอายุ (<60 วัน)'),
+        (EVENT_EXPIRED, 'หมดอายุ'),
+        (EVENT_LOCKED, 'ถูกล็อก'),
+        (EVENT_NOTE, 'บันทึกภายใน'),
+    ]
+
+    applicant = models.ForeignKey(
+        PackageApplicant, on_delete=models.CASCADE, related_name='events',
+    )
+    event_type = models.CharField(max_length=40, choices=EVENT_CHOICES, db_index=True)
+    title = models.CharField(max_length=255)
+    detail = models.TextField(blank=True, default='')
+    package_name = models.CharField(max_length=100, blank=True, default='')
+    amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='package_applicant_events',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'ประวัติผู้สมัครใช้งาน'
+        verbose_name_plural = 'ประวัติผู้สมัครใช้งาน'
+
+    def __str__(self):
+        return f'{self.applicant_id}: {self.title}'
+
+
 class PackagePayment(models.Model):
     """Package upgrade/renewal payment with PromptPay slip for superuser approval."""
     STATUS_PENDING_PAYMENT = 'pending_payment'
@@ -1247,6 +1502,24 @@ class PackagePayment(models.Model):
     slip = models.FileField(upload_to='package_slips/%Y/%m/', null=True, blank=True, verbose_name='สลิปโอนเงิน')
     note = models.CharField(max_length=500, blank=True, default='')
     admin_note = models.CharField(max_length=500, blank=True, default='')
+    payer_company_name = models.CharField(max_length=255, blank=True, default='', verbose_name='ชื่อบริษัทผู้ชำระ')
+    payer_address = models.TextField(blank=True, default='', verbose_name='ที่อยู่ผู้ชำระ')
+    payer_tax_id = models.CharField(max_length=50, blank=True, default='', verbose_name='เลขนิติบุคคลผู้ชำระ')
+    payer_contact_name = models.CharField(max_length=255, blank=True, default='', verbose_name='ชื่อผู้ติดต่อ')
+    payer_phone = models.CharField(max_length=50, blank=True, default='', verbose_name='เบอร์โทรผู้ติดต่อ')
+    payer_email = models.EmailField(blank=True, default='', verbose_name='อีเมลผู้ติดต่อ')
+    customer = models.ForeignKey(
+        'Customer', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='package_payments', verbose_name='ลูกค้า (ระบบออกใบกำกับ)',
+    )
+    invoice = models.ForeignKey(
+        'Invoice', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='package_payments', verbose_name='ใบกำกับภาษี',
+    )
+    quotation = models.ForeignKey(
+        'Quotation', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='package_payments', verbose_name='ใบเสนอราคา',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
@@ -1687,6 +1960,18 @@ class CompanySetting(models.Model):
     tax_invoice_color = models.CharField(max_length=7, default='#2495db')
     receipt_color = models.CharField(max_length=7, default='#FFC0CB')
     customer_deposit_color = models.CharField(max_length=7, default='#F59E0B')
+    payment_voucher_color = models.CharField(
+        max_length=7, default='#0d6efd',
+        verbose_name='สีใบสำคัญจ่ายเงิน',
+    )
+    receipt_voucher_color = models.CharField(
+        max_length=7, default='#059669',
+        verbose_name='สีใบสำคัญรับเงิน',
+    )
+    vendor_deposit_color = models.CharField(
+        max_length=7, default='#6366F1',
+        verbose_name='สีใบจ่ายเงินมัดจำ',
+    )
     theme_preset = models.CharField(max_length=30, choices=WEB_THEME_PRESETS, default='classic')
     sidebar_color = models.CharField(max_length=7, default='#17385d')
     sidebar_text_color = models.CharField(max_length=7, default='#ffffff')
@@ -1750,7 +2035,21 @@ class Invoice(models.Model):
     payment_date = models.DateField(null=True, blank=True)
     journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL)
     project_name = models.CharField(max_length=255, blank=True, default='', verbose_name='ชื่อโครงการ')
-    reference_doc = models.CharField(max_length=255, blank=True, default='', verbose_name='เอกสารอ้างอิง')
+    reference_doc = models.CharField(max_length=255, blank=True, default='', verbose_name='หมายเลขอ้างอิง')
+    salesperson = models.ForeignKey(
+        'Employee', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='invoices', verbose_name='พนักงานขาย',
+    )
+    print_signature = models.BooleanField(
+        default=True,
+        verbose_name='พิมพ์ลายเซ็นบนเอกสาร',
+        help_text='แสดงลายเซ็นบริษัทบนใบกำกับ ใบวางบิล ใบส่งของ และใบเสร็จ',
+    )
+    print_stamp = models.BooleanField(
+        default=True,
+        verbose_name='พิมพ์ตรายางบนเอกสาร',
+        help_text='แสดงตรายางบริษัทบนใบกำกับ ใบวางบิล ใบส่งของ และใบเสร็จ',
+    )
     note = models.TextField(blank=True)
 
     class Meta:
@@ -2159,7 +2458,11 @@ class WithholdingTaxCertificate(models.Model):
 
     class Meta:
         ordering = ['-id']
-        unique_together = [['tenant', 'certificate_no']]
+        # certificate_no is mm-xxx and may repeat across different months/years;
+        # uniqueness within a month is enforced in form/save validation.
+        indexes = [
+            models.Index(fields=['tenant', 'certificate_date', 'certificate_no']),
+        ]
 
 
 class CreditDebitNote(models.Model):
@@ -2406,6 +2709,11 @@ class Employee(models.Model):
     fuel_type = models.CharField(max_length=10, choices=FUEL_CHOICES, blank=True, verbose_name='ประเภทเชื้อเพลิง')
     commute_distance_km = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True, verbose_name='ระยะทางบ้าน-ที่ทำงาน (KM)')
     annual_allowance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('60000.00'), verbose_name='ค่าลดหย่อนส่วนตัว (บาท/ปี)', help_text='รวมค่าลดหย่อนส่วนตัว คู่สมรส บุตร ประกันชีวิต ฯลฯ (ค่าลดหย่อนส่วนตัว 60,000 บาท/ปี)')
+    deduct_social_security = models.BooleanField(
+        default=True,
+        verbose_name='หักประกันสังคม',
+        help_text='ยกเลิกเมื่อเป็นผู้บริหารหรือผู้ที่ไม่ต้องหักประกันสังคม',
+    )
 
     class Meta:
         ordering = ['emp_no']

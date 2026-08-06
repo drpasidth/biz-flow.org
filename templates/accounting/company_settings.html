@@ -451,6 +451,27 @@
                         <div class="mt-2 rounded" id="preview_cd" style="height:28px; background:{{ form.customer_deposit_color.value|default:'#F59E0B' }};"></div>
                     </div>
                 </div>
+                <div class="col-md-3 col-6">
+                    <div class="border rounded p-3 text-center h-100">
+                        <label class="form-label fw-semibold d-block">ใบสำคัญรับเงิน</label>
+                        {{ form.receipt_voucher_color }}
+                        <div class="mt-2 rounded" id="preview_rv" style="height:28px; background:{{ form.receipt_voucher_color.value|default:'#059669' }};"></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="border rounded p-3 text-center h-100">
+                        <label class="form-label fw-semibold d-block">ใบสำคัญจ่ายเงิน</label>
+                        {{ form.payment_voucher_color }}
+                        <div class="mt-2 rounded" id="preview_pv" style="height:28px; background:{{ form.payment_voucher_color.value|default:'#0d6efd' }};"></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="border rounded p-3 text-center h-100">
+                        <label class="form-label fw-semibold d-block">ใบจ่ายเงินมัดจำ</label>
+                        {{ form.vendor_deposit_color }}
+                        <div class="mt-2 rounded" id="preview_vd" style="height:28px; background:{{ form.vendor_deposit_color.value|default:'#6366F1' }};"></div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -482,38 +503,113 @@
                     {{ app_form.app_subtitle_en }}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="id_notify_email">อีเมลแจ้งเตือนเมื่อมีผู้สมัครแพ็กเกจ</label>
+                    <label class="form-label fw-semibold" for="{{ app_form.notify_email.id_for_label }}">อีเมลแจ้งเตือนเมื่อมีผู้สมัครแพ็กเกจ</label>
                     {{ app_form.notify_email }}
                     <div class="form-text">
-                        ส่งอีเมลถึงที่อยู่นี้เมื่อมีผู้สมัครใหม่ / ข้อความติดต่อเรา (นอกเหนือจากอีเมล Superuser)
-                        — หากใช้ Gmail บัญชีเดียวกับ SMTP มักเห็นจดหมายในโฟลเดอร์ <strong>Sent</strong> ไม่ใช่ Inbox
-                        · ดูข้อความติดต่อเราได้ที่ <a href="{% url 'contact_messages_admin' %}">/contact-messages/</a>
+                        ส่งถึงอีเมลนี้ + อีเมลของ Superuser เท่านั้น
+                        · ดูรายการผู้สมัครที่ <a href="{% url 'package_applicants' %}">/applicants/</a>
+                        · ข้อความติดต่อเราที่ <a href="{% url 'contact_messages_admin' %}">/contact-messages/</a>
                     </div>
                 </div>
             </div>
             <hr class="my-4">
-            <h3 class="h6 fw-bold mb-3">ใบแจ้งชำระ / PromptPay (อัปเกรดแพ็กเกจ)</h3>
+            <h3 class="h6 fw-bold mb-2">SMTP ระบบ (ส่งอีเมลแจ้งแอดมินเมื่อมีผู้สมัคร)</h3>
+            <p class="text-muted small mb-3">เฉพาะ Superuser · ใช้ส่งอีเมลแจ้งคำขอสมัคร / ติดต่อเรา / ใกล้หมดอายุ — ไม่ใช่ SMTP ของแต่ละบริษัท</p>
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="id_billing_company_name">ชื่อบริษัท</label>
+                    <label class="form-label fw-semibold" for="{{ app_form.smtp_host.id_for_label }}">SMTP Host</label>
+                    {{ app_form.smtp_host }}
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ app_form.smtp_port.id_for_label }}">Port</label>
+                    {{ app_form.smtp_port }}
+                </div>
+                <div class="col-md-3 d-flex align-items-end gap-3 pb-2">
+                    <div class="form-check">{{ app_form.smtp_use_tls }} <label class="form-check-label" for="{{ app_form.smtp_use_tls.id_for_label }}">TLS</label></div>
+                    <div class="form-check">{{ app_form.smtp_use_ssl }} <label class="form-check-label" for="{{ app_form.smtp_use_ssl.id_for_label }}">SSL</label></div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.smtp_username.id_for_label }}">SMTP Username</label>
+                    {{ app_form.smtp_username }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.smtp_password.id_for_label }}">SMTP App Password</label>
+                    {{ app_form.smtp_password }}
+                    <div class="form-text">เว้นว่างถ้าไม่ต้องการเปลี่ยนรหัสเดิม</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.smtp_from_email.id_for_label }}">From Email</label>
+                    {{ app_form.smtp_from_email }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="platform_smtp_test_to">ทดสอบส่งไปที่</label>
+                    <div class="input-group">
+                        <input type="email" name="platform_smtp_test_to" id="platform_smtp_test_to" class="form-control" placeholder="{{ app_form.notify_email.value|default:user.email }}">
+                        <button type="submit" name="action" value="test_platform_smtp" class="btn btn-outline-primary">ทดสอบ SMTP ระบบ</button>
+                    </div>
+                    <div class="form-text">ถ้าส่งถึงอีเมลเดียวกับ Username มักไปอยู่โฟลเดอร์ Sent — แนะนำใช้อีเมลปลายทางอื่นทดสอบ</div>
+                </div>
+            </div>
+            <hr class="my-4">
+            <h3 class="h6 fw-bold mb-3">ใบแจ้งชำระ / PromptPay / บัญชีธนาคาร (อัปเกรดแพ็กเกจ · พีเอสอีโวลูชั่น)</h3>
+            <div class="alert alert-light border small mb-3">
+                ใช้สำหรับหน้าชำระค่าบริการ Biz-Flow · โหมด <strong>PromptPay</strong> และ <strong>โอนเข้าบัญชีธนาคาร</strong>
+                จะสร้าง QR PromptPay จากเบอร์โทร (ค่าเริ่มต้น <strong>092-264-8640</strong> หากไม่ระบุ)
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_company_name.id_for_label }}">ชื่อบริษัท</label>
                     {{ app_form.billing_company_name }}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="id_billing_tax_id">เลขประจำตัวผู้เสียภาษีอากร</label>
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_tax_id.id_for_label }}">เลขประจำตัวผู้เสียภาษีอากร</label>
                     {{ app_form.billing_tax_id }}
                 </div>
                 <div class="col-12">
-                    <label class="form-label fw-semibold" for="id_billing_address">ที่อยู่</label>
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_address.id_for_label }}">ที่อยู่</label>
                     {{ app_form.billing_address }}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="id_promptpay_id">PromptPay ID</label>
-                    {{ app_form.promptpay_id }}
-                    <div class="form-text">เบอร์โทร 0xxxxxxxxx หรือเลขภาษี 13 หลัก — ใช้สร้าง QR ชำระเงิน</div>
+                    <label class="form-label fw-semibold" for="{{ app_form.package_payment_qr_mode.id_for_label }}">รูปแบบ QR ชำระเงิน</label>
+                    {{ app_form.package_payment_qr_mode }}
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold" for="id_promptpay_account_name">ชื่อบัญชี PromptPay</label>
+                    <label class="form-label fw-semibold" for="{{ app_form.promptpay_id.id_for_label }}">PromptPay / เบอร์สร้าง QR</label>
+                    {{ app_form.promptpay_id }}
+                    <div class="form-text">เบอร์ 0922648640 หรือเลขภาษี 13 หลัก — ใช้ทั้งโหมด PromptPay และโอนเข้าบัญชีธนาคาร</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.promptpay_account_name.id_for_label }}">ชื่อบัญชี PromptPay</label>
                     {{ app_form.promptpay_account_name }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_tenant.id_for_label }}">Tenant ออกใบกำกับแพ็กเกจ</label>
+                    {{ app_form.billing_tenant }}
+                    <div class="form-text">ลูกค้าจากการชำระแพ็กเกจและใบกำกับภาษีจะถูกสร้างใน Tenant นี้</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.package_quotation_tenant.id_for_label }}">Tenant รับใบเสนอราคา (ขอจากแพ็กเกจ)</label>
+                    {{ app_form.package_quotation_tenant }}
+                    <div class="form-text">ใบเสนอราคาจากหน้าต่ออายุ/ชำระแพ็กเกจจะบันทึกใน Tenant นี้ · ว่าง = ใช้ Tenant ออกใบกำกับ</div>
+                </div>
+            </div>
+            <h4 class="h6 fw-semibold mt-4 mb-3">บัญชีธนาคารรับชำระ (แสดงเมื่อเลือกโอนเข้าบัญชีธนาคาร)</h4>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_bank_name.id_for_label }}">ธนาคาร</label>
+                    {{ app_form.billing_bank_name }}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_bank_branch.id_for_label }}">สาขา</label>
+                    {{ app_form.billing_bank_branch }}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_bank_account_no.id_for_label }}">เลขที่บัญชี</label>
+                    {{ app_form.billing_bank_account_no }}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ app_form.billing_bank_account_name.id_for_label }}">ชื่อบัญชีธนาคาร</label>
+                    {{ app_form.billing_bank_account_name }}
                 </div>
             </div>
             <hr class="my-4">
@@ -564,7 +660,7 @@
         <div class="card-header d-flex align-items-center gap-2">
             <span style="font-size:1.2rem;">📐</span>
             <strong>หน่วยสินค้า / บริการ</strong>
-            <small class="text-muted ms-2">ใช้เลือกเมื่อเพิ่มสินค้า และเมื่อออกใบสั่งซื้อแบบไม่ผูกสต็อค</small>
+            <small class="text-muted ms-2">ใช้เลือกเมื่อเพิ่มสินค้า และเมื่อออกใบสั่งซื้อ/รายการขายแบบไม่ผูกสินค้า</small>
         </div>
         <div class="card-body">
             <form method="post" class="row g-2 align-items-end mb-3">
@@ -865,6 +961,9 @@
         ['id_tax_invoice_color',   'preview_ti'],
         ['id_receipt_color',       'preview_rc'],
         ['id_customer_deposit_color', 'preview_cd'],
+        ['id_receipt_voucher_color', 'preview_rv'],
+        ['id_payment_voucher_color', 'preview_pv'],
+        ['id_vendor_deposit_color', 'preview_vd'],
     ];
     colorMap.forEach(([inputId, previewId]) => {
         const input = document.getElementById(inputId);

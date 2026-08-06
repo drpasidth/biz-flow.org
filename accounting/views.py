@@ -252,9 +252,18 @@ def tenants_view(request):
         elif action == 'activate':
             tenant_id = request.POST.get('tenant_id')
             tenant = get_object_or_404(Tenant, pk=tenant_id)
+            was_inactive = not tenant.is_active
             tenant.is_active = True
             tenant.save(update_fields=['is_active'])
-            messages.success(request, f'เปิดใช้งาน Tenant {tenant.name} แล้ว')
+            if was_inactive:
+                from .mail_notify import notify_applicant_tenant_approved
+                from .applicant_tracker import record_applicant_approved
+                for profile in tenant.user_profiles.select_related('user').all():
+                    if profile.role == 'tenant_admin' or tenant.user_profiles.count() == 1:
+                        notify_applicant_tenant_approved(user=profile.user, tenant=tenant)
+                        break
+                record_applicant_approved(tenant=tenant, approved_by=request.user)
+            messages.success(request, f'อนุมัติ / เปิดใช้งาน Tenant {tenant.name} แล้ว')
         elif action == 'deactivate':
             tenant_id = request.POST.get('tenant_id')
             tenant = get_object_or_404(Tenant, pk=tenant_id)
@@ -464,11 +473,12 @@ from .wht_exports import (
 )
 from .activity_log import CAT_DOCUMENT, log_activity
 from .forms import AccountForm, AppSettingForm, ApplyCustomerDepositForm, ApplyVendorDepositForm, CompanySettingForm, CustomerDepositForm, CustomerForm, EcommerceSettingForm, FixedAssetForm, JournalHeaderForm, PaymentForm, ProductForm, QuickCashEntryForm, ReceiptForm, RefundCustomerDepositForm, RefundVendorDepositForm, StockAdjustmentForm, SupplierForm, VendorDepositForm, WithholdingTaxCertificateForm
-from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WithholdingTaxCertificate
+from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, PAYMENT_METHODS, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WithholdingTaxCertificate
 from .promptpay import promptpay_qr_data_uri
 from .services import (
     _fy_filter, account_balance, dashboard_metrics, get_balances, next_no,
     get_numbering_mode, resolve_doc_no,
+    next_wht_certificate_no, normalize_wht_certificate_no, wht_certificate_no_is_unique,
     open_invoices, open_purchases, post_journal, thb,
     is_tenant_admin_user, prepare_year_end_close, post_year_end_close,
 )
@@ -979,8 +989,14 @@ def login_view(request):
                 if profile.tenant and profile.tenant.is_active:
                     return redirect(f'/{profile.tenant.slug}/')
                 else:
-                    messages.error(request, 'Tenant ของคุณไม่ได้ใช้งานหรือยังไม่ได้กำหนด')
-                    return redirect('tenants')
+                    messages.error(
+                        request,
+                        'บัญชีของคุณรอแอดมินอนุมัติอยู่ กรุณารออีเมลแจ้งเมื่อเปิดใช้งานแล้ว'
+                        if profile.tenant and not profile.tenant.is_active
+                        else 'Tenant ของคุณไม่ได้ใช้งานหรือยังไม่ได้กำหนด',
+                    )
+                    auth_logout(request)
+                    return redirect('login')
             except UserProfile.DoesNotExist:
                 # No profile, redirect to first active tenant or tenant management
                 tenant = Tenant.objects.filter(is_active=True).first()
@@ -1054,6 +1070,13 @@ def calc_social_security(amount, tenant=None):
     ssf_max = get_tenant_social_security_max(tenant)
     calculated = (amount * ssf_rate / Decimal('100')).quantize(Decimal('0.01'))
     return min(calculated, ssf_max)
+
+
+def calc_employee_social_security(employee, amount, tenant=None):
+    """SSF for an employee; 0 when deduct_social_security is off (e.g. executives)."""
+    if employee is not None and not getattr(employee, 'deduct_social_security', True):
+        return Decimal('0.00')
+    return calc_social_security(amount, tenant)
 
 
 REPORT_MAPPING_SECTIONS = [
@@ -1928,6 +1951,27 @@ def manual_accounting_view(request):
         open(manual_path, 'rb'),
         content_type='text/html; charset=utf-8',
     )
+
+
+def manual_accounting_docx_view(request):
+    """Download detailed Word user manual (.docx)."""
+    candidates = [
+        settings.BASE_DIR / 'BizFlow_User_Manual_Detailed.docx',
+        settings.BASE_DIR / 'BizFlow_คู่มือการใช้งาน_ละเอียด.docx',
+        settings.BASE_DIR / 'assets' / 'BizFlow_User_Manual_Detailed.docx',
+        settings.BASE_DIR / 'assets' / 'BizFlow_คู่มือการใช้งาน_ละเอียด.docx',
+    ]
+    manual_path = next((p for p in candidates if p.exists()), None)
+    if manual_path is None:
+        return HttpResponse('Word manual file not found', status=404)
+    response = FileResponse(
+        open(manual_path, 'rb'),
+        content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+    response['Content-Disposition'] = (
+        'attachment; filename="BizFlow_User_Manual_Detailed.docx"'
+    )
+    return response
 
 
 def _document_storage_dir(*, create=False):
@@ -3153,9 +3197,89 @@ def build_reverse_journal_preview(journal_id, tenant=None):
     }
 
 
+def _build_delete_journals_preview(tenant, journal_ids):
+    """Preview journals selected for hard-delete (superuser)."""
+    ids = []
+    for raw in journal_ids or []:
+        try:
+            ids.append(int(raw))
+        except (TypeError, ValueError):
+            continue
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return None
+    journals = list(
+        Journal.objects.filter(tenant=tenant, id__in=ids)
+        .prefetch_related('lines__account', 'attachments')
+        .order_by('jdate', 'id')
+    )
+    if not journals:
+        return None
+    items = []
+    for journal in journals:
+        total_dr = sum((line.debit or Decimal('0.00')) for line in journal.lines.all())
+        total_cr = sum((line.credit or Decimal('0.00')) for line in journal.lines.all())
+        items.append({
+            'journal': journal,
+            'ref_type': journal.ref_type or 'manual',
+            'is_reverse': (journal.ref_type or '') == 'reverse_entry',
+            'line_count': journal.lines.count(),
+            'attachment_count': journal.attachments.count(),
+            'total_debit': total_dr,
+            'total_credit': total_cr,
+            'lines': list(journal.lines.all().order_by('id')),
+        })
+    return {
+        'journals': journals,
+        'items': items,
+        'journal_ids': [j.id for j in journals],
+        'count': len(journals),
+    }
+
+
+def _hard_delete_journals(tenant, journal_ids, user=None):
+    """Permanently delete journals (lines + attachments). Superuser only."""
+    preview = _build_delete_journals_preview(tenant, journal_ids)
+    if not preview:
+        raise ValueError('ไม่พบรายการที่ต้องการลบ')
+    deleted_labels = []
+    with transaction.atomic():
+        for item in preview['items']:
+            journal = item['journal']
+            entry_no = journal.entry_no
+            ref_type = journal.ref_type or 'manual'
+            description = journal.description
+            journal_pk = journal.id
+            label = f'{entry_no} ({ref_type})'
+            try:
+                log_activity(
+                    tenant=tenant,
+                    user=user,
+                    category=CAT_DOCUMENT,
+                    action='journal.delete',
+                    summary=f'ลบรายการบัญชี {label}: {description}',
+                    object_type='Journal',
+                    object_id=str(journal_pk),
+                    object_label=entry_no,
+                )
+            except Exception:
+                pass
+            for attachment in list(journal.attachments.all()):
+                try:
+                    if attachment.file:
+                        attachment.file.delete(save=False)
+                except Exception:
+                    pass
+            journal.delete()
+            deleted_labels.append(label)
+    return deleted_labels
+
+
 def _void_journal_with_reverse(tenant, journal, reverse_date=None):
     """สร้างรายการกลับเพื่อยกเลิก journal เดิม (เก็บ audit trail แทนการลบ)"""
     if not journal:
+        return None
+    if Journal.objects.filter(tenant=tenant, ref_type='reverse_entry', ref_id=str(journal.id)).exists():
         return None
     preview = build_reverse_journal_preview(journal.id, tenant=tenant)
     lines = [
@@ -3172,6 +3296,102 @@ def _void_journal_with_reverse(tenant, journal, reverse_date=None):
     )
 
 
+def _collect_purchase_related_journal_ids(tenant, purchase):
+    """Journal ของใบสั่งซื้อ + ใบสำคัญจ่าย + reverse entries ที่เกี่ยวข้อง"""
+    ids = []
+    journal_ids = []
+    if purchase.journal_id:
+        journal_ids.append(purchase.journal_id)
+    for pay in Payment.objects.filter(tenant=tenant, purchase=purchase).exclude(journal__isnull=True):
+        if pay.journal_id:
+            journal_ids.append(pay.journal_id)
+    for jid in journal_ids:
+        ids.append(jid)
+        ids.extend(
+            Journal.objects.filter(
+                tenant=tenant, ref_type='reverse_entry', ref_id=str(jid),
+            ).values_list('id', flat=True)
+        )
+    return list(dict.fromkeys(ids))
+
+
+def _cancel_purchase_document(tenant, purchase, *, user=None):
+    """ยกเลิกเอกสาร: reverse สต็อก + reverse journal เก็บเอกสารสถานะ voided"""
+    if purchase.status == 'voided':
+        return {'ok': False, 'error': f'{purchase.pur_no} ถูกยกเลิกแล้ว'}
+    pur_no = purchase.pur_no
+    _reverse_ref_stock_moves(tenant, 'purchase', pur_no)
+    purchase.stock_received = False
+    purchase.received_at = None
+    if purchase.journal_id:
+        _void_journal_with_reverse(tenant, purchase.journal, reverse_date=date.today())
+    for pay in Payment.objects.filter(tenant=tenant, purchase=purchase).select_related('journal'):
+        if pay.journal_id:
+            _void_journal_with_reverse(tenant, pay.journal, reverse_date=date.today())
+    note_line = f'[ยกเลิกเอกสาร {date.today().isoformat()}]'
+    purchase.status = 'voided'
+    purchase.note = (f'{purchase.note}\n{note_line}' if (purchase.note or '').strip() else note_line)
+    purchase.save(update_fields=['status', 'note', 'stock_received', 'received_at'])
+    try:
+        log_activity(
+            tenant=tenant,
+            user=user,
+            category=CAT_DOCUMENT,
+            action='purchase.cancel',
+            summary=f'ยกเลิกใบสั่งซื้อ {pur_no} (reverse entry)',
+            object_type='Purchase',
+            object_id=str(purchase.id),
+            object_label=pur_no,
+        )
+    except Exception:
+        pass
+    return {'ok': True, 'purchase': purchase}
+
+
+def _delete_purchase_document(tenant, purchase, *, user=None):
+    """ลบเอกสาร: reverse สต็อก + hard-delete รายการบัญชีที่เกี่ยวข้อง + ลบเอกสาร"""
+    from django.db.models.deletion import ProtectedError
+
+    pur_no = purchase.pur_no
+    _reverse_ref_stock_moves(tenant, 'purchase', pur_no)
+    journal_ids = _collect_purchase_related_journal_ids(tenant, purchase)
+    # ตัด FK ก่อนลบ journal เพื่อไม่ให้ SET_NULL ทับค่า
+    Payment.objects.filter(tenant=tenant, purchase=purchase).update(journal=None, purchase=None)
+    purchase.journal = None
+    purchase.save(update_fields=['journal'])
+    if journal_ids:
+        _hard_delete_journals(tenant, journal_ids, user=user)
+    if purchase.attachment:
+        try:
+            purchase.attachment.delete(save=False)
+        except Exception:
+            pass
+    try:
+        log_activity(
+            tenant=tenant,
+            user=user,
+            category=CAT_DOCUMENT,
+            action='purchase.delete',
+            summary=f'ลบใบสั่งซื้อ {pur_no} และรายการบัญชีที่เกี่ยวข้อง',
+            object_type='Purchase',
+            object_id=str(purchase.id),
+            object_label=pur_no,
+        )
+    except Exception:
+        pass
+    try:
+        purchase.delete()
+    except ProtectedError:
+        return {
+            'ok': False,
+            'error': (
+                f'ไม่สามารถลบ {pur_no} ได้ เพราะมีการผูกมัดจำผู้จำหน่ายอยู่ '
+                '— กรุณายกเลิกการใช้มัดจำก่อน หรือใช้ปุ่มยกเลิกเอกสารแทน'
+            ),
+        }
+    return {'ok': True, 'pur_no': pur_no}
+
+
 def create_sales_invoice(request):
     from .warehouse_stock import get_warehouse_for_tenant
 
@@ -3183,36 +3403,61 @@ def create_sales_invoice(request):
     vat_type = request.POST.get('vat_type', 'exclusive')
     note = request.POST.get('note', '')
     sale_mode = request.POST.get('sale_mode', 'credit')
+    project_name = (request.POST.get('project_name') or '').strip()
+    reference_doc = (request.POST.get('reference_doc') or '').strip()
+    print_signature = request.POST.get('print_signature') == 'on'
+    print_stamp = request.POST.get('print_stamp') == 'on'
     product_ids = request.POST.getlist('product_id')
     descriptions = request.POST.getlist('item_description')
     qtys = request.POST.getlist('qty')
     prices = request.POST.getlist('price')
+    units = request.POST.getlist('item_unit')
+    if not units:
+        units = request.POST.getlist('unit')
     item_warehouse_ids = request.POST.getlist('item_warehouse_id')
     subtotal_before_discount = Decimal('0.00')
     vat_rate = get_tenant_vat_rate(request.tenant)
     tenant = request.tenant
     default_warehouse = get_warehouse_for_tenant(tenant, request.POST.get('warehouse_id'))
+    salesperson = None
+    salesperson_id = request.POST.get('salesperson_id') or ''
+    if salesperson_id:
+        salesperson = get_object_or_404(Employee, pk=salesperson_id, tenant=tenant)
     item_rows = []
-    for idx, product_id in enumerate(product_ids):
-        if not product_id:
-            continue
-        product = get_object_or_404(Product, pk=product_id)
+    row_count = max(len(product_ids), len(descriptions), len(qtys), len(prices))
+    for idx in range(row_count):
+        product_id = product_ids[idx] if idx < len(product_ids) else ''
         qty_value = Decimal((qtys[idx] if idx < len(qtys) else '0') or '0')
         price_value = Decimal((prices[idx] if idx < len(prices) else '0') or '0')
-        line_desc = descriptions[idx] if idx < len(descriptions) else ''
+        line_desc = (descriptions[idx] if idx < len(descriptions) else '') or ''
+        line_desc = line_desc.strip()
+        unit_val = ((units[idx] if idx < len(units) else '') or '').strip()
         if qty_value <= 0:
             continue
+        product = None
+        if product_id:
+            product = get_object_or_404(Product, pk=product_id, tenant=tenant)
+        if not product and not line_desc:
+            continue
+        if not line_desc and product:
+            line_desc = product.name
+        if not line_desc:
+            raise ValueError('กรุณากรอกรายละเอียดเมื่อไม่ผูกสินค้า')
+        if not unit_val and product:
+            unit_val = (product.unit or '').strip()
         if vat_type == 'inclusive' and use_vat:
             net_price = price_value / (Decimal('1') + vat_rate)
             amount = qty_value * net_price
         else:
             amount = qty_value * price_value
         subtotal_before_discount += amount
-        line_wh_id = item_warehouse_ids[idx] if idx < len(item_warehouse_ids) else ''
-        line_warehouse = get_warehouse_for_tenant(tenant, line_wh_id or default_warehouse.id)
-        item_rows.append((product, line_desc or product.name, qty_value, price_value, amount, line_warehouse))
+        line_warehouse = None
+        if product and getattr(product, 'product_type', 'product') == 'product':
+            line_wh_id = item_warehouse_ids[idx] if idx < len(item_warehouse_ids) else ''
+            line_warehouse = get_warehouse_for_tenant(tenant, line_wh_id or default_warehouse.id)
+        item_rows.append((product, line_desc, qty_value, price_value, amount, line_warehouse, unit_val))
     if not item_rows:
-        raise ValueError('กรุณาเลือกรายการสินค้าอย่างน้อย 1 รายการ')
+        raise ValueError('กรุณาเลือกรายการสินค้าหรือกรอกรายละเอียดอย่างน้อย 1 รายการ')
     subtotal = subtotal_before_discount - discount
     vat = subtotal * vat_rate if use_vat else Decimal('0.00')
     total = subtotal + vat
@@ -3221,7 +3466,7 @@ def create_sales_invoice(request):
     if withholding_tax + other_fees > total:
         raise ValueError('ภาษีหัก ณ ที่จ่ายและค่าธรรมเนียมรวมกันต้องไม่เกินยอดรวมใบกำกับ')
     status = 'issued' if sale_mode == 'credit' else 'paid'
-    warehouse = item_rows[0][5] if item_rows else default_warehouse
+    warehouse = next((row[5] for row in item_rows if row[5]), default_warehouse)
     job_order = None
     job_order_id = request.POST.get('job_order_id')
     if job_order_id:
@@ -3242,15 +3487,20 @@ def create_sales_invoice(request):
         withholding_tax=withholding_tax,
         other_fees=other_fees,
         status=status,
+        project_name=project_name,
+        reference_doc=reference_doc,
+        salesperson=salesperson,
+        print_signature=print_signature,
+        print_stamp=print_stamp,
         note=note,
         payment_date=sale_date if status == 'paid' else None,
     )
-    for product, line_desc, qty_value, price_value, amount, line_warehouse in item_rows:
+    for product, line_desc, qty_value, price_value, amount, line_warehouse, unit_val in item_rows:
         InvoiceItem.objects.create(
             invoice=invoice, product=product, warehouse=line_warehouse,
-            description=line_desc, qty=qty_value, price=price_value, amount=amount,
+            description=line_desc, unit=unit_val, qty=qty_value, price=price_value, amount=amount,
         )
-        if product and getattr(product, 'product_type', 'product') == 'product':
+        if product and getattr(product, 'product_type', 'product') == 'product' and line_warehouse:
             _stock_out(
                 tenant, product, qty_value, sale_date, cost=product.cost,
                 ref_type='sale', ref_id=invoice.inv_no,
@@ -3280,7 +3530,11 @@ def create_sales_invoice(request):
             note=f'รับชำระจากการขาย {invoice.inv_no}',
             journal=journal,
         )
-    cogs_total = sum((row[0].cost or Decimal('0.00')) * row[2] for row in item_rows)
+    cogs_total = sum(
+        (row[0].cost or Decimal('0.00')) * row[2]
+        for row in item_rows
+        if row[0] and getattr(row[0], 'product_type', 'product') == 'product'
+    )
     if cogs_total > 0:
         cogs_code = pick_account_code(tenant, 'journal_cogs_account', request.POST, _resolve_cogs_account, ['cogs'])
         inv_code = pick_account_code(tenant, 'journal_inventory_cogs_account', request.POST, _resolve_inventory_account, ['asset'])
@@ -3501,6 +3755,7 @@ def payroll_view(request):
             fuel_type=request.POST.get('fuel_type', ''),
             commute_distance_km=Decimal(dist_raw) if dist_raw else None,
             annual_allowance=Decimal(request.POST.get('annual_allowance') or '60000'),
+            deduct_social_security=request.POST.get('deduct_social_security') == 'on',
         )
         messages.success(request, 'เพิ่มพนักงานเรียบร้อยแล้ว')
         return tenant_redirect(request, 'accounting:payroll')
@@ -3532,6 +3787,7 @@ def payroll_view(request):
             employee.fuel_type = request.POST.get('fuel_type', '')
             employee.commute_distance_km = Decimal(dist_raw) if dist_raw else None
             employee.annual_allowance = Decimal(request.POST.get('annual_allowance') or '60000')
+            employee.deduct_social_security = request.POST.get('deduct_social_security') == 'on'
             employee.save()
             messages.success(request, 'แก้ไขพนักงานเรียบร้อยแล้ว')
         except Exception as exc:
@@ -3559,7 +3815,7 @@ def payroll_view(request):
             count = 0
             for emp in selected_employees:
                 wht = calc_monthly_wht(emp.salary, emp.annual_allowance)
-                ssf = calc_social_security(emp.salary, tenant)
+                ssf = calc_employee_social_security(emp, emp.salary, tenant)
                 PayrollPayment.objects.create(
                     tenant=tenant,
                     period=period,
@@ -3588,7 +3844,10 @@ def payroll_view(request):
             wht_raw = request.POST.get('withholding_tax', '').strip()
             ssf_raw = request.POST.get('social_security_deduction', '').strip()
             pay.withholding_tax = Decimal(wht_raw) if wht_raw else calc_monthly_wht(pay.amount, pay.employee.annual_allowance)
-            pay.social_security_deduction = Decimal(ssf_raw) if ssf_raw else calc_social_security(pay.amount, tenant)
+            if ssf_raw:
+                pay.social_security_deduction = Decimal(ssf_raw)
+            else:
+                pay.social_security_deduction = calc_employee_social_security(pay.employee, pay.amount, tenant)
             pay.save(update_fields=['amount', 'days_worked', 'note', 'withholding_tax', 'social_security_deduction'])
             messages.success(request, 'แก้ไขรายการสำเร็จ')
         except Exception as exc:
@@ -3614,7 +3873,7 @@ def payroll_view(request):
                 if days > 0:
                     amount = emp.salary * days
                     wht = calc_monthly_wht(amount, emp.annual_allowance)
-                    ssf = calc_social_security(amount, tenant)
+                    ssf = calc_employee_social_security(emp, amount, tenant)
                     PayrollPayment.objects.create(
                         tenant=tenant,
                         period=period,
@@ -3635,6 +3894,23 @@ def payroll_view(request):
             messages.error(request, f'เกิดข้อผิดพลาด: {str(exc)}')
         return tenant_redirect(request, 'accounting:payroll')
     
+    if request.method == 'POST' and request.POST.get('action') == 'pay_payroll':
+        try:
+            payroll_payment = get_object_or_404(PayrollPayment, pk=request.POST.get('payroll_payment_id'), tenant=tenant)
+            pay_date = request.POST.get('pay_date') or date.today()
+            desc = _post_payroll_payment_journal(
+                tenant,
+                payroll_payment,
+                pay_date=pay_date,
+                cash_account_code=request.POST.get('cash_account_code'),
+                expense_account_code=request.POST.get('expense_account_code'),
+                job_order_id=request.POST.get('job_order_id'),
+            )
+            messages.success(request, f'บันทึกการจ่าย {desc} สำเร็จ')
+        except Exception as exc:
+            messages.error(request, f'เกิดข้อผิดพลาด: {str(exc)}')
+        return tenant_redirect(request, 'accounting:payroll')
+
     if request.method == 'POST' and request.POST.get('action') == 'create_period':
         PayrollPeriod.objects.create(
             tenant=tenant,
@@ -3650,10 +3926,24 @@ def payroll_view(request):
     periods = PayrollPeriod.objects.filter(tenant=tenant).order_by('-year', '-month')
     payments = PayrollPayment.objects.filter(tenant=tenant).select_related('period', 'employee').order_by('-calculation_date')[:100]
     for payment in payments:
-        saved_ssf = payment.social_security_deduction or Decimal('0.00')
-        payment.ssf_amount = saved_ssf if saved_ssf > 0 else calc_social_security(payment.amount, tenant)
-        payment.net_pay = (payment.amount - payment.withholding_tax - payment.ssf_amount).quantize(Decimal('0.01'))
+        amount, wht, ssf, net_pay = _payroll_payment_amounts(payment, tenant)
+        payment.ssf_amount = ssf
+        payment.net_pay = net_pay
+        payment.wht_amount = wht
     total_wht = PayrollPayment.objects.filter(tenant=tenant, is_paid=False).aggregate(t=_Sum('withholding_tax'))['t'] or Decimal('0')
+
+    cash_only_accounts, bank_deposit_accounts = _cash_bank_account_groups(tenant)
+    cash_accounts = _get_cash_bank_accounts(tenant)
+    payroll_expense_accounts = list(_get_postable_accounts(tenant, 'expense', 'cogs'))
+    default_salary_expense = _default_payroll_expense_account(tenant, 'salary')
+    default_wage_expense = _default_payroll_expense_account(tenant, 'wage')
+    wht_account_code = _resolve_wht_payable_account(tenant)
+    ssf_account_code = _resolve_ssf_payable_account(tenant)
+    account_name_map = {
+        acc.code: acc.name
+        for acc in Account.objects.filter(tenant=tenant, is_active=True).only('code', 'name')
+    }
+    from .cost_accounting import get_open_job_orders
 
     context = {
         'section': 'payroll',
@@ -3666,6 +3956,16 @@ def payroll_view(request):
         'social_security_max': ssf_max,
         'today': date.today(),
         'next_employee_no': next_no('WK-', Employee, 'emp_no', tenant),
+        'cash_accounts': cash_accounts,
+        'cash_only_accounts': cash_only_accounts,
+        'bank_deposit_accounts': bank_deposit_accounts,
+        'payroll_expense_accounts': payroll_expense_accounts,
+        'open_job_orders': get_open_job_orders(tenant),
+        'default_salary_expense': default_salary_expense,
+        'default_wage_expense': default_wage_expense,
+        'wht_payable_code': wht_account_code or '',
+        'ssf_payable_code': ssf_account_code or '',
+        'payroll_account_names_json': json.dumps(account_name_map, ensure_ascii=False),
     }
     return render(request, 'accounting/payroll.html', context)
 
@@ -3757,37 +4057,119 @@ def contacts_view(request):
     address = request.POST.get('address', '')
     phone = request.POST.get('phone', '')
     credit_days = int(request.POST.get('credit_days') or 30)
+    email = (request.POST.get('email') or '').strip()
+    line_id = (request.POST.get('line_id') or '').strip()
+    bank_name = (request.POST.get('bank_name') or '').strip()
+    bank_account_name = (request.POST.get('bank_account_name') or '').strip()
+    bank_account_number = (request.POST.get('bank_account_number') or '').strip()
+    bank_account_type = _normalize_contact_bank_account_type(request.POST.get('bank_account_type'))
+    from .tax_compliance import resolve_contact_branch_code
+    branch_code = resolve_contact_branch_code(
+        request.POST.get('branch_kind', ''),
+        request.POST.get('branch_code', ''),
+    )
+    contact_fields = {
+        'name': name,
+        'tax_id': tax_id,
+        'address': address,
+        'phone': phone,
+        'credit_days': credit_days,
+        'email': email,
+        'line_id': line_id,
+        'bank_name': bank_name,
+        'bank_account_name': bank_account_name,
+        'bank_account_number': bank_account_number,
+        'bank_account_type': bank_account_type,
+        'branch_code': branch_code,
+    }
 
     if action == 'edit_contact':
-        model = Supplier if contact_type == 'supplier' else Customer
-        contact = get_object_or_404(model, pk=request.POST.get('contact_id'), tenant=tenant)
-        contact.name = name
-        contact.tax_id = tax_id
-        contact.address = address
-        contact.phone = phone
-        contact.credit_days = credit_days
-        contact.save(update_fields=['name', 'tax_id', 'address', 'phone', 'credit_days'])
-        messages.success(request, f'แก้ไข "{name}" เรียบร้อยแล้ว')
+        original_type = (request.POST.get('original_contact_type') or contact_type or 'customer').strip()
+        if original_type not in ('customer', 'supplier'):
+            original_type = 'customer'
+        new_type = contact_type if contact_type in ('customer', 'supplier') else original_type
+        source_model = Supplier if original_type == 'supplier' else Customer
+        contact = get_object_or_404(source_model, pk=request.POST.get('contact_id'), tenant=tenant)
+
+        if new_type == original_type:
+            for field, value in contact_fields.items():
+                setattr(contact, field, value)
+            contact.save(update_fields=list(contact_fields.keys()))
+            messages.success(request, f'แก้ไข "{name}" เรียบร้อยแล้ว')
+        else:
+            ok, msg = _convert_contact_type(tenant, contact, original_type, new_type, contact_fields)
+            if ok:
+                messages.success(request, msg)
+            else:
+                messages.error(request, msg)
     elif contact_type == 'supplier':
-        code = f"S{Supplier.objects.filter(tenant=tenant).count() + 1:03d}"
-        Supplier.objects.create(tenant=tenant, code=code, name=name, tax_id=tax_id, address=address, phone=phone, credit_days=credit_days)
+        code = _next_contact_code(Supplier, tenant, 'S')
+        Supplier.objects.create(tenant=tenant, code=code, **contact_fields)
         messages.success(request, f'เพิ่มผู้จำหน่าย "{name}" เรียบร้อยแล้ว')
     else:
-        code = f"C{Customer.objects.filter(tenant=tenant).count() + 1:03d}"
-        Customer.objects.create(tenant=tenant, code=code, name=name, tax_id=tax_id, address=address, phone=phone, credit_days=credit_days)
+        code = _next_contact_code(Customer, tenant, 'C')
+        Customer.objects.create(tenant=tenant, code=code, **contact_fields)
         messages.success(request, f'เพิ่มลูกค้า "{name}" เรียบร้อยแล้ว')
     return _back()
 
 
-CONTACT_EXPORT_HEADERS = ['code', 'name', 'tax_id', 'phone', 'address', 'credit_days']
+def _convert_contact_type(tenant, source, original_type, new_type, contact_fields):
+    """
+    Move/copy a contact from customer↔supplier.
+    Deletes the source when possible; keeps both if source is still referenced.
+    """
+    target_model = Supplier if new_type == 'supplier' else Customer
+    prefix = 'S' if new_type == 'supplier' else 'C'
+    from_label = 'คู่ค้า' if original_type == 'supplier' else 'ลูกค้า'
+    to_label = 'คู่ค้า' if new_type == 'supplier' else 'ลูกค้า'
+
+    # Always assign a fresh target-side code (C###↔S###), never reuse the old number.
+    old_code = (getattr(source, 'code', '') or '').strip()
+    new_code = _next_contact_code(target_model, tenant, prefix)
+
+    with transaction.atomic():
+        target_model.objects.create(tenant=tenant, code=new_code, **contact_fields)
+        try:
+            source.delete()
+            return True, (
+                f'เปลี่ยน "{contact_fields["name"]}" จาก{from_label}เป็น{to_label}เรียบร้อยแล้ว '
+                f'(รหัส {old_code or "-"} → {new_code})'
+            )
+        except ProtectedError:
+            return True, (
+                f'สร้างรายการ{to_label} "{contact_fields["name"]}" (รหัส {new_code}) แล้ว '
+                f'แต่ยังคงรายการ{from_label}เดิม ({old_code or "-"}) ไว้ เพราะมีเอกสารหรือรายการที่อ้างอิงอยู่'
+            )
+
+
+CONTACT_EXPORT_HEADERS = [
+    'code', 'name', 'tax_id', 'branch_code', 'phone', 'email', 'line_id', 'address', 'credit_days',
+    'bank_name', 'bank_account_name', 'bank_account_number', 'bank_account_type',
+]
 CONTACT_IMPORT_HEADERS = {
     'code': ['code', 'รหัส', 'รหัสลูกค้า', 'รหัสคู่ค้า', 'รหัสผู้จำหน่าย'],
     'name': ['name', 'ชื่อ', 'ชื่อลูกค้า', 'ชื่อคู่ค้า', 'ชื่อผู้จำหน่าย', 'บริษัท'],
     'tax_id': ['tax_id', 'tax id', 'เลขภาษี', 'เลขผู้เสียภาษี', 'เลขประจำตัวผู้เสียภาษี'],
+    'branch_code': ['branch_code', 'branch', 'สาขา', 'รหัสสาขา'],
     'phone': ['phone', 'โทรศัพท์', 'เบอร์โทร', 'เบอร์โทรศัพท์'],
+    'email': ['email', 'e-mail', 'อีเมล', 'อีเมล์'],
+    'line_id': ['line_id', 'line id', 'line', 'ไลน์'],
     'address': ['address', 'ที่อยู่'],
     'credit_days': ['credit_days', 'credit days', 'เครดิต', 'เครดิตวัน', 'เครดิต (วัน)'],
+    'bank_name': ['bank_name', 'bank', 'ธนาคาร'],
+    'bank_account_name': ['bank_account_name', 'account name', 'account_name', 'ชื่อบัญชี'],
+    'bank_account_number': ['bank_account_number', 'account number', 'account_number', 'เลขบัญชี', 'หมายเลขบัญชี'],
+    'bank_account_type': ['bank_account_type', 'account type', 'account_type', 'ประเภทบัญชี'],
 }
+
+
+def _normalize_contact_bank_account_type(value):
+    raw = (value or '').strip().lower()
+    if raw in {'saving', 'savings', 'ออมทรัพย์'}:
+        return 'saving'
+    if raw in {'current', 'checking', 'กระแสรายวัน', 'กระแส'}:
+        return 'current'
+    return ''
 
 
 def _contact_import_column_map(headers):
@@ -3803,12 +4185,21 @@ def _contact_import_column_map(headers):
 
 
 def _next_contact_code(model, tenant, prefix):
-    running_no = model.objects.filter(tenant=tenant).count() + 1
+    """Next C### / S### after the highest existing numeric suffix for this model."""
+    max_n = 0
+    for code in model.objects.filter(tenant=tenant, code__startswith=prefix).values_list('code', flat=True):
+        suffix = (code or '')[len(prefix):]
+        if suffix.isdigit():
+            max_n = max(max_n, int(suffix))
+    n = max_n + 1
+    width = 3 if n < 1000 else len(str(n))
     while True:
-        code = f'{prefix}{running_no:03d}'
+        code = f'{prefix}{n:0{width}d}'
         if not model.objects.filter(tenant=tenant, code=code).exists():
             return code
-        running_no += 1
+        n += 1
+        if n > 99999:
+            return f'{prefix}{model.objects.filter(tenant=tenant).count() + 1:03d}'
 
 
 def _contact_cell(row, column_map, field, default=''):
@@ -3846,9 +4237,16 @@ def export_contacts_excel_view(request):
                 contact.code,
                 contact.name,
                 contact.tax_id,
+                contact.branch_code,
                 contact.phone,
+                contact.email,
+                contact.line_id,
                 contact.address,
                 contact.credit_days,
+                contact.bank_name,
+                contact.bank_account_name,
+                contact.bank_account_number,
+                contact.bank_account_type,
             ])
         for cell in sheet[1]:
             cell.fill = PatternFill('solid', fgColor='17385D')
@@ -3936,9 +4334,18 @@ def import_contacts_from_excel(uploaded_file, tenant):
                     defaults = {
                         'name': name,
                         'tax_id': _contact_cell(row, column_map, 'tax_id'),
+                        'branch_code': _contact_cell(row, column_map, 'branch_code') or '00000',
                         'phone': _contact_cell(row, column_map, 'phone'),
+                        'email': _contact_cell(row, column_map, 'email'),
+                        'line_id': _contact_cell(row, column_map, 'line_id'),
                         'address': _contact_cell(row, column_map, 'address'),
                         'credit_days': credit_days,
+                        'bank_name': _contact_cell(row, column_map, 'bank_name'),
+                        'bank_account_name': _contact_cell(row, column_map, 'bank_account_name'),
+                        'bank_account_number': _contact_cell(row, column_map, 'bank_account_number'),
+                        'bank_account_type': _normalize_contact_bank_account_type(
+                            _contact_cell(row, column_map, 'bank_account_type')
+                        ),
                     }
                     _, created = model.objects.update_or_create(
                         tenant=tenant,
@@ -4066,6 +4473,42 @@ def quotations_view(request):
         quot.delete()
         messages.success(request, f'ลบใบเสนอราคา {quot_no} เรียบร้อยแล้ว')
         return tenant_redirect(request, 'accounting:quotations')
+    quot_prefill = None
+    quot_prefill_items = []
+    duplicate_from = (request.GET.get('duplicate_from') or '').strip()
+    if duplicate_from.isdigit():
+        source = Quotation.objects.filter(tenant=tenant, pk=int(duplicate_from)).prefetch_related('items').first()
+        if source:
+            discount_type = source.discount_type or 'amount'
+            # Form "ส่วนลด" shows % value when type is percent, else baht amount
+            discount_input = (
+                source.discount_percent if discount_type == 'percent' else source.discount
+            )
+            quot_prefill = {
+                'source_no': source.quot_no,
+                'customer_id': source.customer_id,
+                'qdate': date.today().strftime('%Y-%m-%d'),
+                'valid_until': source.valid_until.strftime('%Y-%m-%d') if source.valid_until else '',
+                'discount': discount_input or Decimal('0.00'),
+                'discount_type': discount_type,
+                'use_vat': bool((source.vat or Decimal('0')) > 0),
+                'vat_type': source.vat_type or 'exclusive',
+                'project_name': source.project_name or '',
+                'reference_doc': source.reference_doc or '',
+                'salesperson_id': source.salesperson_id or '',
+                'payment_terms': source.payment_terms or '',
+                'note': source.note or '',
+            }
+            for item in source.items.all().order_by('id'):
+                quot_prefill_items.append({
+                    'line_no': item.line_no or '',
+                    'product_id': item.product_id or '',
+                    'description': item.description or '',
+                    'qty': item.qty,
+                    'unit': item.unit or '',
+                    'unit_price': item.unit_price,
+                })
+
     quotations = Quotation.objects.filter(tenant=tenant).select_related('customer', 'salesperson').prefetch_related('items').order_by('-id')
     return render(request, 'accounting/quotations.html', {
         'section': 'quotations',
@@ -4075,6 +4518,8 @@ def quotations_view(request):
         'employees': Employee.objects.filter(tenant=tenant, is_active=True).order_by('name'),
         'today': date.today(),
         'line_count': range(3),
+        'quot_prefill': quot_prefill,
+        'quot_prefill_items': quot_prefill_items,
         'quotation_numbering_mode': get_numbering_mode(tenant, 'quotation'),
     })
 
@@ -4189,29 +4634,35 @@ def edit_quotation_view(request, quot_id):
 
 
 def duplicate_quotation_view(request, quot_id):
+    """Open create-quotation form prefilled from an existing quotation (not saved yet)."""
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
-    orig = get_object_or_404(Quotation.objects.prefetch_related('items'), pk=quot_id, tenant=tenant)
-    new_quot = Quotation.objects.create(
-        tenant=tenant,
-        quot_no=next_no('QT', Quotation, 'quot_no', tenant),
-        qdate=date.today(), valid_until=orig.valid_until,
-        customer=orig.customer, subtotal=orig.subtotal,
-        discount=orig.discount, discount_type=orig.discount_type,
-        discount_percent=orig.discount_percent, vat=orig.vat, total=orig.total,
-        project_name=orig.project_name, reference_doc=orig.reference_doc,
-        payment_terms=orig.payment_terms, salesperson=orig.salesperson,
-        note=orig.note, status='draft', vat_type=orig.vat_type,
+    orig = get_object_or_404(Quotation, pk=quot_id, tenant=tenant)
+    messages.info(
+        request,
+        f'เปิดฟอร์มสร้างใบเสนอราคาใหม่ โดยดึงข้อมูลจาก {orig.quot_no} — '
+        f'ยังไม่บันทึกจนกว่าจะกดบันทึก (ระบบจะออกเลขที่ใหม่)',
     )
-    for item in orig.items.all():
-        QuotationItem.objects.create(
-            quotation=new_quot, product=item.product, line_no=item.line_no,
-            description=item.description,
-            unit=item.unit, qty=item.qty, unit_price=item.unit_price, amount=item.amount,
-        )
-    messages.success(request, f'คัดลอกใบเสนอราคา → {new_quot.quot_no} เรียบร้อยแล้ว')
-    return tenant_redirect(request, 'accounting:quotations')
+    return tenant_redirect_with_query(
+        request,
+        'accounting:quotations',
+        query_params={'duplicate_from': orig.id},
+    )
+
+
+def duplicate_purchase_order_view(request, purchase_id):
+    """Open purchase order form prefilled from an existing document (unsaved)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    orig = get_object_or_404(Purchase, pk=purchase_id, tenant=tenant)
+    messages.info(request, f'โหลดข้อมูลจาก {orig.pur_no} แล้ว — ตรวจสอบและกดบันทึกเพื่อสร้าง PO ใหม่')
+    return tenant_redirect_with_query(
+        request,
+        'accounting:purchase_orders',
+        query_params={'duplicate_from': orig.id},
+    )
 
 
 def convert_quotation_to_invoice_view(request, quot_id):
@@ -4237,6 +4688,7 @@ def convert_quotation_to_invoice_view(request, quot_id):
                 total=quotation.total,
                 project_name=quotation.project_name or '',
                 reference_doc=quotation.reference_doc or '',
+                salesperson=quotation.salesperson,
                 note=f'แปลงจากใบเสนอราคา {quotation.quot_no}. {quotation.note}' if quotation.note else f'แปลงจากใบเสนอราคา {quotation.quot_no}',
                 status='issued',
             )
@@ -4330,6 +4782,107 @@ def quotation_print_view(request, quot_id):
     })
 
 
+def _payroll_periods_in_date_range(tenant, start, end):
+    """Return PayrollPeriod ids whose month/year falls within [start, end]."""
+    period_ids = []
+    for period in PayrollPeriod.objects.filter(tenant=tenant).only('id', 'month', 'year'):
+        try:
+            period_day = date(period.year, period.month, 1)
+        except ValueError:
+            continue
+        if start <= period_day <= end:
+            period_ids.append(period.id)
+    return period_ids
+
+
+def _delete_tenant_payroll(tenant, *, period_ids=None, calculation_date_range=None):
+    """
+    Delete payroll payments/records/periods for a tenant.
+    If period_ids / calculation_date_range are given, only matching rows are removed.
+    """
+    payment_filter = Q(tenant=tenant) | Q(period__tenant=tenant)
+    record_filter = Q(tenant=tenant) | Q(period__tenant=tenant)
+    period_qs = PayrollPeriod.objects.filter(tenant=tenant)
+
+    if period_ids is not None and calculation_date_range is not None:
+        payment_qs = PayrollPayment.objects.filter(payment_filter).filter(
+            Q(period_id__in=period_ids) | Q(calculation_date__range=calculation_date_range)
+        )
+        record_qs = PayrollRecord.objects.filter(record_filter, period_id__in=period_ids)
+        period_qs = period_qs.filter(id__in=period_ids)
+    elif period_ids is not None:
+        payment_qs = PayrollPayment.objects.filter(payment_filter, period_id__in=period_ids)
+        record_qs = PayrollRecord.objects.filter(record_filter, period_id__in=period_ids)
+        period_qs = period_qs.filter(id__in=period_ids)
+    elif calculation_date_range is not None:
+        payment_qs = PayrollPayment.objects.filter(payment_filter, calculation_date__range=calculation_date_range)
+        record_qs = PayrollRecord.objects.none()
+        period_qs = PayrollPeriod.objects.none()
+    else:
+        payment_qs = PayrollPayment.objects.filter(payment_filter)
+        record_qs = PayrollRecord.objects.filter(record_filter)
+
+    deleted = {
+        'รายการคำนวณเงินเดือน': payment_qs.delete()[0],
+        'รายการเงินเดือน': record_qs.delete()[0],
+        'รอบเงินเดือน': period_qs.delete()[0],
+    }
+    return deleted
+
+
+def _reset_tenant_transactions(tenant):
+    """Delete all transactional documents for a tenant (keep master data)."""
+    from .models import (
+        JobCost, JobOrder, JobOrderEmployee, JournalAttachment, JournalLine,
+        OnlineOrder, OnlineOrderItem, OverheadAllocationLine, OverheadAllocationRun,
+        StockBalance,
+    )
+
+    deleted_counts = {}
+
+    def _del(label, queryset):
+        deleted_counts[label] = queryset.delete()[0]
+
+    # Children that PROTECT parents must go first
+    _del('การใช้มัดจำลูกค้า', CustomerDepositApplication.objects.filter(deposit__tenant=tenant))
+    _del('มัดจำลูกค้า', CustomerDeposit.objects.filter(tenant=tenant))
+    _del(
+        'การใช้มัดจำคู่ค้า',
+        VendorDepositApplication.objects.filter(Q(deposit__tenant=tenant) | Q(purchase__tenant=tenant)),
+    )
+    _del('มัดจำคู่ค้า', VendorDeposit.objects.filter(tenant=tenant))
+    _del('หนังสือรับรองหัก ณ ที่จ่าย', WithholdingTaxCertificate.objects.filter(tenant=tenant))
+    _del('รายการออเดอร์ออนไลน์', OnlineOrderItem.objects.filter(order__tenant=tenant))
+    _del('ออเดอร์ออนไลน์', OnlineOrder.objects.filter(tenant=tenant))
+    _del('ใบเสร็จรับเงิน', Receipt.objects.filter(tenant=tenant))
+    _del('รายการจ่ายชำระ', Payment.objects.filter(tenant=tenant))
+    _del('เครดิต/เดบิตโน้ต', CreditDebitNote.objects.filter(tenant=tenant))
+    _del('ใบกำกับภาษี/ขาย', Invoice.objects.filter(tenant=tenant))
+    # รายการสั่งซื้อ / ใบสั่งจ้าง (doc_kind=purchase|hire) — ลบ item ก่อน แล้วค่อยหัวเอกสาร
+    Payment.objects.filter(tenant=tenant, purchase__isnull=False).update(purchase=None)
+    _del('รายการในใบสั่งซื้อ', PurchaseItem.objects.filter(purchase__tenant=tenant))
+    _del('รายการสั่งซื้อ / ใบสั่งจ้าง', Purchase.objects.filter(tenant=tenant))
+    _del('ใบเสนอราคา', Quotation.objects.filter(tenant=tenant))
+    _del('ค่าไฟฟ้า', ElectricityBill.objects.filter(tenant=tenant))
+    deleted_counts.update(_delete_tenant_payroll(tenant))
+    _del('ต้นทุนงาน', JobCost.objects.filter(tenant=tenant))
+    _del('พนักงานในใบสั่งงาน', JobOrderEmployee.objects.filter(tenant=tenant))
+    _del('ใบสั่งงาน', JobOrder.objects.filter(tenant=tenant))
+    _del('รายการจัดสรรโสหุ้ย', OverheadAllocationLine.objects.filter(run__tenant=tenant))
+    _del('รอบจัดสรรโสหุ้ย', OverheadAllocationRun.objects.filter(tenant=tenant))
+    _del('รายการสต็อก', StockMove.objects.filter(tenant=tenant))
+    _del('ยอดคงเหลือคลัง', StockBalance.objects.filter(tenant=tenant))
+    _del('ทะเบียนสินทรัพย์', FixedAsset.objects.filter(tenant=tenant))
+    _del('งบประมาณ', Budget.objects.filter(tenant=tenant))
+    _del('ไฟล์แนบสมุดรายวัน', JournalAttachment.objects.filter(journal__tenant=tenant))
+    _del('รายการสมุดรายวัน', JournalLine.objects.filter(journal__tenant=tenant))
+    _del('สมุดรายวัน', Journal.objects.filter(tenant=tenant))
+
+    Account.objects.filter(tenant=tenant).update(opening_balance=Decimal('0.00'))
+    Product.objects.filter(tenant=tenant).update(qty=Decimal('0.00'))
+    return deleted_counts
+
+
 @transaction.atomic
 def clear_transactions_view(request, fy_id):
     if not hasattr(request, 'tenant') or not request.tenant:
@@ -4356,8 +4909,19 @@ def clear_transactions_view(request, fy_id):
     CreditDebitNote.objects.filter(tenant=tenant, ndate__range=(start, end)).delete()
     Quotation.objects.filter(tenant=tenant, qdate__range=(start, end)).delete()
     Invoice.objects.filter(tenant=tenant, idate__range=(start, end)).delete()
+    VendorDepositApplication.objects.filter(
+        Q(deposit__tenant=tenant, adate__range=(start, end))
+        | Q(purchase__tenant=tenant, purchase__pdate__range=(start, end))
+    ).delete()
+    Payment.objects.filter(tenant=tenant, purchase__pdate__range=(start, end)).update(purchase=None)
+    PurchaseItem.objects.filter(purchase__tenant=tenant, purchase__pdate__range=(start, end)).delete()
     Purchase.objects.filter(tenant=tenant, pdate__range=(start, end)).delete()
-    PayrollPayment.objects.filter(tenant=tenant, calculation_date__range=(start, end)).delete()
+    period_ids = _payroll_periods_in_date_range(tenant, start, end)
+    _delete_tenant_payroll(
+        tenant,
+        period_ids=period_ids,
+        calculation_date_range=(start, end),
+    )
     ElectricityBill.objects.filter(tenant=tenant, bill_date__range=(start, end)).delete()
     FixedAsset.objects.filter(tenant=tenant, purchase_date__range=(start, end)).delete()
     StockMove.objects.filter(tenant=tenant, sdate__range=(start, end)).delete()
@@ -4636,6 +5200,9 @@ def dashboard_charts_api(request):
     elif range_param == '6months':
         date_from = sub_months(today, 5)
         date_to = today
+    elif range_param == 'ytd':
+        date_from = date(today.year, 1, 1)
+        date_to = today
     elif range_param == '1year':
         date_from = sub_months(today, 11)
         date_to = today
@@ -4749,6 +5316,42 @@ def company_settings_view(request):
         ensure_tenant_warehouses(tenant)
         if request.method == 'POST':
             unit_action = request.POST.get('action')
+            if unit_action == 'test_platform_smtp':
+                if not request.user.is_superuser:
+                    return HttpResponseForbidden('เฉพาะ Superuser')
+                from .models import AppSetting
+                from .mail_notify import get_package_signup_notify_emails, send_platform_smtp_test
+                app = AppSetting.get_singleton()
+                pref = 'platform-'
+                if f'{pref}smtp_host' in request.POST or 'platform-smtp_host' in request.POST:
+                    app.smtp_host = (request.POST.get('platform-smtp_host') or app.smtp_host or 'smtp.gmail.com').strip()
+                    try:
+                        app.smtp_port = int(request.POST.get('platform-smtp_port') or app.smtp_port or 587)
+                    except (TypeError, ValueError):
+                        app.smtp_port = 587
+                    app.smtp_use_tls = request.POST.get('platform-smtp_use_tls') in ('on', 'true', '1', 'True')
+                    app.smtp_use_ssl = request.POST.get('platform-smtp_use_ssl') in ('on', 'true', '1', 'True')
+                    app.smtp_username = (request.POST.get('platform-smtp_username') or '').strip()
+                    new_pw = (request.POST.get('platform-smtp_password') or '').strip()
+                    if new_pw:
+                        app.smtp_password = new_pw
+                    app.smtp_from_email = (request.POST.get('platform-smtp_from_email') or '').strip()
+                    notify = (request.POST.get('platform-notify_email') or '').strip()
+                    if notify:
+                        app.notify_email = notify
+                    app.save()
+                to_email = (
+                    (request.POST.get('platform_smtp_test_to') or '').strip()
+                    or (app.notify_email or '').strip()
+                    or (request.user.email or '').strip()
+                )
+                ok, detail = send_platform_smtp_test(to_email=to_email)
+                if ok:
+                    recipients = ', '.join(get_package_signup_notify_emails()) or '-'
+                    messages.success(request, f'{detail} · ผู้รับแจ้งสมัคร: {recipients}')
+                else:
+                    messages.error(request, detail)
+                return tenant_redirect(request, 'accounting:company_settings')
             if unit_action == 'test_smtp':
                 settings_obj = CompanySetting.objects.filter(tenant=tenant).first()
                 if not settings_obj:
@@ -4907,7 +5510,11 @@ def company_settings_view(request):
         form = CompanySettingForm(request.POST or None, request.FILES or None, instance=settings_obj)
         if request.user.is_superuser:
             from .models import AppSetting
-            app_form = AppSettingForm(request.POST or None, instance=AppSetting.get_singleton())
+            app_form = AppSettingForm(
+                request.POST or None,
+                instance=AppSetting.get_singleton(),
+                prefix='platform',
+            )
         if request.method == 'POST':
             forms_valid = form.is_valid()
             if app_form is not None:
@@ -5234,30 +5841,32 @@ def accounts_view(request):
             messages.error(request, 'ข้อความยืนยันไม่ถูกต้อง กรุณาพิมพ์ "ล้างทั้งหมด"')
             return tenant_redirect(request, 'accounting:accounts')
         tenant = request.tenant
-        with transaction.atomic():
-            deleted_counts = {}
-            for model, label in [
-                (WithholdingTaxCertificate, 'หนังสือรับรองหัก ณ ที่จ่าย'),
-                (Receipt, 'ใบเสร็จรับเงิน'),
-                (Payment, 'รายการจ่ายชำระ'),
-                (CreditDebitNote, 'เครดิต/เดบิตโน้ต'),
-                (Invoice, 'ใบกำกับภาษี/ขาย'),
-                (Purchase, 'รายการซื้อ'),
-                (Quotation, 'ใบเสนอราคา'),
-                (ElectricityBill, 'ค่าไฟฟ้า'),
-                (PayrollPayment, 'รายการคำนวณเงินเดือน'),
-                (PayrollRecord, 'รายการเงินเดือน'),
-                (PayrollPeriod, 'รอบเงินเดือน'),
-                (StockMove, 'รายการสต็อก'),
-                (FixedAsset, 'ทะเบียนสินทรัพย์'),
-                (Budget, 'งบประมาณ'),
-                (Journal, 'สมุดรายวัน'),
-            ]:
-                deleted_counts[label] = model.objects.filter(tenant=tenant).delete()[0]
-            Account.objects.filter(tenant=tenant).update(opening_balance=Decimal('0.00'))
-            Product.objects.filter(tenant=tenant).update(qty=Decimal('0.00'))
+        try:
+            with transaction.atomic():
+                deleted_counts = _reset_tenant_transactions(tenant)
+        except ProtectedError as exc:
+            blocked = sorted({obj.__class__.__name__ for obj in getattr(exc, 'protected_objects', [])}) or ['unknown']
+            messages.error(
+                request,
+                'ล้างรายการไม่สำเร็จ เพราะมีข้อมูลที่ถูกป้องกันการลบ: ' + ', '.join(blocked[:20]),
+            )
+            return tenant_redirect(request, 'accounting:accounts')
         total_deleted = sum(deleted_counts.values())
-        messages.success(request, f'ล้างรายการทั้งหมดแล้ว ({total_deleted} รายการ) และรีเซ็ตยอดบัญชี/สต็อกเป็นศูนย์')
+        payroll_deleted = (
+            deleted_counts.get('รายการคำนวณเงินเดือน', 0)
+            + deleted_counts.get('รายการเงินเดือน', 0)
+            + deleted_counts.get('รอบเงินเดือน', 0)
+        )
+        purchase_deleted = (
+            deleted_counts.get('รายการสั่งซื้อ / ใบสั่งจ้าง', 0)
+            + deleted_counts.get('รายการในใบสั่งซื้อ', 0)
+        )
+        messages.success(
+            request,
+            f'ล้างรายการทั้งหมดแล้ว ({total_deleted} รายการ'
+            f' รวมสั่งซื้อ {purchase_deleted}, payroll {payroll_deleted}) '
+            f'และรีเซ็ตยอดบัญชี/สต็อกเป็นศูนย์',
+        )
         return tenant_redirect(request, 'accounting:accounts')
     if request.method == 'POST' and request.POST.get('action') == 'adjust_balance':
         account_code = request.POST.get('account_code')
@@ -5897,6 +6506,7 @@ def journals_view(request):
     tenant = request.tenant
     header_form = JournalHeaderForm(request.POST or None, initial={'jdate': date.today()})
     reverse_preview = None
+    delete_preview = None
     action = request.POST.get('action')
     selected_journal_ids = []
     if request.method == 'POST':
@@ -5990,6 +6600,32 @@ def journals_view(request):
             messages.success(request, f"สร้าง Reverse Entry สำหรับ {reverse_preview['journal'].entry_no} แล้ว")
             return tenant_redirect(request, 'accounting:journals')
         messages.error(request, 'กรุณาเลือกเลขที่รายการที่ต้องการ reverse')
+
+    if request.method == 'POST' and action == 'delete_journals_preview':
+        if not request.user.is_superuser:
+            messages.error(request, 'เฉพาะ Superuser เท่านั้นที่ลบรายการบัญชีได้')
+        elif not selected_journal_ids:
+            messages.error(request, 'กรุณาเลือกรายการที่ต้องการลบ')
+        else:
+            delete_preview = _build_delete_journals_preview(tenant, selected_journal_ids)
+            if not delete_preview:
+                messages.error(request, 'ไม่พบรายการที่ต้องการลบ')
+    if request.method == 'POST' and action == 'delete_journals_confirm':
+        if not request.user.is_superuser:
+            messages.error(request, 'เฉพาะ Superuser เท่านั้นที่ลบรายการบัญชีได้')
+            return tenant_redirect(request, 'accounting:journals')
+        confirm_ids = request.POST.getlist('delete_journal_ids')
+        try:
+            deleted_labels = _hard_delete_journals(tenant, confirm_ids, user=request.user)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return tenant_redirect(request, 'accounting:journals')
+        messages.success(
+            request,
+            f'ลบรายการบัญชี {len(deleted_labels)} รายการแล้ว: {", ".join(deleted_labels)}',
+        )
+        return tenant_redirect(request, 'accounting:journals')
+
     date_filter = request.GET.get('date_filter', 'all')
     today = date.today()
     start_date = request.GET.get('start_date', '')
@@ -6055,6 +6691,8 @@ def journals_view(request):
         'journal_groups': journal_groups,
         'attachments_by_journal': attachments_by_journal,
         'reverse_preview': reverse_preview,
+        'delete_preview': delete_preview,
+        'is_superuser': bool(getattr(request.user, 'is_superuser', False)),
         'date_filter': date_filter,
         'start_date': start_date or (filter_start.isoformat() if filter_start and date_filter == 'custom' else ''),
         'end_date': end_date or (filter_end.isoformat() if filter_end and date_filter == 'custom' else ''),
@@ -6430,15 +7068,25 @@ def edit_purchase_view(request, purchase_id):
     tenant = request.tenant
     vat_rate = get_tenant_vat_rate(tenant)
     purchase = get_object_or_404(
-        Purchase.objects.prefetch_related('items__product').select_related('supplier'),
+        Purchase.objects.prefetch_related('items__product').select_related('supplier', 'job_order', 'warehouse'),
         pk=purchase_id, tenant=tenant
     )
+    if purchase.status == 'voided':
+        messages.error(request, f'{purchase.pur_no} ถูกยกเลิกแล้ว ไม่สามารถแก้ไขได้')
+        return tenant_redirect(request, 'accounting:purchases')
     if request.method == 'POST':
         supplier = get_object_or_404(Supplier, pk=request.POST.get('supplier_id'), tenant=tenant)
         pdate = request.POST.get('pdate')
         due_date = request.POST.get('due_date')
         use_vat = request.POST.get('use_vat') == 'on'
         note = request.POST.get('note', '')
+        job_order = None
+        job_order_id = (request.POST.get('job_order_id') or '').strip()
+        if job_order_id:
+            job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
+            if not job_order:
+                messages.error(request, 'ไม่พบใบสั่งงานที่เลือก')
+                return tenant_redirect(request, 'accounting:edit_purchase', purchase_id=purchase.id)
         product_ids = request.POST.getlist('product_id')
         descriptions = request.POST.getlist('description')
         qtys = request.POST.getlist('qty')
@@ -6501,6 +7149,7 @@ def edit_purchase_view(request, purchase_id):
         purchase.pdate = pdate
         purchase.due_date = due_date
         purchase.doc_kind = doc_kind
+        purchase.job_order = job_order
         purchase.subtotal = subtotal
         purchase.vat = vat
         purchase.total = total
@@ -6539,13 +7188,25 @@ def edit_purchase_view(request, purchase_id):
         purchase.save(update_fields=['journal'])
         messages.success(request, f'แก้ไขใบสั่งซื้อ {purchase.pur_no} สำเร็จ')
         return tenant_redirect(request, 'accounting:purchases')
+    has_wht_certificate = False
+    if withholding_tax_certificate_ready(tenant):
+        has_wht_certificate = WithholdingTaxCertificate.objects.filter(
+            tenant=tenant, purchase=purchase,
+        ).exists()
+    from .cost_accounting import get_open_job_orders
+    open_jobs = list(get_open_job_orders(tenant).select_related('product'))
+    if purchase.job_order_id and all(j.id != purchase.job_order_id for j in open_jobs):
+        # Keep currently linked job visible even if closed/completed
+        open_jobs.insert(0, purchase.job_order)
     context = {
         'section': 'purchases',
         'purchase': purchase,
         'suppliers': Supplier.objects.filter(tenant=tenant).order_by('name'),
         'products': Product.objects.filter(tenant=tenant, is_active=True).order_by('code'),
         'product_units': ensure_tenant_product_units(tenant),
+        'open_job_orders': open_jobs,
         'thb': thb,
+        'has_wht_certificate': has_wht_certificate,
     }
     return render(request, 'accounting/edit_purchase.html', context)
 
@@ -6738,9 +7399,46 @@ def _create_purchase_from_request(request, tenant):
         )
         # Stock + journal are recorded later via "รับสินค้า" (with tax invoice).
 
-    # ใบสั่งซื้อ = เอกสารสั่งของอย่างเดียว ไม่ลงบัญชีจนกว่าจะรับสินค้าพร้อมใบกำกับภาษี
+    # ใบสั่งซื้อเครดิต = เอกสารสั่งของอย่างเดียว ไม่ลงบัญชีจนกว่าจะรับสินค้าพร้อมใบกำกับภาษี
+    # ใบสั่งซื้อเงินสด/โอน = ลงบัญชีทันที (มี VAT ต้องยืนยันรายการก่อน)
     if doc_kind == 'purchase':
-        return {'ok': True, 'purchase': purchase, 'pick_accounts': False}
+        if not is_immediate:
+            return {'ok': True, 'purchase': purchase, 'pick_accounts': False}
+        purchase.status = 'paid'
+        purchase.payment_date = pdate
+        purchase.save(update_fields=['status', 'payment_date'])
+        if vat > 0:
+            return {
+                'ok': True,
+                'purchase': purchase,
+                'confirm_journal': True,
+                'cash_account_code': cash_account_code,
+                'payment_type': payment_type,
+            }
+        result = _post_purchase_journal(
+            tenant, purchase, post_data=request.POST, cash_account_code=cash_account_code,
+        )
+        if result['ok']:
+            purchase.journal = result['journal']
+            purchase.save(update_fields=['journal'])
+            if job_order:
+                from .cost_accounting import record_purchase_job_costs
+                record_purchase_job_costs(
+                    tenant, purchase, job_order, product_subtotal, service_subtotal, pdate,
+                )
+            _auto_receive_cash_purchase_stock(tenant, purchase, receive_warehouse)
+            return {'ok': True, 'purchase': purchase, 'pick_accounts': False}
+        return {
+            'ok': True,
+            'purchase': purchase,
+            'pick_accounts': True,
+            'also_receive': True,
+            'cash_account_code': cash_account_code,
+            'warning': (
+                f'บันทึกสั่งซื้อ {purchase.pur_no} สำเร็จ — ระบบหาบัญชีอัตโนมัติไม่ครบ '
+                'กรุณาเลือกบัญชีเพื่อลงรายการ'
+            ),
+        }
 
     # ใบสั่งจ้าง: ลงบัญชีทันทีตามเดิม
     result = _post_purchase_journal(tenant, purchase, post_data=request.POST, cash_account_code=cash_account_code)
@@ -6766,12 +7464,53 @@ def _redirect_after_create_purchase(request, tenant, result, *, success_url, pic
         messages.error(request, result.get('error') or 'บันทึกไม่สำเร็จ')
         return tenant_redirect(request, success_url)
     purchase = result['purchase']
+    if result.get('confirm_journal'):
+        messages.info(
+            request,
+            f'บันทึกสั่งซื้อ {purchase.pur_no} สำเร็จ — กรุณายืนยันรายการบัญชี (มีภาษีมูลค่าเพิ่ม)',
+        )
+        query = {'confirm_journal': purchase.id}
+        if result.get('cash_account_code'):
+            query['cash_account'] = result['cash_account_code']
+        if result.get('payment_type'):
+            query['payment_type'] = result['payment_type']
+        return tenant_redirect_with_query(request, 'accounting:purchases', query)
     if result.get('pick_accounts'):
         messages.warning(request, result.get('warning') or f'บันทึกซื้อ {purchase.pur_no} สำเร็จ')
-        return tenant_redirect_with_query(request, pick_accounts_url, {'pick_accounts': purchase.id})
+        query = {'pick_accounts': purchase.id}
+        if result.get('also_receive'):
+            query['also_receive'] = '1'
+        if result.get('cash_account_code'):
+            query['cash_account'] = result['cash_account_code']
+        return tenant_redirect_with_query(request, pick_accounts_url, query)
     kind_label = 'สั่งจ้าง' if purchase.doc_kind == 'hire' else 'สั่งซื้อ'
     messages.success(request, f'บันทึก{kind_label} {purchase.pur_no} สำเร็จ')
     return tenant_redirect(request, success_url)
+
+
+def _purchase_journal_preview_lines(tenant, purchase, cash_account_code=None):
+    """Build display lines for cash-purchase journal confirmation."""
+    roles, missing_roles, codes = _prepare_purchase_journal_picker(
+        tenant, purchase, cash_account_code=cash_account_code,
+    )
+    if missing_roles:
+        return [], roles, missing_roles
+    built = _build_purchase_journal_lines(purchase, codes)
+    code_set = {line[0] for line in built}
+    names = {
+        acc.code: acc.name
+        for acc in Account.objects.filter(tenant=tenant, code__in=code_set)
+    }
+    lines = []
+    for code, desc, debit, credit in built:
+        lines.append({
+            'code': code,
+            'name': names.get(code, code),
+            'description': desc,
+            'debit': debit,
+            'credit': credit,
+        })
+    return lines, roles, []
 
 
 def _purchase_stockable_items(purchase):
@@ -6779,6 +7518,42 @@ def _purchase_stockable_items(purchase):
         item for item in purchase.items.all()
         if item.product_id and getattr(item.product, 'product_type', 'product') == 'product'
     ]
+
+
+def _auto_receive_cash_purchase_stock(tenant, purchase, warehouse):
+    """Receive stock for cash/transfer purchase that already has a journal (no VAT confirm)."""
+    from django.utils import timezone
+
+    if purchase.stock_received or purchase.doc_kind == 'hire':
+        return
+    if not (purchase.supplier_tax_invoice_no or '').strip():
+        purchase.supplier_tax_invoice_no = purchase.pur_no
+        purchase.supplier_tax_invoice_date = purchase.supplier_tax_invoice_date or purchase.pdate
+        purchase.save(update_fields=['supplier_tax_invoice_no', 'supplier_tax_invoice_date'])
+    if warehouse and not purchase.warehouse_id:
+        purchase.warehouse = warehouse
+        purchase.save(update_fields=['warehouse'])
+    warehouse = warehouse or purchase.warehouse
+    if not warehouse:
+        return
+    if StockMove.objects.filter(tenant=tenant, ref_type='purchase', ref_id=str(purchase.pur_no)).exists():
+        purchase.stock_received = True
+        purchase.received_at = timezone.now()
+        purchase.save(update_fields=['stock_received', 'received_at'])
+        return
+    receive_date = purchase.supplier_tax_invoice_date or purchase.pdate
+    tax_no = purchase.supplier_tax_invoice_no or purchase.pur_no
+    for item in _purchase_stockable_items(purchase):
+        _stock_in(
+            tenant, item.product, item.qty, receive_date, cost=item.cost,
+            ref_type='purchase', ref_id=purchase.pur_no,
+            update_product_cost=True,
+            warehouse=warehouse,
+            note=f'รับสินค้าจาก {purchase.pur_no} / ใบกำกับ {tax_no}',
+        )
+    purchase.stock_received = True
+    purchase.received_at = timezone.now()
+    purchase.save(update_fields=['stock_received', 'received_at'])
 
 
 def _receive_purchase_into_warehouse(request, tenant, purchase):
@@ -6801,10 +7576,15 @@ def _receive_purchase_into_warehouse(request, tenant, purchase):
             return {'ok': False, 'error': 'รูปแบบวันที่ใบกำกับภาษีไม่ถูกต้อง'}
     elif purchase.supplier_tax_invoice_date:
         tax_date = purchase.supplier_tax_invoice_date
-    if not tax_no:
-        return {'ok': False, 'error': 'กรุณาระบุเลขที่ใบกำกับภาษีซื้อ'}
-    if not tax_date:
-        return {'ok': False, 'error': 'กรุณาระบุวันที่ใบกำกับภาษีซื้อ'}
+    vat_amount = Decimal(str(purchase.vat or 0))
+    if vat_amount > 0:
+        if not tax_no:
+            return {'ok': False, 'error': 'กรุณาระบุเลขที่ใบกำกับภาษีซื้อ'}
+        if not tax_date:
+            return {'ok': False, 'error': 'กรุณาระบุวันที่ใบกำกับภาษีซื้อ'}
+    else:
+        tax_no = tax_no or purchase.pur_no
+        tax_date = tax_date or purchase.pdate
 
     payment_type = request.POST.get('payment_type')
     cash_account_code = request.POST.get('cash_account_code')
@@ -6989,16 +7769,41 @@ def purchases_view(request):
             pk=request.POST.get('purchase_id'),
             tenant=tenant,
         )
+        if purchase.status == 'voided':
+            messages.error(request, f'{purchase.pur_no} ถูกยกเลิกแล้ว')
+            return tenant_redirect(request, 'accounting:purchases')
         if purchase.journal_id:
             messages.warning(request, f'{purchase.pur_no} มีรายการบัญชีแล้ว')
             return tenant_redirect(request, 'accounting:purchases')
-        # ใบสั่งซื้อต้องมีใบกำกับภาษีก่อนลงบัญชี
+        # ใบสั่งซื้อต้องมีใบกำกับภาษีเมื่อมี VAT — เงินสด/โอนที่ชำระแล้วส่งมาในฟอร์มได้
         if purchase.doc_kind == 'purchase':
-            if not (purchase.supplier_tax_invoice_no or '').strip() or not purchase.supplier_tax_invoice_date:
-                messages.error(request, 'กรุณารับสินค้าพร้อมระบุใบกำกับภาษีซื้อก่อนลงบัญชี')
-                return tenant_redirect(request, 'accounting:purchases')
+            tax_no = (request.POST.get('supplier_tax_invoice_no') or purchase.supplier_tax_invoice_no or '').strip()
+            tax_date_raw = (request.POST.get('supplier_tax_invoice_date') or '').strip()
+            tax_date = None
+            if tax_date_raw:
+                try:
+                    tax_date = date.fromisoformat(tax_date_raw)
+                except ValueError:
+                    messages.error(request, 'รูปแบบวันที่ใบกำกับภาษีไม่ถูกต้อง')
+                    return tenant_redirect(request, 'accounting:purchases')
+            elif purchase.supplier_tax_invoice_date:
+                tax_date = purchase.supplier_tax_invoice_date
+            vat_amount = Decimal(str(purchase.vat or 0))
+            if vat_amount > 0:
+                if not tax_no or not tax_date:
+                    messages.error(request, 'กรุณารับสินค้าพร้อมระบุใบกำกับภาษีซื้อก่อนลงบัญชี')
+                    return tenant_redirect(request, 'accounting:purchases')
+                purchase.supplier_tax_invoice_no = tax_no
+                purchase.supplier_tax_invoice_date = tax_date
+                purchase.save(update_fields=['supplier_tax_invoice_no', 'supplier_tax_invoice_date'])
+            elif tax_no and tax_date:
+                purchase.supplier_tax_invoice_no = tax_no
+                purchase.supplier_tax_invoice_date = tax_date
+                purchase.save(update_fields=['supplier_tax_invoice_no', 'supplier_tax_invoice_date'])
+        cash_account_code = request.POST.get('cash_account_code') or None
         result = _post_purchase_journal(
             tenant, purchase, post_data=request.POST,
+            cash_account_code=cash_account_code,
             journal_date=purchase.supplier_tax_invoice_date or purchase.pdate,
         )
         if result['ok']:
@@ -7053,12 +7858,57 @@ def purchases_view(request):
             success_url='accounting:purchases',
             pick_accounts_url='accounting:purchases',
         )
+    if request.method == 'POST' and request.POST.get('action') == 'confirm_cash_purchase_journal':
+        purchase = get_object_or_404(
+            Purchase.objects.prefetch_related('items__product'),
+            pk=request.POST.get('purchase_id'),
+            tenant=tenant,
+        )
+        if purchase.doc_kind != 'purchase':
+            messages.error(request, 'ใช้ได้เฉพาะใบสั่งซื้อ')
+            return tenant_redirect(request, 'accounting:purchases')
+        if purchase.journal_id and purchase.stock_received:
+            messages.warning(request, f'{purchase.pur_no} ลงบัญชีและรับสินค้าแล้ว')
+            return tenant_redirect(request, 'accounting:purchases')
+        if purchase.status != 'paid':
+            messages.error(request, 'ยืนยันลงบัญชีได้เฉพาะรายการที่ชำระเงินสด/โอนแล้ว')
+            return tenant_redirect(request, 'accounting:purchases')
+        result = _receive_purchase_into_warehouse(request, tenant, purchase)
+        if result.get('ok'):
+            messages.success(
+                request,
+                f'ยืนยันลงบัญชีและรับสินค้า {result["purchase"].pur_no} สำเร็จ'
+                + (
+                    f' (คลัง {result["warehouse"].code})'
+                    if result.get('warehouse') else ''
+                ),
+            )
+            return tenant_redirect(request, 'accounting:purchases')
+        if result.get('need_accounts'):
+            messages.warning(request, result.get('error') or 'กรุณาเลือกบัญชี')
+            query = {
+                'pick_accounts': purchase.id,
+                'also_receive': '1',
+            }
+            if request.POST.get('cash_account_code'):
+                query['cash_account'] = request.POST.get('cash_account_code')
+            return tenant_redirect_with_query(request, 'accounting:purchases', query)
+        messages.error(request, result.get('error') or 'ยืนยันลงบัญชีไม่สำเร็จ')
+        query = {'confirm_journal': purchase.id}
+        if request.POST.get('cash_account_code'):
+            query['cash_account'] = request.POST.get('cash_account_code')
+        if request.POST.get('payment_type'):
+            query['payment_type'] = request.POST.get('payment_type')
+        return tenant_redirect_with_query(request, 'accounting:purchases', query)
     if request.method == 'POST' and request.POST.get('action') == 'receive_purchase':
         purchase = get_object_or_404(
             Purchase.objects.prefetch_related('items__product'),
             pk=request.POST.get('purchase_id'),
             tenant=tenant,
         )
+        if purchase.status == 'voided':
+            messages.error(request, f'{purchase.pur_no} ถูกยกเลิกแล้ว')
+            return tenant_redirect(request, 'accounting:purchases')
         result = _receive_purchase_into_warehouse(request, tenant, purchase)
         if result.get('ok'):
             item_count = result.get('item_count') or 0
@@ -7079,16 +7929,29 @@ def purchases_view(request):
             })
         messages.error(request, result.get('error') or 'รับสินค้าไม่สำเร็จ')
         return tenant_redirect(request, 'accounting:purchases')
+    if request.method == 'POST' and request.POST.get('action') == 'create_payment':
+        return _create_ap_payment_from_request(request, tenant, redirect_name='accounting:purchases')
     wht_dict = {}
+    wht_cert_ids = {}
     if withholding_tax_certificate_ready(tenant):
-        for c in WithholdingTaxCertificate.objects.filter(tenant=tenant, purchase__isnull=False).values('purchase_id', 'withheld_amount'):
+        for c in WithholdingTaxCertificate.objects.filter(tenant=tenant, purchase__isnull=False).values('id', 'purchase_id', 'withheld_amount'):
             wht_dict[c['purchase_id']] = c['withheld_amount']
-    purchases = list(Purchase.objects.filter(tenant=tenant).select_related('supplier', 'journal', 'warehouse').prefetch_related('items__product').order_by('-id'))
+            wht_cert_ids[c['purchase_id']] = c['id']
+    purchases = list(
+        Purchase.objects.filter(tenant=tenant)
+        .select_related('supplier', 'journal', 'warehouse', 'job_order')
+        .prefetch_related('items__product')
+        .order_by('-id')
+    )
     for p in purchases:
         booked_wht = Decimal(str(p.withholding_tax or 0))
         cert_wht = wht_dict.get(p.id, Decimal('0.00'))
         p.wht_amount = booked_wht if booked_wht > 0 else cert_wht
         p.net_payment = (p.total - p.wht_amount).quantize(Decimal('0.01'))
+        # WHT lines at payment only when not already booked on the purchase journal
+        p.wht_payment_journal = Decimal('0.00') if booked_wht > 0 else cert_wht
+        p.wht_already_booked = booked_wht > 0
+        p.has_wht_certificate = p.id in wht_cert_ids
         stockable = _purchase_stockable_items(p)
         p.stockable_count = len(stockable)
         p.stockable_items_json = json.dumps([
@@ -7108,19 +7971,45 @@ def purchases_view(request):
         p.can_receive_stock = (
             p.doc_kind != 'hire'
             and not p.stock_received
+            and p.status != 'voided'
         )
+    payment_ids_by_purchase = {}
+    paid_ids = [p.id for p in purchases if p.status == 'paid']
+    if paid_ids:
+        for row in Payment.objects.filter(tenant=tenant, purchase_id__in=paid_ids).order_by('id').values('id', 'purchase_id'):
+            payment_ids_by_purchase[row['purchase_id']] = row['id']
+    for p in purchases:
+        p.payment_id = payment_ids_by_purchase.get(p.id)
     from .cost_accounting import get_open_job_orders, employee_hourly_rate
     from .warehouse_stock import list_active_warehouses
     pending_purchase = None
     pending_journal_roles = []
+    confirm_purchase = None
+    confirm_journal_lines = []
+    confirm_missing_accounts = False
     pick_accounts_id = request.GET.get('pick_accounts')
+    confirm_journal_id = request.GET.get('confirm_journal')
+    cash_account_code = (request.GET.get('cash_account') or '').strip() or None
+    confirm_payment_type = (request.GET.get('payment_type') or '').strip() or 'เงินสด'
     also_receive = request.GET.get('also_receive') == '1'
     if pick_accounts_id:
         pending_purchase = Purchase.objects.filter(
             pk=pick_accounts_id, tenant=tenant, journal__isnull=True,
         ).select_related('supplier').prefetch_related('items__product').first()
         if pending_purchase:
-            pending_journal_roles, _, _ = _prepare_purchase_journal_picker(tenant, pending_purchase)
+            pending_journal_roles, _, _ = _prepare_purchase_journal_picker(
+                tenant, pending_purchase, cash_account_code=cash_account_code,
+            )
+    elif confirm_journal_id:
+        confirm_purchase = Purchase.objects.filter(
+            pk=confirm_journal_id, tenant=tenant, journal__isnull=True, status='paid',
+        ).select_related('supplier', 'warehouse').prefetch_related('items__product').first()
+        if confirm_purchase:
+            confirm_journal_lines, pending_journal_roles, missing = _purchase_journal_preview_lines(
+                tenant, confirm_purchase, cash_account_code=cash_account_code,
+            )
+            confirm_missing_accounts = bool(missing)
+            also_receive = True
     employees = Employee.objects.filter(tenant=tenant, is_active=True).order_by('emp_no')
     employee_rate_map = {str(emp.id): str(employee_hourly_rate(emp)) for emp in employees}
     open_purchase = (
@@ -7139,20 +8028,30 @@ def purchases_view(request):
         'employees': employees,
         'employee_rate_map': employee_rate_map,
         'cash_accounts': Account.objects.filter(tenant=tenant, type='asset', is_active=True),
+        'payment_cash_accounts': _get_cash_bank_accounts(tenant),
+        'payment_account_fields': _payment_form_account_fields(tenant),
+        'payment_account_names_json': json.dumps(_ap_payment_account_names(tenant), ensure_ascii=False),
         'warehouses': list_active_warehouses(tenant),
         'purchases': purchases,
         'wht_purchase_ids': set(wht_dict.keys()),
+        'wht_cert_ids': wht_cert_ids,
         'line_count': range(3),
         'thb': thb,
         'today': date.today(),
         'open_purchase_modal': open_purchase,
         'selected_supplier_id': request.GET.get('supplier_id', ''),
         'selected_job_order_id': request.GET.get('job_order_id', ''),
-        'open_job_orders': get_open_job_orders(tenant),
+        'open_job_orders': get_open_job_orders(tenant).select_related('product'),
         'purchase_account_fields': _purchase_form_account_fields(tenant),
         'pending_purchase': pending_purchase,
         'pending_journal_roles': pending_journal_roles,
         'open_pick_accounts_modal': bool(pending_purchase),
+        'confirm_purchase': confirm_purchase,
+        'confirm_journal_lines': confirm_journal_lines,
+        'confirm_missing_accounts': confirm_missing_accounts,
+        'confirm_cash_account_code': cash_account_code or '',
+        'confirm_payment_type': confirm_payment_type,
+        'open_confirm_journal_modal': bool(confirm_purchase),
         'also_receive': also_receive,
         'open_supplier_modal': open_supplier_modal,
         'open_product_modal': open_product_modal,
@@ -7210,6 +8109,33 @@ def purchase_orders_view(request):
             pick_accounts_url='accounting:purchases',
         )
 
+    po_prefill = None
+    po_prefill_items = []
+    duplicate_from = (request.GET.get('duplicate_from') or '').strip()
+    if duplicate_from.isdigit():
+        source = Purchase.objects.filter(tenant=tenant, pk=int(duplicate_from)).prefetch_related('items').first()
+        if source:
+            po_prefill = {
+                'source_no': source.pur_no,
+                'doc_kind': source.doc_kind or 'purchase',
+                'supplier_id': source.supplier_id,
+                'pdate': date.today().strftime('%Y-%m-%d'),
+                'due_date': source.due_date.strftime('%Y-%m-%d') if source.due_date else date.today().strftime('%Y-%m-%d'),
+                'use_vat': bool((source.vat or Decimal('0')) > 0),
+                'vat_type': source.vat_type or 'exclusive',
+                'job_order_id': source.job_order_id or '',
+                'warehouse_id': source.warehouse_id or '',
+                'note': source.note or '',
+            }
+            for item in source.items.all().order_by('id'):
+                po_prefill_items.append({
+                    'product_id': item.product_id or '',
+                    'description': item.description or '',
+                    'qty': item.qty,
+                    'unit': item.unit or '',
+                    'cost': item.cost,
+                })
+
     from .cost_accounting import get_open_job_orders
     from .warehouse_stock import list_active_warehouses
     return render(request, 'accounting/purchase_orders.html', {
@@ -7221,14 +8147,95 @@ def purchase_orders_view(request):
         'products': Product.objects.filter(tenant=tenant, is_active=True).order_by('code'),
         'cash_accounts': Account.objects.filter(tenant=tenant, type='asset', is_active=True),
         'warehouses': list_active_warehouses(tenant),
-        'open_job_orders': get_open_job_orders(tenant),
+        'open_job_orders': get_open_job_orders(tenant).select_related('product'),
         'purchase_account_fields': _purchase_form_account_fields(tenant),
         'line_count': range(3),
+        'po_prefill': po_prefill,
+        'po_prefill_items': po_prefill_items,
         'today': date.today(),
         'open_supplier_modal': open_supplier_modal,
         'open_product_modal': open_product_modal,
         'thb': thb,
     })
+
+
+def _pdf_bytes_to_print_pages(pdf_bytes, label_prefix='เอกสาร'):
+    """Rasterize PDF bytes into printable data-URI image pages."""
+    import base64
+
+    if not pdf_bytes:
+        return []
+    try:
+        import fitz
+        doc = fitz.open(stream=pdf_bytes, filetype='pdf')
+        try:
+            pages = []
+            total = doc.page_count
+            for index, page in enumerate(doc, start=1):
+                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                data = base64.b64encode(pix.tobytes('png')).decode('ascii')
+                suffix = f' (หน้า {index}/{total})' if total > 1 else ''
+                pages.append({
+                    'label': f'{label_prefix}{suffix}',
+                    'data_uri': f'data:image/png;base64,{data}',
+                })
+            return pages
+        finally:
+            doc.close()
+    except Exception:
+        return []
+
+
+def _purchase_attachment_print_pages(purchase):
+    """Return printable attachment pages as data-URI images (PDF pages rasterized)."""
+    import base64
+    import mimetypes
+
+    if not purchase or not getattr(purchase, 'attachment', None):
+        return []
+    try:
+        path = Path(purchase.attachment.path)
+    except Exception:
+        return []
+    if not path.exists():
+        return []
+
+    name = (purchase.attachment_name or path.name or '').lower()
+    content_type = (purchase.attachment_content_type or '').lower()
+    is_pdf = content_type == 'application/pdf' or name.endswith('.pdf')
+    is_image = content_type.startswith('image/') or path.suffix.lower() in {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+
+    label = purchase.attachment_name or path.name or 'ไฟล์แนบ'
+
+    if is_image:
+        mime = content_type if content_type.startswith('image/') else (mimetypes.guess_type(str(path))[0] or 'image/jpeg')
+        try:
+            data = base64.b64encode(path.read_bytes()).decode('ascii')
+            return [{'label': label, 'data_uri': f'data:{mime};base64,{data}'}]
+        except Exception:
+            return []
+
+    if is_pdf:
+        try:
+            return _pdf_bytes_to_print_pages(path.read_bytes(), label)
+        except Exception:
+            return []
+
+    return []
+
+
+def _purchase_wht_print_pages(certificate):
+    """Rasterize withholding-tax certificate PDF into printable image pages."""
+    if not certificate:
+        return []
+    try:
+        from .exports import WHT_EXPORT_REV, _ensure_hashlib_md5_compat, export_wht_certificate_pdf
+        _ensure_hashlib_md5_compat()
+        pdf_bytes = export_wht_certificate_pdf(certificate)
+    except Exception:
+        return []
+    label = f'ใบหัก ณ ที่จ่าย {certificate.certificate_no or ""}'.strip()
+    return _pdf_bytes_to_print_pages(pdf_bytes, label)
 
 
 def print_purchase_view(request, purchase_id):
@@ -7240,12 +8247,44 @@ def print_purchase_view(request, purchase_id):
         pk=purchase_id, tenant=tenant
     )
     company_settings = CompanySetting.objects.filter(tenant=tenant).first()
+    has_attachment = bool(purchase.attachment)
+    wht_certificate = None
+    if withholding_tax_certificate_ready(tenant):
+        wht_certificate = WithholdingTaxCertificate.objects.filter(
+            tenant=tenant, purchase=purchase,
+        ).first()
+    has_wht = bool(wht_certificate)
+
+    # Explicit query flags from print options modal. Missing flag = not included.
+    # Opening without any option params still shows the picker (no auto extras).
+    has_option_params = ('attachment' in request.GET) or ('wht' in request.GET)
+    include_attachment = request.GET.get('attachment') == '1'
+    include_wht = request.GET.get('wht') == '1'
+    if not has_option_params:
+        # Legacy direct link: keep previous behavior (include attachment when present).
+        include_attachment = has_attachment
+        include_wht = False
+
+    attachment_pages = _purchase_attachment_print_pages(purchase) if include_attachment else []
+    wht_pages = _purchase_wht_print_pages(wht_certificate) if include_wht else []
+    auto_print = request.GET.get('autoprint', '1' if has_option_params else '0') == '1'
     context = {
         'purchase': purchase,
         'company_settings': company_settings,
         'thb': thb,
+        'attachment_pages': attachment_pages,
+        'wht_pages': wht_pages,
+        'has_attachment': has_attachment,
+        'has_wht': has_wht,
+        'include_attachment': include_attachment,
+        'include_wht': include_wht,
+        'attachment_included': bool(attachment_pages),
+        'wht_included': bool(wht_pages),
+        'auto_print': auto_print,
+        'wht_certificate': wht_certificate,
     }
     return render(request, 'accounting/print_purchase.html', context)
+
 
 
 @transaction.atomic
@@ -7255,16 +8294,31 @@ def delete_purchase_view(request, purchase_id):
     tenant = request.tenant
     purchase = get_object_or_404(Purchase, pk=purchase_id, tenant=tenant)
     if request.method == 'POST':
-        pur_no = purchase.pur_no
-        _reverse_ref_stock_moves(tenant, 'purchase', pur_no)
-        if purchase.journal:
-            _void_journal_with_reverse(tenant, purchase.journal, reverse_date=date.today())
-            purchase.journal = None
-            purchase.save(update_fields=['journal'])
-        if purchase.attachment:
-            purchase.attachment.delete(save=False)
-        purchase.delete()
-        messages.success(request, f'ลบใบสั่งซื้อ {pur_no} เรียบร้อยแล้ว')
+        result = _delete_purchase_document(tenant, purchase, user=request.user)
+        if result.get('ok'):
+            messages.success(request, f'ลบใบสั่งซื้อ {result["pur_no"]} และรายการบัญชีเรียบร้อยแล้ว')
+        else:
+            messages.error(request, result.get('error') or 'ลบไม่สำเร็จ')
+    return tenant_redirect(request, 'accounting:purchases')
+
+
+@never_cache
+@transaction.atomic
+def cancel_purchase_view(request, purchase_id):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    purchase = get_object_or_404(Purchase, pk=purchase_id, tenant=tenant)
+    if request.method == 'POST':
+        result = _cancel_purchase_document(tenant, purchase, user=request.user)
+        if result.get('ok'):
+            messages.success(
+                request,
+                f'ยกเลิกใบสั่งซื้อ {result["purchase"].pur_no} แล้ว '
+                '(สร้าง reverse entry / ย้อนสต็อก — เก็บเอกสารไว้เป็นประวัติ)',
+            )
+        else:
+            messages.error(request, result.get('error') or 'ยกเลิกไม่สำเร็จ')
     return tenant_redirect(request, 'accounting:purchases')
 
 
@@ -7297,6 +8351,71 @@ def _default_payroll_expense_account(tenant, payment_type):
     fallback_type = 'expense' if payment_type == 'salary' else 'cogs'
     account = _get_postable_accounts(tenant, fallback_type).first()
     return account.code if account else ('6001' if payment_type == 'salary' else '50011')
+
+
+def _payroll_payment_amounts(payroll_payment, tenant):
+    """Return gross, wht, ssf, net for a calculated payroll payment."""
+    amount = Decimal(str(payroll_payment.amount or 0))
+    wht = Decimal(str(payroll_payment.withholding_tax or 0))
+    ssf = Decimal(str(payroll_payment.social_security_deduction or 0))
+    if ssf <= 0:
+        ssf = calc_employee_social_security(payroll_payment.employee, amount, tenant)
+    net_pay = (amount - wht - ssf).quantize(Decimal('0.01'))
+    return amount, wht, ssf, net_pay
+
+
+def _post_payroll_payment_journal(tenant, payroll_payment, *, pay_date, cash_account_code, expense_account_code=None, job_order_id=None):
+    """Post payroll payment journal and mark payment paid. Returns description."""
+    if payroll_payment.is_paid:
+        raise ValueError('รายการนี้จ่ายแล้ว')
+    amount, wht, ssf, net_pay = _payroll_payment_amounts(payroll_payment, tenant)
+    if net_pay < 0:
+        raise ValueError('ยอดสุทธิติดลบ — ตรวจสอบภาษี/ประกันสังคม')
+    expense_account = expense_account_code or _default_payroll_expense_account(tenant, payroll_payment.payment_type)
+    cash_account_code = cash_account_code or _resolve_cash_account('โอนเงิน', tenant)
+    wht_account_code = _resolve_wht_payable_account(tenant)
+    ssf_account_code = _resolve_ssf_payable_account(tenant)
+    if not expense_account or not cash_account_code:
+        raise ValueError('กรุณาเลือกบัญชีค่าใช้จ่ายและบัญชีจ่ายเงิน')
+    if wht > 0 and not wht_account_code:
+        raise ValueError('ไม่พบบัญชีภาษีหัก ณ ที่จ่ายค้างจ่าย')
+    if ssf > 0 and not ssf_account_code:
+        raise ValueError('ไม่พบบัญชีประกันสังคมรอนำส่ง')
+
+    period = payroll_payment.period
+    emp_name = payroll_payment.employee.name
+    if payroll_payment.payment_type == 'salary':
+        desc = f'จ่ายเงินเดือน {emp_name} {period.month}/{period.year}'
+    else:
+        desc = f'จ่ายค่าแรง {emp_name} {period.month}/{period.year}'
+
+    lines = [
+        (expense_account, desc, amount, Decimal('0.00')),
+        (cash_account_code, desc, Decimal('0.00'), net_pay),
+    ]
+    if wht > 0:
+        lines.append((wht_account_code, desc, Decimal('0.00'), wht))
+    if ssf > 0:
+        lines.append((ssf_account_code, desc, Decimal('0.00'), ssf))
+    post_journal(pay_date, desc, lines, 'payroll', str(payroll_payment.id), tenant=tenant)
+    payroll_payment.is_paid = True
+    payroll_payment.save(update_fields=['is_paid'])
+
+    if job_order_id:
+        from .models import JobOrder
+        from .cost_accounting import record_labor_job_cost
+        job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
+        if job_order:
+            record_labor_job_cost(
+                tenant, job_order, pay_date, amount,
+                description=desc, ref_type='payroll', ref_id=str(payroll_payment.id),
+            )
+
+    unpaid = PayrollPayment.objects.filter(tenant=tenant, period=period, is_paid=False).exists()
+    if not unpaid and period.status != 'paid':
+        period.status = 'paid'
+        period.save(update_fields=['status'])
+    return desc
 
 
 def _find_liability_account(tenant, keywords, preferred_codes=None, exclude_keywords=None):
@@ -7572,6 +8691,86 @@ def _payment_form_account_fields(tenant):
             ['expense'], _resolve_other_expense_account, required=False,
         ),
     }
+
+
+def _ap_payment_account_names(tenant):
+    """code → name map for AP payment journal preview."""
+    names = {}
+    for acc in _get_cash_bank_accounts(tenant):
+        names[acc.code] = acc.name
+    fields = _payment_form_account_fields(tenant)
+    for key in ('ap', 'wht_payable', 'wht_receivable'):
+        for acc in fields[key].get('accounts') or []:
+            names[acc.code] = acc.name
+    return names
+
+
+def _create_ap_payment_from_request(request, tenant, *, redirect_name='accounting:payments'):
+    """Create Payment + journal for an issued purchase; redirect back to redirect_name."""
+    form = PaymentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'ข้อมูลจ่ายชำระไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง')
+        return tenant_redirect(request, redirect_name)
+    try:
+        purchase = get_object_or_404(Purchase, pk=form.cleaned_data['purchase_id'], tenant=tenant)
+        if purchase.status == 'voided':
+            raise ValueError(f'{purchase.pur_no} ถูกยกเลิกแล้ว')
+        if purchase.status == 'paid':
+            raise ValueError(f'{purchase.pur_no} ชำระแล้ว')
+        payment = Payment.objects.create(
+            tenant=tenant,
+            pay_no=next_no('PAY', Payment, 'pay_no', tenant),
+            pdate=form.cleaned_data['pdate'],
+            purchase=purchase,
+            supplier=purchase.supplier,
+            amount=form.cleaned_data['amount'],
+            method=form.cleaned_data['method'],
+            note=form.cleaned_data['note'],
+        )
+        purchase.status = 'paid'
+        purchase.payment_date = form.cleaned_data['pdate']
+        purchase.save(update_fields=['status', 'payment_date'])
+        cash_account = request.POST.get('cash_account_code') or _resolve_cash_account(payment.method, tenant)
+        ap_account = pick_account_code(tenant, 'journal_ap_account', request.POST, _resolve_ap_account, ['liability'])
+        if not ap_account:
+            raise ValueError('กรุณาเลือกบัญชีเจ้าหนี้การค้า')
+        _wht_cert = purchase.withholdingtaxcertificate_set.first()
+        _wht_amt = _wht_cert.withheld_amount if _wht_cert else Decimal('0.00')
+        # ถ้าลง WHT ค้างจ่ายตอนสร้างใบสั่งจ้างแล้ว ไม่ต้องลงซ้ำตอนจ่ายชำระ
+        if Decimal(str(purchase.withholding_tax or 0)) > 0:
+            _wht_amt = Decimal('0.00')
+        _pay_lines = [
+            (ap_account, payment.pay_no, payment.amount, Decimal('0.00')),
+            (cash_account, payment.pay_no, Decimal('0.00'), payment.amount),
+        ]
+        if _wht_amt > 0:
+            wht_payable = pick_account_code(
+                tenant, 'journal_wht_payable_account', request.POST, _resolve_wht_payable_account, ['liability'],
+            )
+            wht_receivable = pick_account_code(
+                tenant, 'journal_wht_receivable_account', request.POST, _resolve_wht_receivable_account, ['asset'],
+            )
+            if not wht_payable or not wht_receivable:
+                raise ValueError('กรุณาเลือกบัญชีภาษีหัก ณ ที่จ่าย')
+            _pay_lines.append((wht_payable, payment.pay_no, _wht_amt, Decimal('0.00')))
+            _pay_lines.append((wht_receivable, payment.pay_no, Decimal('0.00'), _wht_amt))
+        payment.journal = post_journal(
+            payment.pdate,
+            f'จ่ายชำระ: {purchase.pur_no} | {payment.pay_no}',
+            _pay_lines,
+            'payment',
+            payment.pay_no,
+            tenant=tenant,
+        )
+        payment.save(update_fields=['journal'])
+        messages.success(request, f'จ่ายชำระ {payment.pay_no} สำเร็จ — เปิดใบสำคัญจ่ายเงิน')
+        query = {'back': 'purchases'} if redirect_name == 'accounting:purchases' else None
+        if query:
+            return tenant_redirect_with_query(request, 'accounting:payment_print', query, payment.id)
+        return tenant_redirect(request, 'accounting:payment_print', payment.id)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    return tenant_redirect(request, redirect_name)
 
 
 def _note_form_account_fields(tenant):
@@ -7990,17 +9189,23 @@ def _repost_payment_journal(tenant, payment):
 
 
 def _ensure_deposit_account(tenant):
-    if not Account.objects.filter(tenant=tenant, code='2205', is_active=True).exists():
-        parent_code = '2200' if Account.objects.filter(tenant=tenant, code='2200').exists() else '2100'
-        Account.objects.create(
-            tenant=tenant,
-            code='2205',
-            name='เงินมัดจำจากลูกค้า',
-            type='liability',
-            normal='credit',
-            parent=parent_code,
-            is_active=True,
-        )
+    """Ensure liability account 2205 exists and is active (reuse if inactive)."""
+    account = Account.objects.filter(tenant=tenant, code='2205').first()
+    if account:
+        if not account.is_active:
+            account.is_active = True
+            account.save(update_fields=['is_active'])
+        return '2205'
+    parent_code = '2200' if Account.objects.filter(tenant=tenant, code='2200').exists() else '2100'
+    Account.objects.create(
+        tenant=tenant,
+        code='2205',
+        name='เงินมัดจำจากลูกค้า',
+        type='liability',
+        normal='credit',
+        parent=parent_code,
+        is_active=True,
+    )
     return '2205'
 
 
@@ -8183,17 +9388,23 @@ def customer_deposit_print_view(request, deposit_id):
 
 
 def _ensure_vendor_deposit_account(tenant):
-    if not Account.objects.filter(tenant=tenant, code='1403', is_active=True).exists():
-        parent_code = '1400' if Account.objects.filter(tenant=tenant, code='1400').exists() else '1100'
-        Account.objects.create(
-            tenant=tenant,
-            code='1403',
-            name='เงินมัดจำจ่าย',
-            type='asset',
-            normal='debit',
-            parent=parent_code,
-            is_active=True,
-        )
+    """Ensure asset account 1403 exists and is active (reuse if inactive)."""
+    account = Account.objects.filter(tenant=tenant, code='1403').first()
+    if account:
+        if not account.is_active:
+            account.is_active = True
+            account.save(update_fields=['is_active'])
+        return '1403'
+    parent_code = '1400' if Account.objects.filter(tenant=tenant, code='1400').exists() else '1100'
+    Account.objects.create(
+        tenant=tenant,
+        code='1403',
+        name='เงินมัดจำจ่าย',
+        type='asset',
+        normal='debit',
+        parent=parent_code,
+        is_active=True,
+    )
     return '1403'
 
 
@@ -8471,83 +9682,30 @@ def payments_view(request):
                     tenant=tenant,
                 )
                 receipt.save(update_fields=['journal'])
-                messages.success(request, f'รับชำระ {receipt.rec_no} สำเร็จ')
+                messages.success(request, f'รับชำระ {receipt.rec_no} สำเร็จ — เปิดใบสำคัญรับเงิน')
+                query = {'autoprint': '1', 'back': 'payments'}
+                return tenant_redirect_with_query(
+                    request, 'accounting:receipt_voucher_print', query, receipt.id,
+                )
             except ValueError as exc:
                 messages.error(request, str(exc))
             return tenant_redirect(request, 'accounting:payments')
         messages.error(request, 'ข้อมูลรับชำระไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง')
         return tenant_redirect(request, 'accounting:payments')
     if request.method == 'POST' and request.POST.get('action') == 'create_payment':
-        form = PaymentForm(request.POST)
-        if form.is_valid():
-            try:
-                purchase = get_object_or_404(Purchase, pk=form.cleaned_data['purchase_id'], tenant=tenant)
-                payment = Payment.objects.create(tenant=tenant, pay_no=next_no('PAY', Payment, 'pay_no', tenant), pdate=form.cleaned_data['pdate'], purchase=purchase, supplier=purchase.supplier, amount=form.cleaned_data['amount'], method=form.cleaned_data['method'], note=form.cleaned_data['note'])
-                purchase.status = 'paid'
-                purchase.payment_date = form.cleaned_data['pdate']
-                purchase.save(update_fields=['status', 'payment_date'])
-                cash_account = request.POST.get('cash_account_code') or _resolve_cash_account(payment.method, tenant)
-                ap_account = pick_account_code(tenant, 'journal_ap_account', request.POST, _resolve_ap_account, ['liability'])
-                if not ap_account:
-                    raise ValueError('กรุณาเลือกบัญชีเจ้าหนี้การค้า')
-                _wht_cert = purchase.withholdingtaxcertificate_set.first()
-                _wht_amt = _wht_cert.withheld_amount if _wht_cert else Decimal('0.00')
-                # ถ้าลง WHT ค้างจ่ายตอนสร้างใบสั่งจ้างแล้ว ไม่ต้องลงซ้ำตอนจ่ายชำระ
-                if Decimal(str(purchase.withholding_tax or 0)) > 0:
-                    _wht_amt = Decimal('0.00')
-                _pay_lines = [
-                    (ap_account, payment.pay_no, payment.amount, Decimal('0.00')),
-                    (cash_account, payment.pay_no, Decimal('0.00'), payment.amount),
-                ]
-                if _wht_amt > 0:
-                    wht_payable = pick_account_code(tenant, 'journal_wht_payable_account', request.POST, _resolve_wht_payable_account, ['liability'])
-                    wht_receivable = pick_account_code(tenant, 'journal_wht_receivable_account', request.POST, _resolve_wht_receivable_account, ['asset'])
-                    if not wht_payable or not wht_receivable:
-                        raise ValueError('กรุณาเลือกบัญชีภาษีหัก ณ ที่จ่าย')
-                    _pay_lines.append((wht_payable, payment.pay_no, _wht_amt, Decimal('0.00')))
-                    _pay_lines.append((wht_receivable, payment.pay_no, Decimal('0.00'), _wht_amt))
-                payment.journal = post_journal(payment.pdate, f'จ่ายชำระ: {purchase.pur_no} | {payment.pay_no}', _pay_lines, 'payment', payment.pay_no, tenant=tenant)
-                payment.save(update_fields=['journal'])
-                messages.success(request, f'จ่ายชำระ {payment.pay_no} สำเร็จ')
-            except ValueError as exc:
-                messages.error(request, str(exc))
-            return tenant_redirect(request, 'accounting:payments')
+        return _create_ap_payment_from_request(request, tenant, redirect_name='accounting:payments')
     if request.method == 'POST' and request.POST.get('action') == 'pay_payroll':
         try:
             payroll_payment = get_object_or_404(PayrollPayment, pk=request.POST.get('payroll_payment_id'), tenant=tenant)
             pay_date = request.POST.get('pay_date') or date.today()
-            cash_account_code = request.POST.get('cash_account_code') or _resolve_cash_account('โอนเงิน', tenant)
-            wht_account_code = _resolve_wht_payable_account(tenant)
-            ssf_account_code = _resolve_ssf_payable_account(tenant)
-            expense_account = request.POST.get('expense_account_code') or _default_payroll_expense_account(tenant, payroll_payment.payment_type)
-            if payroll_payment.payment_type == 'salary':
-                desc = f'จ่ายเงินเดือน {payroll_payment.employee.name} {payroll_payment.period.month}/{payroll_payment.period.year}'
-            else:
-                desc = f'จ่ายค่าแรง {payroll_payment.employee.name} {payroll_payment.period.month}/{payroll_payment.period.year}'
-            wht = payroll_payment.withholding_tax or Decimal('0')
-            ssf = payroll_payment.social_security_deduction or calc_social_security(payroll_payment.amount, tenant)
-            net_pay = payroll_payment.amount - wht - ssf
-            lines = [
-                (expense_account, desc, payroll_payment.amount, Decimal('0.00')),
-                (cash_account_code, desc, Decimal('0.00'), net_pay),
-            ]
-            if wht > 0:
-                lines.append((wht_account_code, desc, Decimal('0.00'), wht))
-            if ssf > 0:
-                lines.append((ssf_account_code, desc, Decimal('0.00'), ssf))
-            post_journal(pay_date, desc, lines, 'payroll', str(payroll_payment.id), tenant=tenant)
-            payroll_payment.is_paid = True
-            payroll_payment.save(update_fields=['is_paid'])
-            job_order_id = request.POST.get('job_order_id')
-            if job_order_id:
-                from .models import JobOrder
-                from .cost_accounting import record_labor_job_cost
-                job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
-                if job_order:
-                    record_labor_job_cost(
-                        tenant, job_order, pay_date, payroll_payment.amount,
-                        description=desc, ref_type='payroll', ref_id=str(payroll_payment.id),
-                    )
+            desc = _post_payroll_payment_journal(
+                tenant,
+                payroll_payment,
+                pay_date=pay_date,
+                cash_account_code=request.POST.get('cash_account_code'),
+                expense_account_code=request.POST.get('expense_account_code'),
+                job_order_id=request.POST.get('job_order_id'),
+            )
             messages.success(request, f'บันทึกการจ่าย {desc} สำเร็จ')
         except Exception as exc:
             messages.error(request, f'เกิดข้อผิดพลาด: {str(exc)}')
@@ -8581,35 +9739,62 @@ def payments_view(request):
     _purchases_qs = Purchase.objects.filter(tenant=tenant, status='issued').order_by('due_date').prefetch_related('withholdingtaxcertificate_set')
     open_purchases_data = []
     for _pur in _purchases_qs:
-        _wht = _pur.withholdingtaxcertificate_set.first()
-        _wht_amt = _wht.withheld_amount if _wht else Decimal('0.00')
+        _booked_wht = Decimal(str(_pur.withholding_tax or 0))
+        _wht_cert = _pur.withholdingtaxcertificate_set.first()
+        _cert_wht = _wht_cert.withheld_amount if _wht_cert else Decimal('0.00')
+        _wht_amt = _booked_wht if _booked_wht > 0 else _cert_wht
         open_purchases_data.append({
             'obj': _pur,
             'wht_amount': _wht_amt,
             'net_amount': _pur.total - _wht_amt,
+            'wht_payment_journal': Decimal('0.00') if _booked_wht > 0 else _cert_wht,
+            'wht_already_booked': _booked_wht > 0,
+            'subtotal': _pur.subtotal,
+            'vat': _pur.vat,
         })
     pending_payroll = list(
         PayrollPayment.objects.filter(tenant=tenant, is_paid=False).select_related('employee', 'period').order_by('-calculation_date')
     )
     for pp in pending_payroll:
-        pp.ssf_amount = pp.social_security_deduction or calc_social_security(pp.amount, tenant)
+        pp.ssf_amount = Decimal(str(pp.social_security_deduction or 0))
+        if pp.ssf_amount <= 0:
+            pp.ssf_amount = calc_employee_social_security(pp.employee, pp.amount, tenant)
         pp.net_pay = (pp.amount - (pp.withholding_tax or Decimal('0.00')) - pp.ssf_amount).quantize(Decimal('0.01'))
     paid_payroll = list(
         PayrollPayment.objects.filter(tenant=tenant, is_paid=True).select_related('employee', 'period').order_by('-calculation_date')
     )
     for pp in paid_payroll:
-        pp.ssf_amount = pp.social_security_deduction or calc_social_security(pp.amount, tenant)
+        pp.ssf_amount = Decimal(str(pp.social_security_deduction or 0))
+        if pp.ssf_amount <= 0:
+            pp.ssf_amount = calc_employee_social_security(pp.employee, pp.amount, tenant)
         pp.net_pay = (pp.amount - (pp.withholding_tax or Decimal('0.00')) - pp.ssf_amount).quantize(Decimal('0.01'))
 
     from .cost_accounting import get_open_job_orders
     cash_accounts = _get_cash_bank_accounts(tenant)
     cash_only_accounts, bank_deposit_accounts = _cash_bank_account_groups(tenant)
+    payments_list = list(
+        Payment.objects.filter(tenant=tenant)
+        .select_related('purchase', 'supplier', 'journal')
+        .order_by('-id')[:50]
+    )
+    wht_purchase_ids = set()
+    if withholding_tax_certificate_ready(tenant):
+        wht_purchase_ids = set(
+            WithholdingTaxCertificate.objects.filter(
+                tenant=tenant, purchase_id__isnull=False,
+            ).values_list('purchase_id', flat=True)
+        )
+    for _pay in payments_list:
+        _pur = _pay.purchase
+        _pay.has_attachment = bool(_pur and _pur.attachment)
+        _pay.attachment_name = (_pur.attachment_name if _pur and _pur.attachment else '') or 'ไฟล์แนบ'
+        _pay.has_wht_certificate = bool(_pur and _pur.id in wht_purchase_ids)
     context = {
         'section': 'payments',
         'open_invoices': Invoice.objects.filter(tenant=tenant, status='issued').order_by('due_date'),
         'open_purchases': open_purchases_data,
         'receipts': Receipt.objects.filter(tenant=tenant).order_by('-id')[:50],
-        'payments': Payment.objects.filter(tenant=tenant).order_by('-id')[:50],
+        'payments': payments_list,
         'pending_payroll': pending_payroll,
         'paid_payroll': paid_payroll,
         'pending_wht': PayrollPayment.objects.filter(tenant=tenant, is_paid=True, wht_remitted=False, withholding_tax__gt=0).select_related('employee', 'period').order_by('-calculation_date'),
@@ -8621,6 +9806,7 @@ def payments_view(request):
         'thb': thb,
         'open_job_orders': get_open_job_orders(tenant),
         'payment_account_fields': _payment_form_account_fields(tenant),
+        'payment_account_names_json': json.dumps(_ap_payment_account_names(tenant), ensure_ascii=False),
         'thai_banks': THAI_BANK_CHOICES,
         'selected_cash_account': request.GET.get('cash_account', ''),
     }
@@ -9472,6 +10658,8 @@ def _print_accent_color(doc_type, company_settings):
         'delivery_note': '#D2B48C',
         'tax_invoice': '#2495db',
         'receipt': '#FFC0CB',
+        'receipt_voucher': '#059669',
+        'payment': '#0d6efd',
     }
     if not company_settings:
         return defaults.get(doc_type, '#2495db')
@@ -9480,6 +10668,10 @@ def _print_accent_color(doc_type, company_settings):
         'delivery_note': company_settings.delivery_note_color,
         'tax_invoice': company_settings.tax_invoice_color,
         'receipt': company_settings.receipt_color,
+        'receipt_voucher': getattr(company_settings, 'receipt_voucher_color', None) or '#059669',
+        'payment': getattr(company_settings, 'payment_voucher_color', None)
+            or getattr(company_settings, 'vendor_deposit_color', None)
+            or '#0d6efd',
     }
     return mapping.get(doc_type) or defaults.get(doc_type, '#2495db')
 
@@ -9499,6 +10691,8 @@ def _invoice_print_context(request, tenant, invoice, doc_type):
         or (show_amounts and item.product_id and getattr(item.product, 'unit', ''))
         for item in items
     )
+    print_signature = bool(getattr(invoice, 'print_signature', True))
+    print_stamp = bool(getattr(invoice, 'print_stamp', True))
     return {
         'invoice': invoice,
         'items': items,
@@ -9514,6 +10708,16 @@ def _invoice_print_context(request, tenant, invoice, doc_type):
         'show_amounts': show_amounts,
         'show_qty_col': show_qty_col,
         'show_unit_col': show_unit_col,
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and print_signature
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and print_stamp
+        ),
         'is_copy': request.GET.get('copy') == '1',
     }
 
@@ -9530,7 +10734,10 @@ def invoice_print_view(request, invoice_id):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
-    invoice = get_object_or_404(Invoice.objects.select_related('customer').prefetch_related('items__product'), pk=invoice_id, tenant=tenant)
+    invoice = get_object_or_404(
+        Invoice.objects.select_related('customer', 'salesperson').prefetch_related('items__product'),
+        pk=invoice_id, tenant=tenant,
+    )
     return render(request, 'accounting/invoice_print.html', _invoice_print_context(request, tenant, invoice, 'tax_invoice'))
 
 
@@ -9662,6 +10869,9 @@ def receipt_print_view(request, receipt_id):
         Decimal(str(receipt.amount or 0)) - withholding_tax - other_fees
     ).quantize(Decimal('0.01'))
     from .print_i18n import company_print_names, doc_title
+    inv = receipt.invoice
+    print_signature = bool(getattr(inv, 'print_signature', True)) if inv else True
+    print_stamp = bool(getattr(inv, 'print_stamp', True)) if inv else True
     return render(request, 'accounting/receipt_print.html', {
         'receipt': receipt,
         'thb': thb,
@@ -9671,12 +10881,231 @@ def receipt_print_view(request, receipt_id):
         'doc_title_th': doc_title('receipt', 'th'),
         'doc_title_en': doc_title('receipt', 'en'),
         'accent_color': _print_accent_color('receipt', company_settings),
+        'show_doc_signature': bool(
+            company_settings and company_settings.signature_image and print_signature
+        ),
+        'show_doc_stamp': bool(
+            company_settings and company_settings.stamp_image and print_stamp
+        ),
         'is_copy': is_copy,
         'deposit_applications': deposit_applications,
         'deposit_total': deposit_total,
         'withholding_tax': withholding_tax,
         'other_fees': other_fees,
         'net_received': net_received,
+    })
+
+
+def payment_print_view(request, payment_id):
+    """ใบสำคัญจ่ายเงิน — แสดงรายการจ่ายหลังชำระเจ้าหนี้."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    payment = get_object_or_404(
+        Payment.objects.select_related(
+            'supplier', 'purchase', 'journal',
+        ).prefetch_related(
+            'purchase__items__product',
+            'journal__lines__account',
+        ),
+        pk=payment_id,
+        tenant=tenant,
+    )
+    purchase = payment.purchase
+    booked_wht = Decimal(str(purchase.withholding_tax or 0)) if purchase else Decimal('0.00')
+    cert_wht = Decimal('0.00')
+    if purchase and withholding_tax_certificate_ready(tenant):
+        cert = purchase.withholdingtaxcertificate_set.first()
+        if cert:
+            cert_wht = Decimal(str(cert.withheld_amount or 0))
+    wht_amount = booked_wht if booked_wht > 0 else cert_wht
+
+    payment_lines = []
+    if purchase:
+        kind_label = 'ใบสั่งจ้าง' if purchase.doc_kind == 'hire' else 'ใบสั่งซื้อ'
+        desc = f'จ่ายชำระ {purchase.pur_no} ({kind_label})'
+        if purchase.supplier_tax_invoice_no:
+            desc += f' / ใบกำกับภาษี {purchase.supplier_tax_invoice_no}'
+        supplier_name = payment.supplier.name if payment.supplier_id else ''
+        if supplier_name:
+            desc += f' — {supplier_name}'
+        item_names = []
+        for it in purchase.items.all()[:5]:
+            name = (it.description or '').strip()
+            if not name and it.product_id:
+                name = it.product.name
+            if name:
+                item_names.append(name)
+        if item_names:
+            desc += ' · ' + ', '.join(item_names)
+            if purchase.items.count() > 5:
+                desc += ' …'
+        payment_lines.append({'description': desc, 'amount': payment.amount})
+    else:
+        payment_lines.append({
+            'description': payment.note or f'จ่ายชำระ {payment.pay_no}',
+            'amount': payment.amount,
+        })
+
+    company_settings = get_company_setting_safe(tenant)
+    back = (request.GET.get('back') or '').strip()
+    if back == 'purchases':
+        back_url = tenant_path(request, 'accounting:purchases')
+    else:
+        back_url = tenant_path(request, 'accounting:payments')
+
+    has_attachment = bool(purchase and purchase.attachment)
+    wht_certificate = None
+    if purchase and withholding_tax_certificate_ready(tenant):
+        wht_certificate = WithholdingTaxCertificate.objects.filter(
+            tenant=tenant, purchase=purchase,
+        ).first()
+    has_wht = bool(wht_certificate)
+
+    # Optional extras — only when explicitly selected via query params
+    has_option_params = ('attachment' in request.GET) or ('wht' in request.GET)
+    include_attachment = request.GET.get('attachment') == '1'
+    include_wht = request.GET.get('wht') == '1'
+    attachment_pages = _purchase_attachment_print_pages(purchase) if include_attachment and purchase else []
+    wht_pages = _purchase_wht_print_pages(wht_certificate) if include_wht else []
+    auto_print = request.GET.get('autoprint') == '1'
+
+    method = (payment.method or '').strip()
+    is_cash = method == 'เงินสด'
+    is_transfer = method == 'โอนเงิน'
+    is_cheque = method == 'เช็ค'
+    supplier = payment.supplier
+    payee_bank_type = ''
+    if supplier and supplier.bank_account_type == 'saving':
+        payee_bank_type = 'ออมทรัพย์'
+    elif supplier and supplier.bank_account_type == 'current':
+        payee_bank_type = 'กระแสรายวัน'
+
+    return render(request, 'accounting/payment_print.html', {
+        'payment': payment,
+        'purchase': purchase,
+        'wht_amount': wht_amount,
+        'payment_lines': payment_lines,
+        'company_settings': company_settings,
+        'accent_color': _print_accent_color('payment', company_settings),
+        'copy_labels': ['ต้นฉบับ', 'สำเนา'],
+        'back_url': back_url,
+        'back': back,
+        'thb': thb,
+        'has_attachment': has_attachment,
+        'has_wht': has_wht,
+        'include_attachment': include_attachment,
+        'include_wht': include_wht,
+        'attachment_pages': attachment_pages,
+        'wht_pages': wht_pages,
+        'attachment_included': bool(attachment_pages),
+        'wht_included': bool(wht_pages),
+        'wht_certificate': wht_certificate,
+        'auto_print': auto_print,
+        'has_option_params': has_option_params,
+        'is_cash': is_cash,
+        'is_transfer': is_transfer,
+        'is_cheque': is_cheque,
+        'payee_bank_name': (supplier.bank_name if supplier else '') or '',
+        'payee_bank_account_name': (supplier.bank_account_name if supplier else '') or '',
+        'payee_bank_account_number': (supplier.bank_account_number if supplier else '') or '',
+        'payee_bank_account_type': payee_bank_type,
+    })
+
+
+def receipt_voucher_print_view(request, receipt_id):
+    """ใบสำคัญรับเงิน — แสดงรายการรับหลังรับชำระลูกหนี้ (ครึ่ง A4)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    receipt = get_object_or_404(
+        Receipt.objects.select_related(
+            'customer', 'invoice', 'journal',
+        ).prefetch_related(
+            'invoice__items__product',
+            'journal__lines__account',
+        ),
+        pk=receipt_id,
+        tenant=tenant,
+    )
+    invoice = receipt.invoice
+    wht_amount = Decimal(str(receipt.withholding_tax or 0))
+    other_fees = Decimal(str(receipt.other_fees or 0))
+    if invoice:
+        if wht_amount == 0 and invoice.withholding_tax:
+            wht_amount = Decimal(str(invoice.withholding_tax or 0))
+        if other_fees == 0 and invoice.other_fees:
+            other_fees = Decimal(str(invoice.other_fees or 0))
+    net_received = (
+        Decimal(str(receipt.amount or 0)) - wht_amount - other_fees
+    ).quantize(Decimal('0.01'))
+
+    receipt_lines = []
+    if invoice:
+        desc = f'รับชำระ {invoice.inv_no}'
+        customer_name = receipt.customer.name if receipt.customer_id else ''
+        if customer_name:
+            desc += f' — {customer_name}'
+        if invoice.project_name:
+            desc += f' · {invoice.project_name}'
+        item_names = []
+        for it in invoice.items.all()[:5]:
+            name = (it.description or '').strip()
+            if not name and it.product_id:
+                name = it.product.name
+            if name:
+                item_names.append(name)
+        if item_names:
+            desc += ' · ' + ', '.join(item_names)
+            if invoice.items.count() > 5:
+                desc += ' …'
+        receipt_lines.append({'description': desc, 'amount': receipt.amount})
+    else:
+        receipt_lines.append({
+            'description': receipt.note or f'รับชำระ {receipt.rec_no}',
+            'amount': receipt.amount,
+        })
+
+    receive_account_label = ''
+    cash_code = _cash_account_code_from_receipt_journal(receipt)
+    if cash_code:
+        acct = Account.objects.filter(tenant=tenant, code=cash_code).first()
+        if acct:
+            receive_account_label = f'{acct.code} {acct.name}'.strip()
+
+    company_settings = get_company_setting_safe(tenant)
+    back = (request.GET.get('back') or '').strip()
+    if back == 'sales_history':
+        back_url = tenant_path(request, 'accounting:sales_history')
+    elif back == 'edit_receipt':
+        back_url = tenant_path(request, 'accounting:edit_receipt', receipt_id=receipt.id)
+    else:
+        back_url = tenant_path(request, 'accounting:payments')
+
+    method = (receipt.method or '').strip()
+    is_cash = method == 'เงินสด'
+    is_transfer = method == 'โอนเงิน'
+    is_cheque = method == 'เช็ค'
+    auto_print = request.GET.get('autoprint') == '1'
+
+    return render(request, 'accounting/receipt_voucher_print.html', {
+        'receipt': receipt,
+        'invoice': invoice,
+        'wht_amount': wht_amount,
+        'other_fees': other_fees,
+        'net_received': net_received,
+        'receipt_lines': receipt_lines,
+        'receive_account_label': receive_account_label,
+        'company_settings': company_settings,
+        'accent_color': _print_accent_color('receipt_voucher', company_settings),
+        'copy_labels': ['ต้นฉบับ', 'สำเนา'],
+        'back_url': back_url,
+        'back': back,
+        'thb': thb,
+        'auto_print': auto_print,
+        'is_cash': is_cash,
+        'is_transfer': is_transfer,
+        'is_cheque': is_cheque,
     })
 
 
@@ -9693,7 +11122,7 @@ def payroll_slip_print_view(request, payment_id):
     ssf_rate = get_tenant_social_security_rate(tenant)
     ssf_max = get_tenant_social_security_max(tenant)
     saved_ssf = payment.social_security_deduction or Decimal('0.00')
-    ssf_amount = saved_ssf if saved_ssf > 0 else calc_social_security(payment.amount, tenant)
+    ssf_amount = saved_ssf if saved_ssf > 0 else calc_employee_social_security(payment.employee, payment.amount, tenant)
     wht_amount = payment.withholding_tax or Decimal('0.00')
     net_pay = (payment.amount - wht_amount - ssf_amount).quantize(Decimal('0.01'))
     return render(request, 'accounting/payroll_slip_print.html', {
@@ -9791,6 +11220,8 @@ def sales_view(request):
         'sales_form_account_fields': _sales_form_account_fields(tenant),
         'open_product_modal': open_product_modal,
         'open_customer_modal': open_customer_modal,
+        'product_units': ensure_tenant_product_units(tenant),
+        'employees': Employee.objects.filter(tenant=tenant, is_active=True).order_by('emp_no', 'name'),
     }
     return render(request, 'accounting/sales.html', context)
 
@@ -11015,7 +12446,11 @@ def sales_history_view(request):
             invoice.payment_date = rdate
             invoice.save(update_fields=['status', 'payment_date'])
 
-            messages.success(request, f'บันทึกการรับชำระ {receipt.rec_no} สำเร็จ')
+            messages.success(request, f'บันทึกการรับชำระ {receipt.rec_no} สำเร็จ — เปิดใบสำคัญรับเงิน')
+            query = {'autoprint': '1', 'back': 'sales_history'}
+            return tenant_redirect_with_query(
+                request, 'accounting:receipt_voucher_print', query, receipt.id,
+            )
         except ValueError as exc:
             messages.error(request, str(exc))
         return tenant_redirect(request, 'accounting:sales_history')
@@ -11100,7 +12535,7 @@ def edit_invoice_view(request, invoice_id):
     tenant = request.tenant
     vat_rate = get_tenant_vat_rate(tenant)
     invoice = get_object_or_404(
-        Invoice.objects.select_related('customer').prefetch_related('items__product'),
+        Invoice.objects.select_related('customer', 'salesperson').prefetch_related('items__product'),
         pk=invoice_id, tenant=tenant
     )
     
@@ -11112,6 +12547,14 @@ def edit_invoice_view(request, invoice_id):
         use_vat = request.POST.get('use_vat') == 'on'
         vat_type = request.POST.get('vat_type', 'exclusive')
         note = request.POST.get('note', '')
+        project_name = (request.POST.get('project_name') or '').strip()
+        reference_doc = (request.POST.get('reference_doc') or '').strip()
+        print_signature = request.POST.get('print_signature') == 'on'
+        print_stamp = request.POST.get('print_stamp') == 'on'
+        salesperson = None
+        salesperson_id = request.POST.get('salesperson_id') or ''
+        if salesperson_id:
+            salesperson = get_object_or_404(Employee, pk=salesperson_id, tenant=tenant)
         product_ids = request.POST.getlist('product_id')
         line_nos = request.POST.getlist('line_no')
         descriptions = request.POST.getlist('item_description')
@@ -11133,15 +12576,20 @@ def edit_invoice_view(request, invoice_id):
             price_value = Decimal(price or '0')
             if not product and not line_desc and qty_value == 0 and price_value == 0 and not line_no_val:
                 continue
-            amount = (qty_value * price_value) if price_value else Decimal('0.00')
-            subtotal_before_discount += amount
             if not line_desc and product:
                 line_desc = product.name
+                if not unit_val:
+                    unit_val = (product.unit or '').strip()
+            if not product and not line_desc:
+                messages.error(request, 'กรุณากรอกรายละเอียดเมื่อไม่ผูกสินค้า')
+                return tenant_redirect(request, 'accounting:edit_invoice', invoice_id=invoice_id)
+            amount = (qty_value * price_value) if price_value else Decimal('0.00')
+            subtotal_before_discount += amount
             item_rows.append((product, line_no_val, line_desc, unit_val, qty_value, price_value, amount))
         
         if not item_rows:
             messages.error(request, 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ')
-            return tenant_redirect(request, 'accounting:edit_invoice', invoice_id=invoice_id)        
+            return tenant_redirect(request, 'accounting:edit_invoice', invoice_id=invoice_id)
         subtotal = subtotal_before_discount - discount
         if use_vat:
             if vat_type == 'exclusive':
@@ -11170,6 +12618,11 @@ def edit_invoice_view(request, invoice_id):
         invoice.discount = discount
         invoice.vat = vat
         invoice.total = total
+        invoice.project_name = project_name
+        invoice.reference_doc = reference_doc
+        invoice.salesperson = salesperson
+        invoice.print_signature = print_signature
+        invoice.print_stamp = print_stamp
         invoice.note = note
         invoice.save()
         
@@ -11222,12 +12675,141 @@ def edit_invoice_view(request, invoice_id):
         'invoice': invoice,
         'customers': Customer.objects.filter(tenant=tenant).order_by('name'),
         'products': Product.objects.filter(tenant=tenant, is_active=True).order_by('code'),
+        'product_units': ensure_tenant_product_units(tenant),
+        'employees': Employee.objects.filter(tenant=tenant, is_active=True).order_by('emp_no', 'name'),
         'today': date.today(),
         'thb': thb,
         'vat_type': 'inclusive' if invoice.vat > 0 and invoice.subtotal > 0 and invoice.total <= invoice.subtotal else 'exclusive',
         'sales_form_account_fields': _sales_form_account_fields(tenant),
     }
     return render(request, 'accounting/edit_invoice.html', context)
+
+
+def _cash_account_code_from_receipt_journal(receipt):
+    """Best-effort: cash/bank account from existing receipt journal debit line."""
+    if not receipt or not receipt.journal_id:
+        return ''
+    line = (
+        receipt.journal.lines.filter(debit__gt=0)
+        .select_related('account')
+        .order_by('id')
+        .first()
+    )
+    return line.account.code if line and line.account_id else ''
+
+
+def edit_receipt_view(request, receipt_id):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    receipt = get_object_or_404(
+        Receipt.objects.select_related('invoice', 'customer', 'journal'),
+        pk=receipt_id,
+        tenant=tenant,
+    )
+    cash_only_accounts, bank_deposit_accounts = _cash_bank_account_groups(tenant)
+    selected_cash = _cash_account_code_from_receipt_journal(receipt)
+
+    if request.method == 'POST':
+        rdate = request.POST.get('rdate')
+        method = request.POST.get('method') or receipt.method
+        note = (request.POST.get('note') or '').strip()
+        project_name = (request.POST.get('project_name') or '').strip()
+        reference_doc = (request.POST.get('reference_doc') or '').strip()
+        try:
+            amount = Decimal(request.POST.get('amount', '0') or '0')
+            withholding_tax = Decimal(request.POST.get('withholding_tax', '0') or '0')
+            other_fees = Decimal(request.POST.get('other_fees', '0') or '0')
+        except Exception:
+            messages.error(request, 'จำนวนเงินไม่ถูกต้อง')
+            return tenant_redirect(request, 'accounting:edit_receipt', receipt_id=receipt_id)
+        if amount <= 0:
+            messages.error(request, 'ยอดรับชำระต้องมากกว่า 0')
+            return tenant_redirect(request, 'accounting:edit_receipt', receipt_id=receipt_id)
+        if withholding_tax < 0 or other_fees < 0:
+            messages.error(request, 'ภาษีหัก ณ ที่จ่ายและค่าใช้จ่ายอื่นต้องไม่ติดลบ')
+            return tenant_redirect(request, 'accounting:edit_receipt', receipt_id=receipt_id)
+        if withholding_tax + other_fees > amount:
+            messages.error(request, 'ภาษีหัก ณ ที่จ่ายและค่าใช้จ่ายอื่นรวมกันต้องไม่เกินยอดรับชำระ')
+            return tenant_redirect(request, 'accounting:edit_receipt', receipt_id=receipt_id)
+        cash_account = request.POST.get('cash_account_code') or _resolve_cash_account(method, tenant)
+        if not Account.objects.filter(tenant=tenant, code=cash_account, is_active=True).exists():
+            messages.error(request, 'กรุณาเลือกบัญชีเงินสด/ธนาคารที่รับชำระ')
+            return tenant_redirect(request, 'accounting:edit_receipt', receipt_id=receipt_id)
+
+        receipt.rdate = rdate
+        receipt.method = method
+        receipt.amount = amount
+        receipt.withholding_tax = withholding_tax
+        receipt.other_fees = other_fees
+        receipt.project_name = project_name
+        receipt.reference_doc = reference_doc
+        receipt.note = note
+        receipt.save()
+
+        # Rebuild journal so bank/cash/WHT/fees match edited receipt
+        if receipt.journal_id:
+            old_journal = receipt.journal
+            receipt.journal = None
+            receipt.save(update_fields=['journal'])
+            old_journal.delete()
+        try:
+            lines = _build_receipt_journal_lines(
+                tenant, receipt, cash_account=cash_account,
+            )
+            inv_label = receipt.invoice.inv_no if receipt.invoice_id else receipt.rec_no
+            customer_name = receipt.customer.name if receipt.customer_id else inv_label
+            journal = post_journal(
+                rdate,
+                f'รับชำระ: {customer_name} | {receipt.rec_no}',
+                lines,
+                'receipt',
+                receipt.rec_no,
+                tenant=tenant,
+            )
+            receipt.journal = journal
+            receipt.save(update_fields=['journal'])
+        except ValueError as exc:
+            messages.warning(request, f'แก้ไขใบเสร็จ {receipt.rec_no} สำเร็จ แต่บันทึกบัญชีไม่ครบ: {exc}')
+            return tenant_redirect(request, 'accounting:sales_history')
+
+        if receipt.invoice_id:
+            invoice = receipt.invoice
+            invoice.status = 'paid'
+            invoice.payment_date = rdate
+            # Keep invoice project/reference in sync if receipt fields filled
+            update_fields = ['status', 'payment_date']
+            if project_name and not (invoice.project_name or '').strip():
+                invoice.project_name = project_name
+                update_fields.append('project_name')
+            if reference_doc and not (invoice.reference_doc or '').strip():
+                invoice.reference_doc = reference_doc
+                update_fields.append('reference_doc')
+            invoice.save(update_fields=update_fields)
+
+        messages.success(request, f'แก้ไขใบเสร็จรับเงิน {receipt.rec_no} สำเร็จ')
+        return tenant_redirect(request, 'accounting:sales_history')
+
+    # Prefill project/reference from invoice when receipt fields empty
+    display_project = receipt.project_name or (
+        receipt.invoice.project_name if receipt.invoice_id else ''
+    )
+    display_reference = receipt.reference_doc or (
+        receipt.invoice.reference_doc if receipt.invoice_id else ''
+    )
+    context = {
+        'section': 'sales_history',
+        'receipt': receipt,
+        'invoice': receipt.invoice,
+        'display_project': display_project,
+        'display_reference': display_reference,
+        'cash_only_accounts': cash_only_accounts,
+        'bank_deposit_accounts': bank_deposit_accounts,
+        'selected_cash_account': selected_cash,
+        'payment_methods': [m[0] for m in PAYMENT_METHODS if m[0] != 'มัดจำ'],
+        'thb': thb,
+    }
+    return render(request, 'accounting/edit_receipt.html', context)
 
 
 def withholding_tax_certificate_form_view(request, receipt_id):
@@ -11241,20 +12823,33 @@ def withholding_tax_certificate_form_view(request, receipt_id):
     certificate = WithholdingTaxCertificate.objects.filter(receipt=receipt, tenant=tenant).first()
 
     if request.method == 'POST':
-        form = WithholdingTaxCertificateForm(request.POST, instance=certificate)
+        form = WithholdingTaxCertificateForm(request.POST, instance=certificate, tenant=tenant)
         if form.is_valid():
-            certificate = form.save(commit=False)
-            certificate.tenant = tenant
-            certificate.receipt = receipt
-            if not certificate.certificate_no:
-                certificate.certificate_no = next_no('WHT', WithholdingTaxCertificate, 'certificate_no', tenant)
-            certificate.save()
-            messages.success(request, f'บันทึกใบหัก ณ ที่จ่าย {certificate.certificate_no} สำเร็จ')
-            return tenant_redirect(request, 'accounting:sales_history')
+            try:
+                certificate = form.save(commit=False)
+                certificate.tenant = tenant
+                certificate.receipt = receipt
+                if not certificate.certificate_no:
+                    certificate.certificate_no = next_wht_certificate_no(tenant, certificate.certificate_date)
+                certificate.save()
+                messages.success(request, f'บันทึกใบหัก ณ ที่จ่าย {certificate.certificate_no} สำเร็จ')
+                return tenant_redirect(request, 'accounting:sales_history')
+            except Exception as exc:
+                messages.error(request, f'บันทึกไม่สำเร็จ: {exc}')
+        else:
+            reasons = form.error_summary()
+            messages.error(
+                request,
+                'บันทึกไม่สำเร็จ — กรุณาแก้ไข: ' + (' · '.join(reasons) if reasons else 'ข้อมูลไม่ถูกต้อง'),
+            )
     else:
         cs = get_company_setting_safe(tenant)
         initial = {
             'certificate_date': receipt.rdate,
+            'certificate_no': (
+                certificate.certificate_no if certificate
+                else next_wht_certificate_no(tenant, receipt.rdate)
+            ),
             'gross_amount': receipt.amount,
             'withheld_amount': receipt.withholding_tax,
             'payer_name': receipt.customer.name if receipt.customer else '',
@@ -11267,7 +12862,13 @@ def withholding_tax_certificate_form_view(request, receipt_id):
             'show_signature': bool(cs and cs.show_signature_on_docs),
             'show_stamp': bool(cs and cs.show_stamp_on_docs),
         }
-        form = WithholdingTaxCertificateForm(instance=certificate, initial=initial if not certificate else None)
+        form = WithholdingTaxCertificateForm(
+            instance=certificate,
+            initial=initial if not certificate else None,
+            tenant=tenant,
+        )
+        if certificate:
+            form.fields['certificate_no'].initial = certificate.certificate_no
 
     return render(request, 'accounting/withholding_tax_certificate_form.html', {
         'section': 'sales_history',
@@ -11275,6 +12876,22 @@ def withholding_tax_certificate_form_view(request, receipt_id):
         'certificate': certificate,
         'form': form,
         'company_settings': get_company_setting_safe(tenant),
+        'suggested_wht_no': next_wht_certificate_no(tenant, receipt.rdate),
+    })
+
+
+def wht_next_certificate_no_view(request):
+    """JSON: next mm-xxx for the given certificate_date (YYYY-MM-DD)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return JsonResponse({'error': 'tenant'}, status=404)
+    raw = (request.GET.get('date') or '').strip()
+    try:
+        cert_date = date.fromisoformat(raw)
+    except ValueError:
+        cert_date = date.today()
+    return JsonResponse({
+        'certificate_no': next_wht_certificate_no(request.tenant, cert_date),
+        'date': cert_date.isoformat(),
     })
 
 
@@ -11289,21 +12906,34 @@ def purchase_withholding_tax_view(request, purchase_id):
     certificate = WithholdingTaxCertificate.objects.filter(purchase=purchase, tenant=tenant).first()
 
     if request.method == 'POST':
-        form = WithholdingTaxCertificateForm(request.POST, instance=certificate)
+        form = WithholdingTaxCertificateForm(request.POST, instance=certificate, tenant=tenant)
         if form.is_valid():
-            cert = form.save(commit=False)
-            cert.tenant = tenant
-            cert.purchase = purchase
-            cert.receipt = None
-            if not cert.certificate_no:
-                cert.certificate_no = next_no('WHT', WithholdingTaxCertificate, 'certificate_no', tenant)
-            cert.save()
-            messages.success(request, f'บันทึกใบหัก ณ ที่จ่าย {cert.certificate_no} สำเร็จ')
-            return tenant_redirect(request, 'accounting:purchases')
+            try:
+                cert = form.save(commit=False)
+                cert.tenant = tenant
+                cert.purchase = purchase
+                cert.receipt = None
+                if not cert.certificate_no:
+                    cert.certificate_no = next_wht_certificate_no(tenant, cert.certificate_date)
+                cert.save()
+                messages.success(request, f'บันทึกใบหัก ณ ที่จ่าย {cert.certificate_no} สำเร็จ')
+                return tenant_redirect(request, 'accounting:purchases')
+            except Exception as exc:
+                messages.error(request, f'บันทึกไม่สำเร็จ: {exc}')
+        else:
+            reasons = form.error_summary()
+            messages.error(
+                request,
+                'บันทึกไม่สำเร็จ — กรุณาแก้ไข: ' + (' · '.join(reasons) if reasons else 'ข้อมูลไม่ถูกต้อง'),
+            )
     else:
         cs = get_company_setting_safe(tenant)
         initial = {
             'certificate_date': purchase.pdate,
+            'certificate_no': (
+                certificate.certificate_no if certificate
+                else next_wht_certificate_no(tenant, purchase.pdate)
+            ),
             'gross_amount': purchase.total,
             'withheld_amount': Decimal(str(purchase.withholding_tax or 0)) or Decimal('0.00'),
             'payer_name': cs.company_name if cs else '',
@@ -11316,7 +12946,13 @@ def purchase_withholding_tax_view(request, purchase_id):
             'show_signature': bool(cs and cs.show_signature_on_docs),
             'show_stamp': bool(cs and cs.show_stamp_on_docs),
         }
-        form = WithholdingTaxCertificateForm(instance=certificate, initial=initial if not certificate else None)
+        form = WithholdingTaxCertificateForm(
+            instance=certificate,
+            initial=initial if not certificate else None,
+            tenant=tenant,
+        )
+        if certificate:
+            form.fields['certificate_no'].initial = certificate.certificate_no
 
     return render(request, 'accounting/withholding_tax_certificate_form.html', {
         'section': 'purchases',
@@ -11324,6 +12960,7 @@ def purchase_withholding_tax_view(request, purchase_id):
         'certificate': certificate,
         'form': form,
         'company_settings': get_company_setting_safe(tenant),
+        'suggested_wht_no': next_wht_certificate_no(tenant, purchase.pdate),
     })
 
 
@@ -11380,65 +13017,89 @@ def build_sales_preview(post_data, tenant=None):
     vat_type = post_data.get('vat_type', 'exclusive')
     note = post_data.get('note', '')
     sale_mode = post_data.get('sale_mode', 'credit')
+    project_name = (post_data.get('project_name') or '').strip()
+    reference_doc = (post_data.get('reference_doc') or '').strip()
+    print_signature = post_data.get('print_signature') == 'on'
+    print_stamp = post_data.get('print_stamp') == 'on'
+    salesperson = None
+    salesperson_id = post_data.get('salesperson_id') or ''
+    if salesperson_id:
+        salesperson = get_object_or_404(Employee, pk=salesperson_id, tenant=tenant) if tenant else get_object_or_404(Employee, pk=salesperson_id)
     product_ids = post_data.getlist('product_id')
     descriptions = post_data.getlist('item_description')
     qtys = post_data.getlist('qty')
     prices = post_data.getlist('price')
+    units = post_data.getlist('item_unit')
+    if not units:
+        units = post_data.getlist('unit')
     item_warehouse_ids = post_data.getlist('item_warehouse_id')
     subtotal_before_discount = Decimal('0.00')
     vat_rate = get_tenant_vat_rate(tenant)
     default_warehouse = get_warehouse_for_tenant(tenant, post_data.get('warehouse_id')) if tenant else None
     item_rows = []
     stock_rows = []
-    for idx, product_id in enumerate(product_ids):
-        if not product_id:
-            continue
-        product = get_object_or_404(Product, pk=product_id, tenant=tenant) if tenant else get_object_or_404(Product, pk=product_id)
+    row_count = max(len(product_ids), len(descriptions), len(qtys), len(prices))
+    for idx in range(row_count):
+        product_id = product_ids[idx] if idx < len(product_ids) else ''
         qty_value = Decimal((qtys[idx] if idx < len(qtys) else '0') or '0')
         price_value = Decimal((prices[idx] if idx < len(prices) else '0') or '0')
-        line_desc = descriptions[idx] if idx < len(descriptions) else ''
+        line_desc = ((descriptions[idx] if idx < len(descriptions) else '') or '').strip()
+        unit_val = ((units[idx] if idx < len(units) else '') or '').strip()
         if qty_value <= 0:
             continue
+        product = None
+        if product_id:
+            product = get_object_or_404(Product, pk=product_id, tenant=tenant) if tenant else get_object_or_404(Product, pk=product_id)
+        if not product and not line_desc:
+            continue
+        if not line_desc and product:
+            line_desc = product.name
+        if not line_desc:
+            raise ValueError('กรุณากรอกรายละเอียดเมื่อไม่ผูกสินค้า')
+        if not unit_val and product:
+            unit_val = (product.unit or '').strip()
         if vat_type == 'inclusive' and use_vat:
             net_price = price_value / (Decimal('1') + vat_rate)
             amount = qty_value * net_price
         else:
             amount = qty_value * price_value
         subtotal_before_discount += amount
-        description = line_desc or product.name
-        line_wh_id = item_warehouse_ids[idx] if idx < len(item_warehouse_ids) else ''
-        line_warehouse = (
-            get_warehouse_for_tenant(tenant, line_wh_id or (default_warehouse.id if default_warehouse else None))
-            if tenant else None
-        )
+        line_warehouse = None
+        if product and getattr(product, 'product_type', 'product') == 'product' and tenant:
+            line_wh_id = item_warehouse_ids[idx] if idx < len(item_warehouse_ids) else ''
+            line_warehouse = get_warehouse_for_tenant(
+                tenant, line_wh_id or (default_warehouse.id if default_warehouse else None),
+            )
         item_rows.append({
             'product': product,
-            'description': description,
+            'description': line_desc,
+            'unit': unit_val,
             'qty': qty_value,
             'price': price_value,
             'amount': amount,
             'warehouse': line_warehouse,
             'warehouse_id': line_warehouse.id if line_warehouse else '',
             'location_label': (
-                f'{line_warehouse.code} — {line_warehouse.name}' if line_warehouse else '—'
+                f'{line_warehouse.code} — {line_warehouse.name}' if line_warehouse else 'ไม่ตัดสต็อค'
             ),
         })
-        if line_warehouse and getattr(product, 'product_type', 'product') == 'product':
-            before_qty = warehouse_qty(tenant, product, line_warehouse)
-            location_label = f'{line_warehouse.code} — {line_warehouse.name}'
-        else:
-            before_qty = product.qty or Decimal('0.00')
-            location_label = '—'
-        stock_rows.append({
-            'product': product,
-            'qty': qty_value,
-            'before_qty': before_qty,
-            'after_qty': before_qty - qty_value,
-            'location_label': location_label,
-        })
+        if product and getattr(product, 'product_type', 'product') == 'product':
+            if line_warehouse:
+                before_qty = warehouse_qty(tenant, product, line_warehouse)
+                location_label = f'{line_warehouse.code} — {line_warehouse.name}'
+            else:
+                before_qty = product.qty or Decimal('0.00')
+                location_label = '—'
+            stock_rows.append({
+                'product': product,
+                'qty': qty_value,
+                'before_qty': before_qty,
+                'after_qty': before_qty - qty_value,
+                'location_label': location_label,
+            })
     if not item_rows:
-        raise ValueError('กรุณาเลือกรายการสินค้าอย่างน้อย 1 รายการ')
-    warehouse = item_rows[0].get('warehouse') or default_warehouse
+        raise ValueError('กรุณาเลือกรายการสินค้าหรือกรอกรายละเอียดอย่างน้อย 1 รายการ')
+    warehouse = next((row.get('warehouse') for row in item_rows if row.get('warehouse')), default_warehouse)
     subtotal = subtotal_before_discount - discount
     vat = subtotal * vat_rate if use_vat else Decimal('0.00')
     total = subtotal + vat
@@ -11480,6 +13141,15 @@ def build_sales_preview(post_data, tenant=None):
         'discount': discount,
         'use_vat': use_vat,
         'note': note,
+        'project_name': project_name,
+        'reference_doc': reference_doc,
+        'print_signature': print_signature,
+        'print_stamp': print_stamp,
+        'salesperson': salesperson,
+        'salesperson_id': salesperson.id if salesperson else '',
+        'salesperson_label': (
+            f'{salesperson.emp_no} — {salesperson.name}' if salesperson else ''
+        ),
         'sale_mode': sale_mode,
         'sale_mode_label': {'credit': 'ขายเชื่อ', 'cash': 'ขายสด', 'transfer': 'โอนเงิน'}.get(sale_mode, sale_mode),
         'warehouse': warehouse,

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Deploy HTML + Word manuals to cloud ecommerce app."""
+from pathlib import Path
+
+import paramiko
+from scp import SCPClient
+
+HOST = '178.128.92.242'
+USER = 'root'
+PASSWORD = 'pS@0922648640Sp'
+REMOTE = '/var/www/accounting_ecommerce'
+LOCAL = Path(r'e:\accounting_2-pos')
+SERVICE = 'gunicorn-accounting_ecommerce.service'
+
+FILES = [
+    'manual_accounting.html',
+    'BizFlow_User_Manual_Detailed.docx',
+    'accounting/views.py',
+    'accounting/urls.py',
+    'accounting/permissions.py',
+    'templates/accounting/base.html',
+]
+
+
+def run(ssh, cmd, timeout=120):
+    print(f'\n$ {cmd[:160]}')
+    _, stdout, stderr = ssh.exec_command(cmd, timeout=timeout)
+    code = stdout.channel.recv_exit_status()
+    out = stdout.read().decode('utf-8', 'replace')
+    err = stderr.read().decode('utf-8', 'replace')
+    if out.strip():
+        print(out[-2000:])
+    if err.strip():
+        print('[stderr]', err[-800:])
+    print('[exit]', code)
+    return code
+
+
+def main():
+    ssh = paramiko.SSHClient()
+    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    print(f'Connecting {HOST}...')
+    ssh.connect(HOST, username=USER, password=PASSWORD, timeout=60)
+    with SCPClient(ssh.get_transport(), socket_timeout=300) as scp:
+        for rel in FILES:
+            local = LOCAL / rel
+            if not local.exists():
+                print('SKIP missing', rel)
+                continue
+            remote = f'{REMOTE}/{rel.replace(chr(92), "/")}'
+            print('Upload', rel, f'({local.stat().st_size} bytes)')
+            scp.put(str(local), remote)
+    run(ssh, f'chown -R www-data:www-data {REMOTE}/manual_accounting.html {REMOTE}/BizFlow_User_Manual_Detailed.docx {REMOTE}/accounting {REMOTE}/templates')
+    run(ssh, f'systemctl restart {SERVICE} && systemctl is-active {SERVICE}')
+    run(ssh, 'sleep 2; curl -sI -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:3014/')
+    run(ssh, 'curl -sI -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:3014/manual-accounting.docx')
+    ssh.close()
+    print('\nDONE')
+
+
+if __name__ == '__main__':
+    main()

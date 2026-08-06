@@ -888,6 +888,15 @@
             font-size: .85rem;
             margin-bottom: .85rem;
         }
+        .signup-alert.ok {
+            background: #ecfdf5;
+            color: #047857;
+            border-color: #a7f3d0;
+        }
+        .signup-dialog {
+            max-height: min(92vh, 900px);
+            overflow-y: auto;
+        }
     </style>
 </head>
 <body>
@@ -1143,10 +1152,37 @@
     <div class="signup-dialog" role="dialog" aria-modal="true" aria-labelledby="signupTitle">
         <button type="button" class="signup-close" id="signupClose" aria-label="ปิด">&times;</button>
         <h2 class="signup-title" id="signupTitle">สมัครใช้งานฟรี!</h2>
-        <p class="signup-sub">ใช้งานได้ครบทุกฟังก์ชันของแพ็กเกจ Starter · ไม่ต้องใช้บัตรเครดิต · ทดลอง 3 เดือน</p>
+        <p class="signup-sub">กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ทดลองใช้แพ็กเกจ Starter</p>
         <div class="signup-alert" id="signupAlert"></div>
         <form id="signupForm" novalidate>
             {% csrf_token %}
+            <div class="signup-field">
+                <label for="signupCompanyName">ชื่อบริษัท*</label>
+                <input type="text" id="signupCompanyName" name="company_name" placeholder="ชื่อบริษัทตามใบกำกับภาษี" required autocomplete="organization">
+                <div class="error-text" id="err-company_name"></div>
+            </div>
+            <div class="signup-field">
+                <label for="signupAddress">ที่อยู่ (สำหรับออกใบกำกับภาษี)*</label>
+                <textarea id="signupAddress" name="address" rows="2" placeholder="ที่อยู่บริษัทสำหรับออกใบกำกับภาษี" required style="width:100%;padding:.7rem .85rem;border:1px solid #d1d5db;border-radius:10px;font:inherit;resize:vertical;"></textarea>
+                <div class="error-text" id="err-address"></div>
+            </div>
+            <div class="signup-field">
+                <label for="signupTaxId">เลขประจำตัวผู้เสียภาษี*</label>
+                <input type="text" id="signupTaxId" name="tax_id" placeholder="เลขผู้เสียภาษี 13 หลัก" required inputmode="numeric" maxlength="20" autocomplete="off">
+                <div class="error-text" id="err-tax_id"></div>
+            </div>
+            <div class="signup-field" style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
+                <div>
+                    <label for="signupFirstName">ชื่อผู้สมัคร*</label>
+                    <input type="text" id="signupFirstName" name="first_name" placeholder="ชื่อ" required autocomplete="given-name">
+                    <div class="error-text" id="err-first_name"></div>
+                </div>
+                <div>
+                    <label for="signupLastName">นามสกุล*</label>
+                    <input type="text" id="signupLastName" name="last_name" placeholder="นามสกุล" required autocomplete="family-name">
+                    <div class="error-text" id="err-last_name"></div>
+                </div>
+            </div>
             <div class="signup-field">
                 <label for="signupEmail">อีเมล*</label>
                 <input type="email" id="signupEmail" name="email" placeholder="name@example.com" required autocomplete="email">
@@ -1156,6 +1192,12 @@
                 <label for="signupPhone">เบอร์ของผู้สมัครใช้งาน*</label>
                 <input type="tel" id="signupPhone" name="phone" placeholder="09XXXXXXXX" required autocomplete="tel">
                 <div class="error-text" id="err-phone"></div>
+            </div>
+            <div class="signup-field">
+                <label for="signupUsername">ชื่อผู้ใช้ (สำหรับล็อกอิน)*</label>
+                <input type="text" id="signupUsername" name="username" placeholder="เช่น company01" required minlength="3" maxlength="150" autocomplete="username" pattern="[A-Za-z0-9.@+_\-]+" title="ใช้ได้เฉพาะตัวอักษร ตัวเลข และ . @ + _ -">
+                <div class="hint">ใช้เข้าสู่ระบบร่วมกับรหัสผ่าน · ใช้ได้เฉพาะ a-z, 0-9 และ . @ + _ -</div>
+                <div class="error-text" id="err-username"></div>
             </div>
             <div class="signup-field">
                 <label for="signupPassword">รหัสผ่าน*</label>
@@ -1168,7 +1210,12 @@
                 <div class="hint">รหัสผ่านควรมีทั้งตัวอักษร ตัวเลข และสัญลักษณ์ผสมกัน</div>
                 <div class="error-text" id="err-password"></div>
             </div>
-            <button type="submit" class="btn-trial" id="signupSubmit">ทดลองใช้งานฟรี</button>
+            <div class="signup-field">
+                <label for="signupNote">หมายเหตุ</label>
+                <textarea id="signupNote" name="signup_note" rows="2" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" style="width:100%;padding:.7rem .85rem;border:1px solid #d1d5db;border-radius:10px;font:inherit;resize:vertical;"></textarea>
+                <div class="error-text" id="err-signup_note"></div>
+            </div>
+            <button type="submit" class="btn-trial" id="signupSubmit">ส่งคำขอสมัครใช้งาน</button>
         </form>
         <p class="signup-login-line">มีบัญชีกับเราแล้ว? <a href="{% url 'login' %}">ล็อกอินเข้าสู่ระบบ</a></p>
         <div class="or-sep">หรือ</div>
@@ -1250,20 +1297,34 @@
     });
 
     function clearFieldErrors() {
-        ['email', 'phone', 'password'].forEach(k => {
+        ['company_name', 'address', 'tax_id', 'first_name', 'last_name', 'email', 'phone', 'username', 'password', 'signup_note'].forEach(k => {
             const el = document.getElementById('err-' + k);
             if (el) { el.style.display = 'none'; el.textContent = ''; }
         });
-        if (alertBox) { alertBox.style.display = 'none'; alertBox.textContent = ''; }
+        if (alertBox) {
+            alertBox.style.display = 'none';
+            alertBox.textContent = '';
+            alertBox.classList.remove('ok');
+        }
     }
 
     function showSignupError(msg) {
         if (alertBox) {
             alertBox.textContent = msg;
             alertBox.style.display = 'block';
+            alertBox.classList.remove('ok');
             alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         } else {
             alert(msg);
+        }
+    }
+
+    function showSignupSuccess(msg) {
+        if (alertBox) {
+            alertBox.textContent = msg;
+            alertBox.style.display = 'block';
+            alertBox.classList.add('ok');
+            alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
     }
 
@@ -1297,7 +1358,7 @@
         e.preventDefault();
         clearFieldErrors();
         submitBtn.disabled = true;
-        submitBtn.textContent = 'กำลังสมัคร...';
+        submitBtn.textContent = 'กำลังส่งคำขอ...';
         try {
             const res = await fetch('{% url "register_trial" %}', {
                 method: 'POST',
@@ -1326,12 +1387,19 @@
                 if (!data.errors && !data.error) showSignupError('สมัครไม่สำเร็จ กรุณาลองใหม่');
                 return;
             }
-            window.location.href = data.redirect || '{% url "login" %}';
+            form.reset();
+            showSignupSuccess(data.message || 'ส่งคำขอสมัครแล้ว กรุณารอแอดมินอนุมัติ');
+            submitBtn.textContent = 'ส่งคำขอแล้ว';
+            if (data.redirect) {
+                window.location.href = data.redirect;
+            }
         } catch (err) {
             showSignupError('เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่');
         } finally {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'ทดลองใช้งานฟรี';
+            if (submitBtn.textContent !== 'ส่งคำขอแล้ว') {
+                submitBtn.textContent = 'ส่งคำขอสมัครใช้งาน';
+            }
         }
     });
 

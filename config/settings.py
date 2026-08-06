@@ -39,6 +39,7 @@ MIDDLEWARE = [
     'accounting.middleware.TenantMiddleware',
     'accounting.middleware.UILanguageMiddleware',
     'accounting.permission_middleware.FeaturePermissionMiddleware',
+    'accounting.middleware.PackageLockMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -111,3 +112,19 @@ GOOGLE_REDIRECT_URI = os.environ.get(
     'GOOGLE_REDIRECT_URI',
     'https://biz-flow.org/register/google/callback/',
 ).strip()
+
+# Public site URL (emails / absolute links)
+SITE_URL = os.environ.get('SITE_URL', 'https://biz-flow.org').strip().rstrip('/')
+
+# Optional override for package-signup admin notify (in addition to AppSetting + superusers)
+PACKAGE_SIGNUP_NOTIFY_EMAIL = os.environ.get('PACKAGE_SIGNUP_NOTIFY_EMAIL', '').strip()
+
+# Django default mail fallback (platform emails prefer AppSetting SMTP)
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'true').lower() in ('1', 'true', 'yes')
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'false').lower() in ('1', 'true', 'yes')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@biz-flow.org')

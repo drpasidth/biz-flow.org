@@ -1,0 +1,423 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ payment.pay_no }} — ใบสำคัญจ่ายเงิน</title>
+    <style>
+        html, body {
+            margin: 0; padding: 0;
+            font-family: Tahoma, Arial, sans-serif;
+            background: #f1f5f9;
+            color: #111827;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+        .toolbar {
+            max-width: 190mm;
+            margin: 10px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            border: 1px solid #cbd5e1;
+            padding: 8px 16px;
+            border-radius: 6px;
+            text-decoration: none;
+            color: #0f172a;
+            background: #fff;
+            cursor: pointer;
+            font-size: 13px;
+            display: inline-block;
+        }
+        .btn-primary { background: {{ accent_color }}; color: #fff; border-color: {{ accent_color }}; }
+        .print-sheet {
+            width: 190mm;
+            height: 285mm;
+            margin: 0 auto 16px;
+            background: #fff;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 1px 6px rgba(15, 23, 42, 0.12);
+        }
+        .voucher {
+            width: 190mm;
+            height: 141.5mm;
+            box-sizing: border-box;
+            padding: 5mm 7mm;
+            border: 1px solid #e2e8f0;
+            page-break-inside: avoid;
+            break-inside: avoid;
+            display: flex;
+            flex-direction: column;
+        }
+        .cut-line {
+            height: 2mm;
+            border-top: 1px dashed #94a3b8;
+            border-bottom: 1px dashed #94a3b8;
+            margin: 0.5mm 0;
+            flex: 0 0 auto;
+            position: relative;
+        }
+        .cut-line::after {
+            content: '✂ ตัด';
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            background: #fff;
+            color: #64748b;
+            font-size: 9px;
+            padding: 0 6px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            gap: 6mm;
+            border-bottom: 1.5px solid {{ accent_color }};
+            padding-bottom: 2.5mm;
+            margin-bottom: 2.5mm;
+        }
+        .company-name { font-size: 14px; font-weight: 700; margin: 0 0 1mm; }
+        .muted { color: #64748b; font-size: 10.5px; }
+        .title-block { text-align: right; }
+        .doc-title { margin: 0; font-size: 18px; font-weight: 700; color: {{ accent_color }}; }
+        .copy-label {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 700;
+            border: 1px solid {{ accent_color }};
+            color: {{ accent_color }};
+            border-radius: 4px;
+            padding: 1px 7px;
+            margin-bottom: 1.5mm;
+        }
+        .meta-grid {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 3mm;
+            margin-bottom: 2.5mm;
+        }
+        .box {
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 2mm 2.5mm;
+            background: #f8fafc;
+        }
+        .box-title {
+            font-size: 10px;
+            font-weight: 700;
+            color: {{ accent_color }};
+            margin-bottom: 1mm;
+        }
+        .row-line { display: flex; gap: 4px; margin: 0.4mm 0; }
+        .row-line .lbl { color: #64748b; min-width: 58px; flex-shrink: 0; }
+        .row-line .val { font-weight: 600; }
+        .pay-method {
+            display: flex;
+            gap: 4mm;
+            align-items: flex-start;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 2mm 2.5mm;
+            margin-bottom: 2.5mm;
+            background: #fff;
+        }
+        .pay-method .method-badge {
+            font-weight: 700;
+            font-size: 13px;
+            color: {{ accent_color }};
+            white-space: nowrap;
+            min-width: 56px;
+        }
+        .pay-method .bank-details { flex: 1; font-size: 11px; }
+        .items {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 2mm;
+            flex: 1 1 auto;
+        }
+        .items th {
+            background: {{ accent_color }};
+            color: #fff;
+            font-size: 10.5px;
+            padding: 1.5mm 2mm;
+            text-align: left;
+        }
+        .items td {
+            border-bottom: 1px solid #e2e8f0;
+            padding: 1.5mm 2mm;
+            vertical-align: top;
+            font-size: 11px;
+        }
+        .items .num { width: 22px; text-align: center; }
+        .items .amt { width: 85px; text-align: right; font-weight: 600; white-space: nowrap; }
+        .footer-row {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 4mm;
+            align-items: end;
+            margin-top: auto;
+        }
+        .amount-words { font-size: 11px; font-weight: 600; }
+        .totals td { padding: 0.5mm 0; font-size: 11px; }
+        .totals .label { text-align: right; padding-right: 3mm; color: #475569; }
+        .totals .value { text-align: right; font-weight: 600; white-space: nowrap; }
+        .totals .grand .label, .totals .grand .value {
+            font-size: 13px;
+            font-weight: 700;
+            color: {{ accent_color }};
+            border-top: 1px solid #cbd5e1;
+            padding-top: 1.5mm;
+        }
+        .sign-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8mm;
+            text-align: center;
+            margin-top: 3mm;
+            font-size: 10.5px;
+        }
+        .sign-line {
+            border-top: 1px solid #94a3b8;
+            margin-top: 9mm;
+            padding-top: 1.5mm;
+        }
+        .attachment-page {
+            page-break-before: always;
+            break-before: page;
+            max-width: 190mm;
+            margin: 12px auto;
+            background: #fff;
+            padding: 10px;
+        }
+        .attachment-page h3 { font-size: 13px; margin: 0 0 8px; }
+        .attachment-page img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+        @media print {
+            @page { size: A4 portrait; margin: 0; }
+            html, body {
+                width: 210mm;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+            }
+            .toolbar, .no-print { display: none !important; }
+            .print-sheet {
+                width: 190mm !important;
+                height: 285mm !important;
+                margin: 6mm auto 0 !important;
+                box-shadow: none !important;
+                page-break-after: {% if attachment_pages or wht_pages %}always{% else %}avoid{% endif %} !important;
+                break-after: {% if attachment_pages or wht_pages %}page{% else %}avoid-page{% endif %} !important;
+                overflow: hidden !important;
+            }
+            .voucher {
+                border: 0 !important;
+                width: 190mm !important;
+                height: 141.5mm !important;
+                padding: 5mm 7mm !important;
+            }
+            .cut-line { height: 1.5mm !important; margin: 0 !important; }
+            .items th {
+                background: {{ accent_color }} !important;
+                color: #fff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .attachment-page {
+                box-shadow: none;
+                max-width: 100%;
+                margin: 8mm auto;
+                page-break-before: always;
+                break-before: page;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="toolbar no-print">
+    <a href="{{ back_url }}" class="btn">ย้อนกลับ</a>
+    <button type="button" class="btn btn-primary" id="printPaymentBtn">🖨️ พิมพ์ PDF</button>
+</div>
+
+<div class="print-sheet">
+{% for copy_label in copy_labels %}
+<div class="voucher">
+    <div class="header">
+        <div>
+            <p class="company-name">{{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}</p>
+            <div class="muted" style="white-space:pre-line; max-width:95mm;">{{ company_settings.address|default:'' }}</div>
+            <div class="muted">เลขประจำตัวผู้เสียภาษี {{ company_settings.tax_id|default:'-' }}{% if company_settings.phone %} · โทร {{ company_settings.phone }}{% endif %}</div>
+        </div>
+        <div class="title-block">
+            <div class="copy-label">{{ copy_label }}</div>
+            <p class="doc-title">ใบสำคัญจ่ายเงิน</p>
+            <div class="muted">เลขที่ <strong style="color:#111;">{{ payment.pay_no }}</strong></div>
+            <div class="muted">วันที่ {{ payment.pdate|date:'d/m/Y' }}</div>
+        </div>
+    </div>
+
+    <div class="meta-grid">
+        <div class="box">
+            <div class="box-title">ผู้รับเงิน / ผู้จำหน่าย</div>
+            <div class="val" style="font-weight:700; font-size:12.5px;">{{ payment.supplier.name|default:'-' }}</div>
+            {% if payment.supplier.tax_id %}
+            <div class="muted">เลขประจำตัวผู้เสียภาษี {{ payment.supplier.tax_id }}</div>
+            {% endif %}
+            {% if purchase %}
+            <div class="row-line" style="margin-top:1.5mm;">
+                <span class="lbl">อ้างอิง</span>
+                <span class="val">{{ purchase.pur_no }}{% if purchase.supplier_tax_invoice_no %} / ใบกำกับ {{ purchase.supplier_tax_invoice_no }}{% endif %}</span>
+            </div>
+            {% endif %}
+            {% if payment.note %}
+            <div class="row-line"><span class="lbl">หมายเหตุ</span><span class="val">{{ payment.note }}</span></div>
+            {% endif %}
+        </div>
+        <div class="box">
+            <div class="box-title">สรุปยอด{% if purchase %} ({{ purchase.pur_no }}){% endif %}</div>
+            {% if purchase %}
+            <div class="row-line"><span class="lbl">มูลค่า</span><span class="val">{{ purchase.subtotal|currency }}</span></div>
+            <div class="row-line"><span class="lbl">VAT</span><span class="val">{{ purchase.vat|currency }}</span></div>
+            <div class="row-line"><span class="lbl">รวมเอกสาร</span><span class="val">{{ purchase.total|currency }}</span></div>
+            {% if wht_amount %}
+            <div class="row-line"><span class="lbl">หัก ณ ที่จ่าย</span><span class="val" style="color:#b91c1c;">{{ wht_amount|currency }}</span></div>
+            {% endif %}
+            {% else %}
+            <div class="row-line"><span class="lbl">จำนวนจ่าย</span><span class="val">{{ payment.amount|currency }}</span></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="pay-method">
+        <div class="method-badge">
+            {% if is_cash %}เงินสด
+            {% elif is_transfer %}เงินโอน
+            {% elif is_cheque %}เช็ค
+            {% else %}{{ payment.method }}
+            {% endif %}
+        </div>
+        <div class="bank-details">
+            <div style="font-weight:700; margin-bottom:1mm;">การจ่ายเงิน</div>
+            {% if is_cash %}
+            <div>จ่ายเป็นเงินสด จำนวน <strong>{{ payment.amount|currency }}</strong> บาท</div>
+            {% elif is_transfer or is_cheque %}
+            <div>
+                {% if is_cheque %}จ่ายด้วยเช็ค{% else %}โอนเงินเข้าบัญชีผู้รับเงิน{% endif %}
+                จำนวน <strong>{{ payment.amount|currency }}</strong> บาท
+            </div>
+            {% if payee_bank_name or payee_bank_account_number or payee_bank_account_name %}
+            <div class="row-line" style="margin-top:1mm;"><span class="lbl">ธนาคาร</span><span class="val">{{ payee_bank_name|default:'-' }}</span></div>
+            {% if payee_bank_account_name %}
+            <div class="row-line"><span class="lbl">ชื่อบัญชี</span><span class="val">{{ payee_bank_account_name }}</span></div>
+            {% endif %}
+            <div class="row-line"><span class="lbl">เลขที่บัญชี</span><span class="val">{{ payee_bank_account_number|default:'-' }}</span></div>
+            {% if payee_bank_account_type %}
+            <div class="row-line"><span class="lbl">ประเภท</span><span class="val">{{ payee_bank_account_type }}</span></div>
+            {% endif %}
+            {% else %}
+            <div class="muted" style="margin-top:1mm;">ยังไม่มีข้อมูลบัญชีธนาคารของผู้รับเงินในระบบ — กรุณาเติมในข้อมูลผู้จำหน่าย</div>
+            {% endif %}
+            {% else %}
+            <div>วิธีจ่าย: {{ payment.method }} · จำนวน <strong>{{ payment.amount|currency }}</strong> บาท</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <table class="items">
+        <thead>
+            <tr>
+                <th class="num">#</th>
+                <th>รายการจ่ายเงิน</th>
+                <th class="amt">จำนวนเงิน</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in payment_lines %}
+            <tr>
+                <td class="num">{{ forloop.counter }}</td>
+                <td>{{ line.description }}</td>
+                <td class="amt">{{ line.amount|currency }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td class="num">1</td>
+                <td>จ่ายชำระหนี้ผู้จำหน่าย {{ payment.supplier.name|default:'' }}</td>
+                <td class="amt">{{ payment.amount|currency }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="footer-row">
+        <div>
+            <div class="amount-words">({{ payment.amount|bahttext }})</div>
+            <div class="sign-row">
+                <div>
+                    <div class="sign-line">ผู้จ่ายเงิน / วันที่</div>
+                </div>
+                <div>
+                    <div class="sign-line">ผู้รับเงิน / วันที่</div>
+                </div>
+            </div>
+        </div>
+        <div>
+            <table class="totals" style="width:100%;">
+                {% if purchase and wht_amount %}
+                <tr>
+                    <td class="label">ยอดรวมเอกสาร</td>
+                    <td class="value">{{ purchase.total|currency }}</td>
+                </tr>
+                <tr>
+                    <td class="label">หัก ณ ที่จ่าย</td>
+                    <td class="value" style="color:#b91c1c;">- {{ wht_amount|currency }}</td>
+                </tr>
+                {% endif %}
+                <tr class="grand">
+                    <td class="label">จำนวนเงินที่จ่าย</td>
+                    <td class="value">{{ payment.amount|currency }}</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+</div>
+{% if not forloop.last %}<div class="cut-line"></div>{% endif %}
+{% endfor %}
+</div>
+
+{% if attachment_pages %}
+    {% for page in attachment_pages %}
+    <div class="attachment-page">
+        <h3>เอกสารแนบ — {{ page.label }}</h3>
+        <img src="{{ page.data_uri }}" alt="{{ page.label }}">
+    </div>
+    {% endfor %}
+{% endif %}
+{% if wht_pages %}
+    {% for page in wht_pages %}
+    <div class="attachment-page">
+        <h3>{{ page.label }}</h3>
+        <img src="{{ page.data_uri }}" alt="{{ page.label }}">
+    </div>
+    {% endfor %}
+{% endif %}
+
+<script>
+(function () {
+    document.getElementById('printPaymentBtn')?.addEventListener('click', function () {
+        window.print();
+    });
+    {% if auto_print %}
+    window.addEventListener('load', function () {
+        setTimeout(function () { window.print(); }, 400);
+    });
+    {% endif %}
+})();
+</script>
+</body>
+</html>

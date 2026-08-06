@@ -6,6 +6,7 @@ DOC_TYPES = {
     'delivery_note': {'title_th': 'ใบส่งของ', 'title_en': 'Delivery Note'},
     'warehouse_issue': {'title_th': 'ใบเบิกของจากคลังสินค้า', 'title_en': 'Warehouse Issue / Pick List'},
     'receipt': {'title_th': 'ใบเสร็จรับเงิน', 'title_en': 'Receipt'},
+    'receipt_voucher': {'title_th': 'ใบสำคัญรับเงิน', 'title_en': 'Receipt Voucher'},
 }
 
 LABELS = {

@@ -55,7 +55,7 @@
             <div class="row g-2 mb-3 align-items-end">
                 <div class="col-md-5">
                     <label for="customerSearchInput" class="form-label small text-muted mb-1">ค้นหา</label>
-                    <input type="text" id="customerSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/เลขภาษี/เบอร์โทร">
+                    <input type="text" id="customerSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/เลขภาษี/เบอร์โทร/อีเมล/Line">
                 </div>
                 <div class="col-md-4">
                     <label for="customerCreditFilter" class="form-label small text-muted mb-1">กรองตามเครดิต</label>
@@ -92,6 +92,9 @@
                             <th>ชื่อลูกค้า</th>
                             <th>เลขภาษี</th>
                             <th>เบอร์โทร</th>
+                            <th>Email</th>
+                            <th>Line ID</th>
+                            <th>ธนาคาร</th>
                             <th>ที่อยู่</th>
                             <th class="text-center">เครดิต (วัน)</th>
                             <th class="text-center">จัดการ</th>
@@ -107,7 +110,16 @@
                             <td class="fw-semibold">{{ c.name }}</td>
                             <td class="text-muted small">{{ c.tax_id|default:"—" }}</td>
                             <td class="text-muted small">{{ c.phone|default:"—" }}</td>
-                            <td class="text-muted small" style="max-width:220px; white-space:normal;">{{ c.address|default:"—" }}</td>
+                            <td class="text-muted small">{{ c.email|default:"—" }}</td>
+                            <td class="text-muted small">{{ c.line_id|default:"—" }}</td>
+                            <td class="text-muted small" style="max-width:180px; white-space:normal;">
+                                {% if c.bank_name or c.bank_account_number %}
+                                    {{ c.bank_name|default:"" }}{% if c.bank_account_number %}<br>{{ c.bank_account_number }}{% endif %}
+                                    {% if c.bank_account_name %}<br>{{ c.bank_account_name }}{% endif %}
+                                    {% if c.bank_account_type %}<br><span class="badge bg-light text-dark">{{ c.get_bank_account_type_display }}</span>{% endif %}
+                                {% else %}—{% endif %}
+                            </td>
+                            <td class="text-muted small" style="max-width:180px; white-space:normal;">{{ c.address|default:"—" }}</td>
                             <td class="text-center">{{ c.credit_days }}</td>
                             <td class="text-center">
                                 <div class="d-flex gap-1 justify-content-center">
@@ -115,7 +127,13 @@
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
                                             data-type="customer" data-id="{{ c.id }}" data-name="{{ c.name }}"
                                             data-tax-id="{{ c.tax_id }}" data-phone="{{ c.phone }}"
-                                            data-address="{{ c.address }}" data-credit-days="{{ c.credit_days }}">
+                                            data-address="{{ c.address }}" data-credit-days="{{ c.credit_days }}"
+                                            data-email="{{ c.email }}" data-line-id="{{ c.line_id }}"
+                                            data-branch-code="{{ c.branch_code }}"
+                                            data-bank-name="{{ c.bank_name }}"
+                                            data-bank-account-name="{{ c.bank_account_name }}"
+                                            data-bank-account-number="{{ c.bank_account_number }}"
+                                            data-bank-account-type="{{ c.bank_account_type }}">
                                         แก้ไข
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-danger"
@@ -149,7 +167,7 @@
             <div class="row g-2 mb-3 align-items-end">
                 <div class="col-md-5">
                     <label for="supplierSearchInput" class="form-label small text-muted mb-1">ค้นหา</label>
-                    <input type="text" id="supplierSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/เลขภาษี/เบอร์โทร">
+                    <input type="text" id="supplierSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/เลขภาษี/เบอร์โทร/อีเมล/Line">
                 </div>
                 <div class="col-md-4">
                     <label for="supplierCreditFilter" class="form-label small text-muted mb-1">กรองตามเครดิต</label>
@@ -186,6 +204,9 @@
                             <th>ชื่อผู้จำหน่าย</th>
                             <th>เลขภาษี</th>
                             <th>เบอร์โทร</th>
+                            <th>Email</th>
+                            <th>Line ID</th>
+                            <th>ธนาคาร</th>
                             <th>ที่อยู่</th>
                             <th class="text-center">เครดิต (วัน)</th>
                             <th class="text-center">จัดการ</th>
@@ -201,7 +222,16 @@
                             <td class="fw-semibold">{{ s.name }}</td>
                             <td class="text-muted small">{{ s.tax_id|default:"—" }}</td>
                             <td class="text-muted small">{{ s.phone|default:"—" }}</td>
-                            <td class="text-muted small" style="max-width:220px; white-space:normal;">{{ s.address|default:"—" }}</td>
+                            <td class="text-muted small">{{ s.email|default:"—" }}</td>
+                            <td class="text-muted small">{{ s.line_id|default:"—" }}</td>
+                            <td class="text-muted small" style="max-width:180px; white-space:normal;">
+                                {% if s.bank_name or s.bank_account_number %}
+                                    {{ s.bank_name|default:"" }}{% if s.bank_account_number %}<br>{{ s.bank_account_number }}{% endif %}
+                                    {% if s.bank_account_name %}<br>{{ s.bank_account_name }}{% endif %}
+                                    {% if s.bank_account_type %}<br><span class="badge bg-light text-dark">{{ s.get_bank_account_type_display }}</span>{% endif %}
+                                {% else %}—{% endif %}
+                            </td>
+                            <td class="text-muted small" style="max-width:180px; white-space:normal;">{{ s.address|default:"—" }}</td>
                             <td class="text-center">{{ s.credit_days }}</td>
                             <td class="text-center">
                                 <div class="d-flex gap-1 justify-content-center">
@@ -209,7 +239,13 @@
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
                                             data-type="supplier" data-id="{{ s.id }}" data-name="{{ s.name }}"
                                             data-tax-id="{{ s.tax_id }}" data-phone="{{ s.phone }}"
-                                            data-address="{{ s.address }}" data-credit-days="{{ s.credit_days }}">
+                                            data-address="{{ s.address }}" data-credit-days="{{ s.credit_days }}"
+                                            data-email="{{ s.email }}" data-line-id="{{ s.line_id }}"
+                                            data-branch-code="{{ s.branch_code }}"
+                                            data-bank-name="{{ s.bank_name }}"
+                                            data-bank-account-name="{{ s.bank_account_name }}"
+                                            data-bank-account-number="{{ s.bank_account_number }}"
+                                            data-bank-account-type="{{ s.bank_account_type }}">
                                         แก้ไข
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-danger"
@@ -275,10 +311,18 @@
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="edit_contact">
-                <input type="hidden" name="contact_type" id="editContactType">
+                <input type="hidden" name="original_contact_type" id="editOriginalContactType">
                 <input type="hidden" name="contact_id" id="editContactId">
                 <div class="modal-body">
                     <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">ประเภท <span class="text-danger">*</span></label>
+                            <select name="contact_type" id="editContactType" class="form-select" required>
+                                <option value="customer">ลูกค้า</option>
+                                <option value="supplier">คู่ค้า / ซัพพลายเออร์</option>
+                            </select>
+                            <small class="text-muted">เปลี่ยนประเภทได้ — ระบบจะออกรหัสใหม่ (C… ↔ S…) ต่อจากรายการที่มีอยู่ หากมีเอกสารอ้างอิงจะคงรายการเดิมไว้ด้วย</small>
+                        </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold">ชื่อ / บริษัท <span class="text-danger">*</span></label>
                             <input type="text" name="name" id="editContactName" class="form-control" required>
@@ -291,6 +335,7 @@
                             <label class="form-label fw-semibold">เบอร์โทรศัพท์</label>
                             <input type="text" name="phone" id="editContactPhone" class="form-control">
                         </div>
+                        {% include 'accounting/_contact_branch_fields.html' with id_prefix='editContact' %}
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">เครดิต (วัน)</label>
                             <input type="number" name="credit_days" id="editContactCreditDays" class="form-control" min="0">
@@ -299,6 +344,7 @@
                             <label class="form-label fw-semibold">ที่อยู่</label>
                             <textarea name="address" id="editContactAddress" class="form-control" rows="3"></textarea>
                         </div>
+                        {% include 'accounting/_contact_extra_fields.html' with id_prefix='editContact' %}
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -580,6 +626,7 @@ $(document).ready(function () {
         const button = event.relatedTarget;
         const type = button.dataset.type;
         document.getElementById('editContactTitle').textContent = type === 'supplier' ? 'แก้ไขซัพพลายเออร์ / คู่ค้า' : 'แก้ไขลูกค้า';
+        document.getElementById('editOriginalContactType').value = type;
         document.getElementById('editContactType').value = type;
         document.getElementById('editContactId').value = button.dataset.id;
         document.getElementById('editContactName').value = button.dataset.name || '';
@@ -587,6 +634,28 @@ $(document).ready(function () {
         document.getElementById('editContactPhone').value = button.dataset.phone || '';
         document.getElementById('editContactAddress').value = button.dataset.address || '';
         document.getElementById('editContactCreditDays').value = button.dataset.creditDays || 30;
+        document.getElementById('editContactEmail').value = button.dataset.email || '';
+        document.getElementById('editContactLineId').value = button.dataset.lineId || '';
+        document.getElementById('editContactBankName').value = button.dataset.bankName || '';
+        document.getElementById('editContactBankAccountName').value = button.dataset.bankAccountName || '';
+        document.getElementById('editContactBankAccountNumber').value = button.dataset.bankAccountNumber || '';
+        document.getElementById('editContactBankAccountType').value = button.dataset.bankAccountType || '';
+        const branchCode = (button.dataset.branchCode || '').trim();
+        let branchKind = 'none';
+        if (branchCode === '00000') branchKind = 'head_office';
+        else if (branchCode) branchKind = 'branch';
+        const hq = document.getElementById('editContactBranchKindHq');
+        const br = document.getElementById('editContactBranchKindBranch');
+        const none = document.getElementById('editContactBranchKindNone');
+        if (hq && br && none) {
+            hq.checked = branchKind === 'head_office';
+            br.checked = branchKind === 'branch';
+            none.checked = branchKind === 'none';
+        }
+        const codeInput = document.getElementById('editContactBranchCode');
+        const codeWrap = document.querySelector('#editContactModal .contact-branch-code-wrap');
+        if (codeInput) codeInput.value = branchKind === 'branch' ? branchCode : '';
+        if (codeWrap) codeWrap.style.display = branchKind === 'branch' ? '' : 'none';
     });
 
     document.getElementById('deleteContactModal').addEventListener('show.bs.modal', function (event) {

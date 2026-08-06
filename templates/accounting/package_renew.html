@@ -1,0 +1,154 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="mb-1">⬆️ อัปเกรด / ต่ออายุแพ็กเกจ</h1>
+        <div class="text-muted small">
+            เลือกแพ็กเกจที่ต้องการ แล้วชำระผ่าน PromptPay · รอผู้ดูแลอนุมัติสลิป
+        </div>
+    </div>
+    <a href="{% tenant_url 'accounting:dashboard' %}" class="btn btn-outline-secondary btn-sm">← กลับ Dashboard</a>
+</div>
+
+{% if current_package %}
+<div class="alert {% if is_locked %}alert-danger{% elif in_grace or needs_warning %}alert-warning{% else %}alert-info{% endif %}">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+            แพ็กเกจปัจจุบัน: <strong>{{ current_package.name }}</strong>
+            {% if current_is_free_tier %}
+            <span class="badge bg-secondary ms-1">ทดลองใช้</span>
+            {% endif %}
+            {% if expiry_date %}
+            · ใช้ได้ถึง {{ expiry_date|date:"d/m/Y" }}
+            {% endif %}
+            {% if days_left is not None and days_left >= 0 %}
+            · เหลือ {{ days_left }} วัน
+            {% endif %}
+            {% if in_grace %}
+            · <strong>ช่วงผ่อนผัน (เลือกแพ็กเกจใหม่ได้)</strong>
+            {% endif %}
+            {% if is_locked %}
+            · <strong>ถูกล็อกแล้ว — กรุณาอัปเกรดเพื่อใช้งานต่อ</strong>
+            {% endif %}
+        </div>
+        {% if in_choice_window %}
+        <span class="badge text-bg-dark align-self-center">ช่วงเลือกแพ็กเกจใหม่</span>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% if pending_payment %}
+<div class="alert alert-warning border-warning">
+    <strong>รออนุมัติสลิป</strong>
+    — แพ็กเกจ {{ pending_payment.package.name }}
+    · ยอด {{ pending_payment.amount|currency }}
+    · ส่งเมื่อ {{ pending_payment.submitted_at|date:"d/m/Y H:i"|default:"-" }}
+    <div class="mt-2">
+        <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:package_payment' pending_payment.package_id %}">ดูรายละเอียดการชำระ</a>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-3">
+{% for card in package_cards %}
+    {% with pkg=card.package %}
+    <div class="col-md-4">
+        <div class="card panel h-100 {% if card.is_current %}border-success{% elif pkg.is_featured %}border-primary{% endif %}">
+            <div class="card-body d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="small text-muted">{{ pkg.tagline|default:"แพ็กเกจ" }}</div>
+                        <h3 class="h5 mb-0">{{ pkg.name }}</h3>
+                    </div>
+                    {% if card.is_current %}
+                    <span class="badge bg-success">ปัจจุบัน</span>
+                    {% elif pkg.is_featured %}
+                    <span class="badge bg-primary">แนะนำ</span>
+                    {% endif %}
+                </div>
+                <div class="fs-4 fw-bold mb-1">
+                    {% if pkg.is_free_tier %}
+                    ฟรี
+                    {% elif card.billing %}
+                    {{ card.billing.amount|currency }}
+                    <span class="fs-6 fw-normal text-muted">บาท</span>
+                    {% else %}
+                    {{ pkg.price_label|default:pkg.name }}
+                    {% endif %}
+                </div>
+                {% if card.billing and card.billing.is_upgrade_diff %}
+                <div class="small text-primary mb-2">{{ card.billing.label }}</div>
+                {% elif pkg.price_note %}
+                <div class="small text-muted mb-2">{{ pkg.price_note }}</div>
+                {% endif %}
+                <p class="small text-muted">{{ pkg.description }}</p>
+                <ul class="small mb-3">
+                    {% for item in pkg.highlight_features %}
+                    <li>{{ item }}</li>
+                    {% empty %}
+                    <li>{{ pkg.feature_keys|length }} ฟีเจอร์</li>
+                    <li>ผู้ใช้สูงสุด {{ pkg.effective_max_users }} คน</li>
+                    {% endfor %}
+                </ul>
+                <div class="mt-auto">
+                    {% if pkg.is_free_tier %}
+                    <button type="button" class="btn btn-outline-secondary w-100" disabled title="{{ card.block_reason }}">
+                        ใช้ได้เฉพาะตอนสมัครครั้งแรก
+                    </button>
+                    {% elif not card.allowed %}
+                    <button type="button" class="btn btn-outline-secondary w-100" disabled title="{{ card.block_reason }}">
+                        เลือกไม่ได้ตอนนี้
+                    </button>
+                    <div class="small text-danger mt-1">{{ card.block_reason }}</div>
+                    {% elif card.is_current and not in_choice_window %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="renew">
+                        <input type="hidden" name="package_id" value="{{ pkg.id }}">
+                        <button type="submit" class="btn btn-outline-primary w-100">🔄 ต่ออายุแพ็กเกจนี้</button>
+                    </form>
+                    {% else %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change">
+                        <input type="hidden" name="package_id" value="{{ pkg.id }}">
+                        <button type="submit" class="btn {% if card.is_upgrade %}btn-warning{% else %}btn-primary{% endif %} w-100">
+                            {% if card.is_upgrade %}⬆️ อัปเกรด{% elif card.is_downgrade %}เปลี่ยนแพ็กเกจ{% else %}เลือกแพ็กเกจนี้{% endif %}
+                        </button>
+                    </form>
+                    {% endif %}
+                    {% if card.allowed and not pkg.is_free_tier %}
+                    <form method="post" class="mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="quotation">
+                        <input type="hidden" name="package_id" value="{{ pkg.id }}">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">📄 ขอใบเสนอราคา</button>
+                    </form>
+                    {% endif %}
+                    {% if user.is_superuser and card.allowed and not pkg.is_free_tier %}
+                    <form method="post" class="mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change">
+                        <input type="hidden" name="package_id" value="{{ pkg.id }}">
+                        <input type="hidden" name="apply_now" value="1">
+                        <button type="submit" class="btn btn-sm btn-outline-dark w-100"
+                                onclick="return confirm('Superuser: ใช้แพ็กเกจ {{ pkg.name }} ทันทีโดยไม่ชำระเงิน?')">
+                            ⚡ Apply ทันที (Admin)
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endwith %}
+{% empty %}
+    <div class="col-12">
+        <div class="alert alert-secondary mb-0">ยังไม่มีแพ็กเกจที่เปิดใช้งาน</div>
+    </div>
+{% endfor %}
+</div>
+{% endblock %}

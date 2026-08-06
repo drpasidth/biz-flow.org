@@ -24,69 +24,99 @@
 
 <div class="card panel">
     <div class="card-body p-4">
-        <form method="post">
+        {% if form.errors %}
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold mb-1">ไม่สามารถบันทึกได้ — สาเหตุ:</div>
+            <ul class="mb-0 ps-3">
+                {% for item in form.error_summary %}
+                <li>{{ item }}</li>
+                {% empty %}
+                <li>ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบช่องที่มีข้อความสีแดง</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        <form method="post" novalidate>
             {% csrf_token %}
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label">แบบฟอร์ม</label>
                     {{ form.form_type }}
+                    {% if form.form_type.errors %}<div class="text-danger small mt-1">{{ form.form_type.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">วันที่หนังสือรับรอง</label>
                     {{ form.certificate_date }}
+                    {% if form.certificate_date.errors %}<div class="text-danger small mt-1">{{ form.certificate_date.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">วันที่จ่ายเงิน</label>
                     {{ form.payment_date }}
+                    {% if form.payment_date.errors %}<div class="text-danger small mt-1">{{ form.payment_date.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">เลขที่หนังสือรับรอง</label>
-                    <input type="text" class="form-control" value="{% if certificate %}{{ certificate.certificate_no }}{% else %}จะออกเลขอัตโนมัติเมื่อบันทึก{% endif %}" readonly>
+                    <label class="form-label">เลขที่หนังสือรับรอง / ลำดับที่</label>
+                    {{ form.certificate_no }}
+                    {% if form.certificate_no.errors %}
+                    <div class="text-danger small mt-1">{{ form.certificate_no.errors|striptags }}</div>
+                    {% endif %}
+                    <div class="form-text">รูปแบบ <code>mm-xxx</code> เช่น 07-001 — รันนิ่งอัตโนมัติต่อเดือน แก้ทับได้ ห้ามซ้ำในเดือนเดียวกัน</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">ประเภทเงินได้ <span class="text-danger">*</span></label>
                     {{ form.income_type }}
+                    {% if form.income_type.errors %}<div class="text-danger small mt-1">{{ form.income_type.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-6" id="income_description_wrap" style="display:none;">
                     <label class="form-label">ระบุอื่น ๆ <span class="text-danger">*</span></label>
                     {{ form.income_description }}
+                    {% if form.income_description.errors %}<div class="text-danger small mt-1">{{ form.income_description.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">อัตราภาษี (%)</label>
                     {{ form.tax_rate }}
+                    {% if form.tax_rate.errors %}<div class="text-danger small mt-1">{{ form.tax_rate.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">จำนวนเงินที่จ่าย</label>
                     {{ form.gross_amount }}
+                    {% if form.gross_amount.errors %}<div class="text-danger small mt-1">{{ form.gross_amount.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">ภาษีที่หักและนำส่ง</label>
                     {{ form.withheld_amount }}
+                    {% if form.withheld_amount.errors %}<div class="text-danger small mt-1">{{ form.withheld_amount.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-12"><hr></div>
                 <div class="col-md-6">
                     <label class="form-label">ผู้จ่ายเงิน</label>
                     {{ form.payer_name }}
+                    {% if form.payer_name.errors %}<div class="text-danger small mt-1">{{ form.payer_name.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">เลขประจำตัวผู้เสียภาษีผู้จ่าย</label>
                     {{ form.payer_tax_id }}
+                    {% if form.payer_tax_id.errors %}<div class="text-danger small mt-1">{{ form.payer_tax_id.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-12">
                     <label class="form-label">ที่อยู่ผู้จ่าย</label>
                     {{ form.payer_address }}
+                    {% if form.payer_address.errors %}<div class="text-danger small mt-1">{{ form.payer_address.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">ผู้ถูกหักภาษี ณ ที่จ่าย</label>
                     {{ form.payee_name }}
+                    {% if form.payee_name.errors %}<div class="text-danger small mt-1">{{ form.payee_name.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">เลขประจำตัวผู้เสียภาษีผู้ถูกหัก</label>
                     {{ form.payee_tax_id }}
+                    {% if form.payee_tax_id.errors %}<div class="text-danger small mt-1">{{ form.payee_tax_id.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-12">
                     <label class="form-label">ที่อยู่ผู้ถูกหัก</label>
                     {{ form.payee_address }}
+                    {% if form.payee_address.errors %}<div class="text-danger small mt-1">{{ form.payee_address.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-12">
                     <label class="form-label fw-semibold">ผู้จ่ายเงิน / เงื่อนไขการออกหนังสือรับรอง</label>
@@ -100,6 +130,7 @@
                             </div>
                             {% endfor %}
                         </div>
+                        {% if form.payer_condition.errors %}<div class="text-danger small mt-2">{{ form.payer_condition.errors|striptags }}</div>{% endif %}
                         <div class="mt-2 small text-muted">
                             <strong>หัก ณ ที่จ่าย</strong> = ผู้จ่ายหักภาษี ณ ที่จ่าย &nbsp;|&nbsp;
                             <strong>ออกให้ตลอดไป</strong> = ออกหนังสือรับรองทุกครั้ง &nbsp;|&nbsp;
@@ -192,6 +223,38 @@
     }
     grossInput.addEventListener('input', calcWht);
     rateInput.addEventListener('input', calcWht);
+
+    // Auto-suggest mm-xxx when certificate date month changes (unless user overwrote)
+    const dateInput = document.getElementById('id_certificate_date');
+    const noInput = document.getElementById('id_certificate_no');
+    const nextNoUrl = '{% tenant_url "accounting:wht_next_certificate_no" %}';
+    let lastAutoNo = (noInput && noInput.value) ? noInput.value.trim() : '';
+    let userEditedNo = {% if certificate %}true{% else %}false{% endif %};
+    if (noInput) {
+        noInput.addEventListener('input', function () {
+            userEditedNo = true;
+        });
+    }
+    async function refreshSuggestedNo() {
+        if (!dateInput || !noInput || !dateInput.value) return;
+        if (userEditedNo && noInput.value.trim() && noInput.value.trim() !== lastAutoNo) return;
+        try {
+            const res = await fetch(nextNoUrl + '?date=' + encodeURIComponent(dateInput.value), {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data.certificate_no) {
+                noInput.value = data.certificate_no;
+                lastAutoNo = data.certificate_no;
+                userEditedNo = false;
+            }
+        } catch (e) { /* ignore */ }
+    }
+    if (dateInput) {
+        dateInput.addEventListener('change', refreshSuggestedNo);
+    }
 })();
 </script>
 {% endblock %}

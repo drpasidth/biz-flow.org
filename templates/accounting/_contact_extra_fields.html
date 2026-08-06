@@ -1,0 +1,39 @@
+{# Shared contact email / Line / bank fields. Optional: id_prefix, email, line_id, bank_* #}
+<div class="col-md-6">
+    <label class="form-label fw-semibold" {% if id_prefix %}for="{{ id_prefix }}Email"{% endif %}>Email</label>
+    <input type="email" name="email" {% if id_prefix %}id="{{ id_prefix }}Email"{% endif %}
+           class="form-control" placeholder="name@example.com" value="{{ email|default:'' }}">
+</div>
+<div class="col-md-6">
+    <label class="form-label fw-semibold" {% if id_prefix %}for="{{ id_prefix }}LineId"{% endif %}>Line ID</label>
+    <input type="text" name="line_id" {% if id_prefix %}id="{{ id_prefix }}LineId"{% endif %}
+           class="form-control" placeholder="Line ID" value="{{ line_id|default:'' }}">
+</div>
+<div class="col-12">
+    <div class="fw-semibold mb-1">Bank Information</div>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label" {% if id_prefix %}for="{{ id_prefix }}BankName"{% endif %}>Bank</label>
+            <input type="text" name="bank_name" {% if id_prefix %}id="{{ id_prefix }}BankName"{% endif %}
+                   class="form-control" placeholder="เช่น กสิกรไทย / Bangkok Bank" value="{{ bank_name|default:'' }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" {% if id_prefix %}for="{{ id_prefix }}BankAccountName"{% endif %}>Account Name</label>
+            <input type="text" name="bank_account_name" {% if id_prefix %}id="{{ id_prefix }}BankAccountName"{% endif %}
+                   class="form-control" placeholder="ชื่อบัญชี" value="{{ bank_account_name|default:'' }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" {% if id_prefix %}for="{{ id_prefix }}BankAccountNumber"{% endif %}>Account Number</label>
+            <input type="text" name="bank_account_number" {% if id_prefix %}id="{{ id_prefix }}BankAccountNumber"{% endif %}
+                   class="form-control" placeholder="เลขบัญชี" value="{{ bank_account_number|default:'' }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" {% if id_prefix %}for="{{ id_prefix }}BankAccountType"{% endif %}>Account Type</label>
+            <select name="bank_account_type" {% if id_prefix %}id="{{ id_prefix }}BankAccountType"{% endif %} class="form-select">
+                <option value="" {% if not bank_account_type %}selected{% endif %}>—</option>
+                <option value="saving" {% if bank_account_type == 'saving' %}selected{% endif %}>Saving</option>
+                <option value="current" {% if bank_account_type == 'current' %}selected{% endif %}>Current</option>
+            </select>
+        </div>
+    </div>
+</div>

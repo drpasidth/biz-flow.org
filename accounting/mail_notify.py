@@ -4,14 +4,14 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, get_connection, send_mail
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
 
 def get_package_signup_notify_emails():
-    """Collect notify recipients: AppSetting, env, and active superusers with email."""
+    """Notify recipients: AppSetting.notify_email + active superusers with email only."""
     recipients = []
     env_email = getattr(settings, 'PACKAGE_SIGNUP_NOTIFY_EMAIL', '') or ''
     if env_email.strip():
@@ -28,18 +28,135 @@ def get_package_signup_notify_emails():
         .exclude(email='')
         .values_list('email', flat=True)
     )
-    # unique, preserve order
     seen = set()
     unique = []
     for email in recipients:
-        key = email.lower()
-        if email and key not in seen:
+        key = (email or '').strip().lower()
+        if email and key and key not in seen:
             seen.add(key)
-            unique.append(email)
+            unique.append(email.strip())
     return unique
 
 
-def notify_superusers_package_signup(*, user, tenant, package, request=None):
+def platform_smtp_configured(app=None):
+    if app is None:
+        try:
+            from .models import AppSetting
+            app = AppSetting.get_singleton()
+        except Exception:
+            return False
+    username = (getattr(app, 'smtp_username', '') or '').strip()
+    password = ''.join((getattr(app, 'smtp_password', '') or '').split())
+    return bool(username and password)
+
+
+def get_platform_mail_connection(app=None):
+    """SMTP for platform/admin emails (signup, contact, expiry digest)."""
+    if app is None:
+        try:
+            from .models import AppSetting
+            app = AppSetting.get_singleton()
+        except Exception:
+            app = None
+    if not platform_smtp_configured(app):
+        return None
+    use_ssl = bool(getattr(app, 'smtp_use_ssl', False))
+    use_tls = bool(getattr(app, 'smtp_use_tls', True)) and not use_ssl
+    password = ''.join((app.smtp_password or '').split())
+    return get_connection(
+        backend='django.core.mail.backends.smtp.EmailBackend',
+        host=(app.smtp_host or 'smtp.gmail.com').strip(),
+        port=int(app.smtp_port or (465 if use_ssl else 587)),
+        username=(app.smtp_username or '').strip(),
+        password=password,
+        use_tls=use_tls,
+        use_ssl=use_ssl,
+        fail_silently=False,
+        timeout=30,
+    )
+
+
+def get_platform_from_email(app=None):
+    if app is None:
+        try:
+            from .models import AppSetting
+            app = AppSetting.get_singleton()
+        except Exception:
+            app = None
+    if app is None:
+        return getattr(settings, 'DEFAULT_FROM_EMAIL', None) or 'noreply@biz-flow.org'
+    return (
+        (app.smtp_from_email or '').strip()
+        or (app.smtp_username or '').strip()
+        or (app.notify_email or '').strip()
+        or getattr(settings, 'DEFAULT_FROM_EMAIL', None)
+        or 'noreply@biz-flow.org'
+    )
+
+
+def send_platform_mail(*, subject, message, recipient_list, html_message=None, reply_to=None, fail_silently=False):
+    """Send via AppSetting SMTP when configured; else Django default EMAIL_*."""
+    recipients = [e for e in (recipient_list or []) if e]
+    if not recipients:
+        return False
+    connection = get_platform_mail_connection()
+    from_email = get_platform_from_email()
+    try:
+        if html_message or reply_to:
+            msg = EmailMultiAlternatives(
+                subject=subject,
+                body=message,
+                from_email=from_email,
+                to=recipients,
+                connection=connection,
+                reply_to=[reply_to] if reply_to else None,
+            )
+            if html_message:
+                msg.attach_alternative(html_message, 'text/html')
+            msg.send(fail_silently=fail_silently)
+        else:
+            send_mail(
+                subject=subject,
+                message=message,
+                from_email=from_email,
+                recipient_list=recipients,
+                fail_silently=fail_silently,
+                connection=connection,
+            )
+        return True
+    except Exception:
+        logger.exception('Platform mail failed subject=%s to=%s', subject, recipients)
+        if fail_silently:
+            return False
+        raise
+
+
+def send_platform_smtp_test(*, to_email):
+    """Returns (ok, detail)."""
+    to_email = (to_email or '').strip()
+    if not to_email:
+        return False, 'กรุณาระบุอีเมลปลายทางสำหรับทดสอบ'
+    if not platform_smtp_configured():
+        return False, 'ยังไม่ได้ตั้งค่า SMTP Username / App Password ของระบบ (เฉพาะ Superuser)'
+    from .models import AppSetting
+    app = AppSetting.get_singleton()
+    subject = '[Biz-Flow] ทดสอบ SMTP ระบบ (Super Admin)'
+    body = (
+        f'ทดสอบส่งอีเมลจากตั้งค่าระบบสำเร็จ\n\n'
+        f'Host: {app.smtp_host}\n'
+        f'Port: {app.smtp_port}\n'
+        f'Username: {app.smtp_username}\n'
+        f'From: {get_platform_from_email(app)}\n'
+        f'Notify: {app.notify_email or "-"}\n'
+    )
+    try:
+        send_platform_mail(subject=subject, message=body, recipient_list=[to_email])
+        return True, f'ส่งอีเมลทดสอบไปที่ {to_email} สำเร็จ'
+    except Exception as exc:
+        return False, f'ส่งไม่สำเร็จ: {exc}'
+
+
+def notify_superusers_package_signup(*, user, tenant, package, request=None, company_setting=None):
     """Email superusers that a new package signup needs approval."""
     recipients = get_package_signup_notify_emails()
     if not recipients:
@@ -55,30 +172,51 @@ def notify_superusers_package_signup(*, user, tenant, package, request=None):
     if not site_url:
         site_url = 'https://biz-flow.org'
     tenants_url = f'{site_url}/tenants/'
+    applicants_url = f'{site_url}/applicants/'
     package_name = package.name if package else '-'
     trial_days = getattr(package, 'trial_days', None) or 0
-    subject = f'[Biz-Flow] คำขอสมัครแพ็กเกจใหม่ — {tenant.name}'
+    profile = getattr(user, 'profile', None)
+    phone = getattr(profile, 'phone', '') or '-'
+    company_name = tenant.name
+    address = ''
+    tax_id = ''
+    if company_setting is None:
+        try:
+            company_setting = getattr(tenant, 'company_setting', None)
+        except Exception:
+            company_setting = None
+    if company_setting:
+        company_name = company_setting.company_name or company_name
+        address = company_setting.address or ''
+        tax_id = company_setting.tax_id or ''
+    applicant = ' '.join(
+        part for part in [(user.first_name or '').strip(), (user.last_name or '').strip()] if part
+    ) or (user.email or user.username)
+    note = (getattr(tenant, 'signup_note', None) or '').strip() or '-'
+
+    subject = f'[Biz-Flow] บริษัท {company_name} สมัครแพ็กเกจ {package_name}'
     body = (
-        f'มีผู้สมัครแพ็กเกจใหม่ รอการอนุมัติ\n\n'
-        f'บริษัท/Tenant: {tenant.name}\n'
-        f'Slug: {tenant.slug}\n'
+        f'มีบริษัทสมัครแพ็กเกจมาแล้ว รอการอนุมัติ\n\n'
+        f'บริษัท: {company_name}\n'
         f'แพ็กเกจ: {package_name}'
         + (f' (ทดลองใช้ {trial_days} วัน)' if trial_days else '')
         + f'\n'
+        f'Tenant slug: {tenant.slug}\n'
+        f'ที่อยู่ (ใบกำกับภาษี):\n{address or "-"}\n'
+        f'เลขประจำตัวผู้เสียภาษี: {tax_id or "-"}\n'
+        f'ชื่อ-นามสกุลผู้สมัคร: {applicant}\n'
+        f'ชื่อผู้ใช้ (ล็อกอิน): {user.username}\n'
         f'อีเมลผู้สมัคร: {user.email or user.username}\n'
-        f'เบอร์โทร: {getattr(getattr(user, "profile", None), "phone", "") or "-"}\n'
+        f'เบอร์โทร: {phone}\n'
+        f'หมายเหตุ: {note}\n'
         f'สถานะ: รออนุมัติ (Tenant ยังปิดใช้งาน)\n\n'
-        f'กรุณาเข้าไปอนุมัติที่:\n{tenants_url}\n'
-        f'กดปุ่ม "อนุมัติ" เพื่อเปิดใช้งาน Tenant\n'
+        f'ดูรายการผู้สมัคร: {applicants_url}\n'
+        f'อนุมัติที่: {tenants_url}\n'
+        f'กดปุ่ม "อนุมัติ" เพื่อเปิดใช้งาน Tenant\n\n'
+        f'หมายเหตุ: อีเมลนี้เป็นอีเมลอัตโนมัติ ไม่ต้องตอบกลับ\n'
     )
     try:
-        send_mail(
-            subject=subject,
-            message=body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
-            recipient_list=recipients,
-            fail_silently=False,
-        )
+        send_platform_mail(subject=subject, message=body, recipient_list=recipients)
         logger.info('Package signup notify sent to %s for tenant %s', recipients, tenant.slug)
         return True
     except Exception:
@@ -86,28 +224,67 @@ def notify_superusers_package_signup(*, user, tenant, package, request=None):
         return False
 
 
-def notify_applicant_tenant_approved(*, user, tenant):
-    """Optional: email applicant when tenant is approved."""
+def notify_applicant_signup_received(*, user, tenant, package=None):
+    """Thank applicant and tell them to wait for admin approval."""
     to_email = (user.email or '').strip()
     if not to_email:
         return False
-    site_url = getattr(settings, 'SITE_URL', 'https://biz-flow.org').rstrip('/')
-    login_url = f'{site_url}/login/'
-    subject = f'[Biz-Flow] อนุมัติบัญชีแล้ว — {tenant.name}'
+    company_name = tenant.name
+    try:
+        cs = getattr(tenant, 'company_setting', None)
+        if cs and cs.company_name:
+            company_name = cs.company_name
+    except Exception:
+        pass
+    package_name = package.name if package else (tenant.package.name if tenant.package_id else 'Starter')
+    subject = f'[Biz-Flow] ได้รับคำขอสมัครใช้งานแล้ว — {company_name}'
     body = (
-        f'บัญชีของคุณได้รับการอนุมัติแล้ว\n\n'
-        f'Tenant: {tenant.name}\n'
-        f'URL: {site_url}/{tenant.slug}/\n\n'
-        f'เข้าสู่ระบบได้ที่: {login_url}\n'
+        f'เรียน คุณ{" ".join(p for p in [user.first_name, user.last_name] if p).strip() or to_email}\n\n'
+        f'ขอบคุณที่สนใจในโปรแกรม Biz-Flow\n\n'
+        f'คำขอของคุณได้ถูกส่งให้แอดมินแล้ว กรุณารออนุมัติ\n'
+        f'เมื่ออนุมัติแล้วจะมีอีเมลแจ้งกลับ\n\n'
+        f'รายละเอียดคำขอ\n'
+        f'- บริษัท: {company_name}\n'
+        f'- แพ็กเกจ: {package_name}\n'
+        f'- ชื่อผู้ใช้ (ล็อกอิน): {user.username}\n'
+        f'- อีเมล: {to_email}\n\n'
+        f'หมายเหตุ: อีเมลนี้เป็นอีเมลอัตโนมัติ ไม่ต้องตอบกลับ\n'
     )
     try:
-        send_mail(
-            subject=subject,
-            message=body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
-            recipient_list=[to_email],
-            fail_silently=False,
-        )
+        send_platform_mail(subject=subject, message=body, recipient_list=[to_email])
+        logger.info('Signup received email sent to %s for tenant %s', to_email, tenant.slug)
+        return True
+    except Exception:
+        logger.exception('Failed to send signup-received email to %s', to_email)
+        return False
+
+
+def notify_applicant_tenant_approved(*, user, tenant):
+    """Email applicant when tenant is approved."""
+    to_email = (user.email or '').strip()
+    if not to_email:
+        return False
+    site_url = (getattr(settings, 'SITE_URL', '') or 'https://biz-flow.org').rstrip('/') or 'https://biz-flow.org'
+    login_url = f'{site_url}/login/'
+    company_name = tenant.name
+    try:
+        cs = getattr(tenant, 'company_setting', None)
+        if cs and cs.company_name:
+            company_name = cs.company_name
+    except Exception:
+        pass
+    subject = f'[Biz-Flow] อนุมัติบัญชีแล้ว — {company_name}'
+    body = (
+        f'เรียน คุณ{" ".join(p for p in [user.first_name, user.last_name] if p).strip() or to_email}\n\n'
+        f'บัญชีของคุณได้รับการอนุมัติแล้ว สามารถเข้าใช้งานได้ทันที\n\n'
+        f'บริษัท: {company_name}\n'
+        f'ชื่อผู้ใช้ (ล็อกอิน): {user.username}\n'
+        f'URL: {site_url}/{tenant.slug}/\n'
+        f'เข้าสู่ระบบได้ที่: {login_url}\n\n'
+        f'หมายเหตุ: อีเมลนี้เป็นอีเมลอัตโนมัติ ไม่ต้องตอบกลับ\n'
+    )
+    try:
+        send_platform_mail(subject=subject, message=body, recipient_list=[to_email])
         return True
     except Exception:
         logger.exception('Failed to send approval email to %s', to_email)
@@ -138,16 +315,17 @@ def get_tenant_user_emails(tenant):
 
 
 def _send_html_mail(*, subject, text_body, html_body, recipient_list, reply_to=None, connection=None, from_email=None):
-    from django.core.mail import EmailMultiAlternatives
     if not recipient_list:
         return False
     reply_list = None
     if reply_to:
         reply_list = [reply_to] if isinstance(reply_to, str) else list(reply_to)
+    if connection is None:
+        connection = get_platform_mail_connection()
     msg = EmailMultiAlternatives(
         subject=subject,
         body=text_body,
-        from_email=from_email or getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+        from_email=from_email or get_platform_from_email(),
         to=recipient_list,
         reply_to=reply_list,
         connection=connection,
@@ -378,7 +556,7 @@ def _package_detail_lines(tenant):
 
 
 def notify_tenant_package_expiry_warning(*, tenant, request=None):
-    """14-day (or less) warning before package expiry."""
+    """Warning when package expires in 60 days or less."""
     recipients = get_tenant_user_emails(tenant)
     if not recipients:
         logger.warning('Expiry warning skipped: no user emails for tenant %s', tenant.slug)
@@ -390,17 +568,18 @@ def notify_tenant_package_expiry_warning(*, tenant, request=None):
     subject = f'[Biz-Flow] แพ็กเกจใกล้หมดอายุ — เหลือ {info["days_left"]} วัน ({tenant.name})'
     text_body = (
         f'เรียน ผู้ใช้งาน {info["tenant_name"]}\n\n'
-        f'แพ็กเกจของคุณใกล้หมดอายุแล้ว\n\n'
+        f'แพ็กเกจของคุณใกล้หมดอายุแล้ว (เหลือน้อยกว่า 60 วัน)\n\n'
         f'แพ็กเกจปัจจุบัน: {info["package_name"]} ({info["package_code"]})\n'
         f'ราคา: {info["price_label"]} {info["price_note"]}\n'
         f'วันหมดอายุ: {info["expiry_date"]}\n'
         f'จำนวนวันที่เหลือ: {info["days_left"]} วัน\n'
         f'ระบบจะล็อกการใช้งานในวันที่: {info["lock_date"]} (นับจากวันหมดอายุ + 2 วัน เวลา 00:00 น.)\n\n'
-        f'ต่ออายุหรือเปลี่ยนแพ็กเกจได้ที่:\n{renew_url}\n'
+        f'ต่ออายุหรือเปลี่ยนแพ็กเกจได้ที่:\n{renew_url}\n\n'
+        f'หมายเหตุ: อีเมลนี้เป็นอีเมลอัตโนมัติ ไม่ต้องตอบกลับ\n'
     )
     html_body = f'''
     <div style="font-family:Segoe UI,Tahoma,sans-serif;line-height:1.6;color:#1f2937;">
-      <h2 style="color:#17385d;">แพ็กเกจใกล้หมดอายุ</h2>
+      <h2 style="color:#17385d;">แพ็กเกจใกล้หมดอายุ (&lt; 60 วัน)</h2>
       <p>เรียน ผู้ใช้งาน <strong>{info["tenant_name"]}</strong></p>
       <table style="border-collapse:collapse;margin:16px 0;">
         <tr><td style="padding:4px 12px 4px 0;color:#64748b;">แพ็กเกจปัจจุบัน</td>
@@ -423,6 +602,7 @@ def notify_tenant_package_expiry_warning(*, tenant, request=None):
            border-radius:8px;text-decoration:none;font-weight:600;">เปลี่ยนแพ็กเกจ</a>
       </p>
       <p style="color:#64748b;font-size:13px;">หรือเปิดลิงก์: {renew_url}</p>
+      <p style="color:#94a3b8;font-size:12px;">หมายเหตุ: อีเมลนี้เป็นอีเมลอัตโนมัติ ไม่ต้องตอบกลับ</p>
     </div>
     '''
     try:
@@ -433,6 +613,34 @@ def notify_tenant_package_expiry_warning(*, tenant, request=None):
         return True
     except Exception:
         logger.exception('Failed expiry warning for tenant %s', tenant.slug)
+        return False
+
+
+def notify_admin_expiring_applicants(*, items, request=None):
+    """Digest email to admins about tenants expiring within 60 days."""
+    recipients = get_package_signup_notify_emails()
+    if not recipients or not items:
+        return False
+    site = _site_url(request)
+    lines = []
+    for tenant, days, exp in items:
+        pkg = tenant.package.name if tenant.package_id else '-'
+        lines.append(
+            f'- {tenant.name} ({tenant.slug}) · {pkg} · หมดอายุ {exp.strftime("%d/%m/%Y") if exp else "-"} · เหลือ {days} วัน'
+        )
+    subject = f'[Biz-Flow] สรุปผู้สมัครใกล้หมดอายุ (<60 วัน) — {len(items)} ราย'
+    body = (
+        f'รายการ Tenant ที่แพ็กเกจเหลืออายุน้อยกว่า 60 วัน\n\n'
+        + '\n'.join(lines)
+        + f'\n\nดูรายการผู้สมัคร: {site}/applicants/\n'
+        f'จัดการ Tenants: {site}/tenants/\n\n'
+        f'หมายเหตุ: อีเมลนี้เป็นอีเมลอัตโนมัติ ไม่ต้องตอบกลับ\n'
+    )
+    try:
+        send_platform_mail(subject=subject, message=body, recipient_list=recipients)
+        return True
+    except Exception:
+        logger.exception('Failed admin expiring applicants digest')
         return False
 
 
@@ -508,13 +716,7 @@ def notify_superusers_renewal_request(*, user, tenant, package, request=None):
         f'อนุมัติโดยตั้งแพ็กเกจและรีเซ็ตช่วงทดลองใช้ที่:\n{tenants_url}\n'
     )
     try:
-        send_mail(
-            subject=subject,
-            message=body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
-            recipient_list=recipients,
-            fail_silently=False,
-        )
+        send_platform_mail(subject=subject, message=body, recipient_list=recipients)
         return True
     except Exception:
         logger.exception('Failed renewal request notify for tenant %s', tenant.slug)

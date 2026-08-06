@@ -12,7 +12,11 @@ class AccountForm(forms.ModelForm):
 class CustomerForm(forms.ModelForm):
     class Meta:
         model = Customer
-        fields = ['name', 'tax_id', 'branch_code', 'address', 'phone', 'credit_days']
+        fields = [
+            'name', 'tax_id', 'branch_code', 'address', 'phone', 'credit_days',
+            'email', 'line_id', 'bank_name', 'bank_account_name',
+            'bank_account_number', 'bank_account_type',
+        ]
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control'}),
             'tax_id': forms.TextInput(attrs={
@@ -29,6 +33,12 @@ class CustomerForm(forms.ModelForm):
             'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
             'phone': forms.TextInput(attrs={'class': 'form-control'}),
             'credit_days': forms.NumberInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@example.com'}),
+            'line_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Line ID'}),
+            'bank_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เช่น กสิกรไทย'}),
+            'bank_account_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'bank_account_number': forms.TextInput(attrs={'class': 'form-control'}),
+            'bank_account_type': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def clean_tax_id(self):
@@ -39,14 +49,21 @@ class CustomerForm(forms.ModelForm):
         return digits
 
     def clean_branch_code(self):
-        from .tax_compliance import normalize_branch_code
-        return normalize_branch_code(self.cleaned_data.get('branch_code'))
+        from .tax_compliance import resolve_contact_branch_code
+        return resolve_contact_branch_code(
+            self.data.get('branch_kind', ''),
+            self.cleaned_data.get('branch_code') or self.data.get('branch_code') or '',
+        )
 
 
 class SupplierForm(forms.ModelForm):
     class Meta:
         model = Supplier
-        fields = ['name', 'tax_id', 'branch_code', 'address', 'phone', 'credit_days']
+        fields = [
+            'name', 'tax_id', 'branch_code', 'address', 'phone', 'credit_days',
+            'email', 'line_id', 'bank_name', 'bank_account_name',
+            'bank_account_number', 'bank_account_type',
+        ]
         widgets = {
             'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อผู้จำหน่าย'}),
             'tax_id': forms.TextInput(attrs={
@@ -63,6 +80,12 @@ class SupplierForm(forms.ModelForm):
             'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'ที่อยู่'}),
             'phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เบอร์โทร'}),
             'credit_days': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'เครดิต (วัน)'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@example.com'}),
+            'line_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Line ID'}),
+            'bank_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เช่น กสิกรไทย'}),
+            'bank_account_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'bank_account_number': forms.TextInput(attrs={'class': 'form-control'}),
+            'bank_account_type': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def clean_tax_id(self):
@@ -73,8 +96,11 @@ class SupplierForm(forms.ModelForm):
         return digits
 
     def clean_branch_code(self):
-        from .tax_compliance import normalize_branch_code
-        return normalize_branch_code(self.cleaned_data.get('branch_code'))
+        from .tax_compliance import resolve_contact_branch_code
+        return resolve_contact_branch_code(
+            self.data.get('branch_kind', ''),
+            self.cleaned_data.get('branch_code') or self.data.get('branch_code') or '',
+        )
 
 
 class ProductForm(forms.ModelForm):
@@ -233,16 +259,59 @@ class PaymentForm(forms.Form):
 
 
 class WithholdingTaxCertificateForm(forms.ModelForm):
+    def __init__(self, *args, tenant=None, **kwargs):
+        self.tenant = tenant
+        super().__init__(*args, **kwargs)
+        if self.instance and getattr(self.instance, 'tenant_id', None) and not self.tenant:
+            self.tenant = self.instance.tenant
+        # Allow blank; clean() fills mm-xxx automatically
+        self.fields['certificate_no'].required = False
+        self.fields['form_type'].widget.attrs.update({'class': 'form-select'})
+        labels = {
+            'form_type': 'แบบฟอร์ม',
+            'certificate_date': 'วันที่หนังสือรับรอง',
+            'payment_date': 'วันที่จ่ายเงิน',
+            'certificate_no': 'เลขที่หนังสือรับรอง',
+            'income_type': 'ประเภทเงินได้',
+            'income_description': 'ระบุประเภทเงินได้อื่น ๆ',
+            'tax_rate': 'อัตราภาษี (%)',
+            'gross_amount': 'จำนวนเงินที่จ่าย',
+            'withheld_amount': 'ภาษีที่หักและนำส่ง',
+            'payer_name': 'ผู้จ่ายเงิน',
+            'payer_tax_id': 'เลขประจำตัวผู้เสียภาษีผู้จ่าย',
+            'payer_branch_code': 'รหัสสาขาผู้จ่าย',
+            'payer_address': 'ที่อยู่ผู้จ่าย',
+            'payee_name': 'ผู้ถูกหักภาษี ณ ที่จ่าย',
+            'payee_tax_id': 'เลขประจำตัวผู้เสียภาษีผู้ถูกหัก',
+            'payee_branch_code': 'รหัสสาขาผู้ถูกหัก',
+            'payee_address': 'ที่อยู่ผู้ถูกหัก',
+            'payer_condition': 'เงื่อนไขการออกหนังสือรับรอง',
+            'note': 'หมายเหตุ',
+            'show_signature': 'ลงลายเซ็นอิเล็กทรอนิกส์',
+            'show_stamp': 'ประทับตรายางบริษัท',
+        }
+        for name, label in labels.items():
+            if name in self.fields:
+                self.fields[name].label = label
+
     class Meta:
         model = WithholdingTaxCertificate
-        fields = ['form_type', 'certificate_date', 'payment_date', 'income_type', 'income_description',
-                  'tax_rate', 'gross_amount', 'withheld_amount',
-                  'payer_name', 'payer_tax_id', 'payer_branch_code', 'payer_address',
-                  'payee_name', 'payee_tax_id', 'payee_branch_code', 'payee_address',
-                  'payer_condition', 'note', 'show_signature', 'show_stamp']
+        fields = [
+            'form_type', 'certificate_date', 'payment_date', 'certificate_no',
+            'income_type', 'income_description',
+            'tax_rate', 'gross_amount', 'withheld_amount',
+            'payer_name', 'payer_tax_id', 'payer_branch_code', 'payer_address',
+            'payee_name', 'payee_tax_id', 'payee_branch_code', 'payee_address',
+            'payer_condition', 'note', 'show_signature', 'show_stamp',
+        ]
         widgets = {
             'certificate_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
             'payment_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
+            'certificate_no': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'เช่น 07-001 (เว้นว่าง = ออกอัตโนมัติ)',
+                'autocomplete': 'off',
+            }),
             'income_type': forms.Select(attrs={'class': 'form-select', 'id': 'id_income_type'}),
             'income_description': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ระบุประเภทเงินได้อื่น ๆ'}),
             'tax_rate': forms.NumberInput(attrs={'step': '0.01', 'class': 'form-control'}),
@@ -270,6 +339,43 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
             'show_stamp': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
+    def clean_certificate_no(self):
+        from .services import normalize_wht_certificate_no
+        return normalize_wht_certificate_no(self.cleaned_data.get('certificate_no'))
+
+    def clean(self):
+        cleaned = super().clean()
+        from .services import next_wht_certificate_no, wht_certificate_no_is_unique
+
+        cert_date = cleaned.get('certificate_date')
+        cert_no = (cleaned.get('certificate_no') or '').strip()
+        if not cert_no and cert_date and self.tenant:
+            cert_no = next_wht_certificate_no(self.tenant, cert_date)
+            cleaned['certificate_no'] = cert_no
+        if cert_no and cert_date and self.tenant:
+            exclude_pk = self.instance.pk if self.instance and self.instance.pk else None
+            if not wht_certificate_no_is_unique(self.tenant, cert_no, cert_date, exclude_pk=exclude_pk):
+                self.add_error(
+                    'certificate_no',
+                    f'เลขที่ {cert_no} ถูกใช้แล้วในเดือน {cert_date.month:02d}/{cert_date.year}',
+                )
+
+        income_type = cleaned.get('income_type') or ''
+        income_description = (cleaned.get('income_description') or '').strip()
+        if income_type == 'other' and not income_description:
+            self.add_error('income_description', 'กรุณาระบุประเภทเงินได้ เมื่อเลือก "อื่น ๆ"')
+
+        gross = cleaned.get('gross_amount')
+        withheld = cleaned.get('withheld_amount')
+        if gross is not None and gross < 0:
+            self.add_error('gross_amount', 'จำนวนเงินที่จ่ายต้องไม่ติดลบ')
+        if withheld is not None and withheld < 0:
+            self.add_error('withheld_amount', 'ภาษีที่หักต้องไม่ติดลบ')
+        if gross is not None and withheld is not None and withheld > gross:
+            self.add_error('withheld_amount', 'ภาษีที่หักต้องไม่เกินจำนวนเงินที่จ่าย')
+
+        return cleaned
+
     def clean_payer_tax_id(self):
         from .tax_compliance import soft_validate_thai_tax_id
         digits, err = soft_validate_thai_tax_id(self.cleaned_data.get('payer_tax_id'))
@@ -291,6 +397,19 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
     def clean_payee_branch_code(self):
         from .tax_compliance import normalize_branch_code
         return normalize_branch_code(self.cleaned_data.get('payee_branch_code'), length=5)
+
+    def error_summary(self):
+        """Human-readable list of validation reasons for UI alerts."""
+        items = []
+        for err in self.non_field_errors():
+            items.append(str(err))
+        for name, errors in self.errors.items():
+            if name == '__all__':
+                continue
+            label = self.fields[name].label if name in self.fields else name
+            for err in errors:
+                items.append(f'{label}: {err}')
+        return items
 
 
 class CompanySettingForm(forms.ModelForm):
@@ -319,7 +438,8 @@ class CompanySettingForm(forms.ModelForm):
             'theme_preset', 'sidebar_color', 'sidebar_text_color', 'screen_background_color',
             'panel_background_color', 'primary_color', 'table_header_color', 'accent_color',
             'ai_advisor_icon',
-            'delivery_note_color', 'billing_note_color', 'tax_invoice_color', 'receipt_color', 'customer_deposit_color',
+            'delivery_note_color', 'billing_note_color', 'tax_invoice_color', 'receipt_color',
+            'customer_deposit_color', 'payment_voucher_color', 'receipt_voucher_color', 'vendor_deposit_color',
             'job_costing_link_gl',
             'quotation_numbering_mode', 'invoice_numbering_mode', 'receipt_numbering_mode',
         ]
@@ -374,6 +494,9 @@ class CompanySettingForm(forms.ModelForm):
             'tax_invoice_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'receipt_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'customer_deposit_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
+            'payment_voucher_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
+            'receipt_voucher_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
+            'vendor_deposit_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'job_costing_link_gl': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'quotation_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
             'invoice_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
@@ -431,12 +554,29 @@ class CompanySettingForm(forms.ModelForm):
 
 
 class AppSettingForm(forms.ModelForm):
+    smtp_password = forms.CharField(
+        required=False,
+        label='SMTP App Password (ระบบ)',
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'เว้นว่างถ้าไม่ต้องการเปลี่ยน',
+            'autocomplete': 'new-password',
+        }),
+        help_text='App Password จาก Google Account — เว้นว่างเพื่อคงค่าเดิม',
+    )
+
     class Meta:
         model = AppSetting
         fields = [
             'app_title', 'app_title_en', 'app_subtitle', 'app_subtitle_en', 'notify_email',
+            'smtp_host', 'smtp_port', 'smtp_use_tls', 'smtp_use_ssl',
+            'smtp_username', 'smtp_password', 'smtp_from_email',
             'billing_company_name', 'billing_address', 'billing_tax_id',
+            'package_payment_qr_mode',
             'promptpay_id', 'promptpay_account_name',
+            'billing_bank_name', 'billing_bank_branch',
+            'billing_bank_account_no', 'billing_bank_account_name',
+            'billing_tenant', 'package_quotation_tenant',
             'contact_phone', 'contact_email', 'contact_website', 'contact_line', 'contact_hours',
             'rd_software_notice',
         ]
@@ -446,11 +586,24 @@ class AppSettingForm(forms.ModelForm):
             'app_subtitle': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'คำอธิบายสั้น (ภาษาไทย)'}),
             'app_subtitle_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'App Subtitle (English)'}),
             'notify_email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'admin@example.com'}),
+            'smtp_host': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'smtp.gmail.com'}),
+            'smtp_port': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 65535}),
+            'smtp_use_tls': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'smtp_use_ssl': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'smtp_username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'you@gmail.com', 'autocomplete': 'username'}),
+            'smtp_from_email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'optional from@company.com'}),
             'billing_company_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อบริษัทผู้รับชำระ'}),
             'billing_address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'ที่อยู่บริษัท'}),
             'billing_tax_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เลขประจำตัวผู้เสียภาษี 13 หลัก'}),
-            'promptpay_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '0xxxxxxxxx หรือเลขภาษี 13 หลัก'}),
+            'package_payment_qr_mode': forms.Select(attrs={'class': 'form-select'}),
+            'promptpay_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '0922648640'}),
             'promptpay_account_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อบัญชี PromptPay'}),
+            'billing_bank_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เช่น ธนาคารกสิกรไทย'}),
+            'billing_bank_branch': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'สาขา (ถ้ามี)'}),
+            'billing_bank_account_no': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เลขที่บัญชี'}),
+            'billing_bank_account_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อบัญชีตามธนาคาร'}),
+            'billing_tenant': forms.Select(attrs={'class': 'form-select'}),
+            'package_quotation_tenant': forms.Select(attrs={'class': 'form-select'}),
             'contact_phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '02-XXX-XXXX / 08X-XXX-XXXX'}),
             'contact_email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'contact@example.com'}),
             'contact_website': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://'}),
@@ -462,6 +615,28 @@ class AppSettingForm(forms.ModelForm):
                 'placeholder': 'ข้อความรับรองซอฟต์แวร์ตามมาตรฐานกรมสรรพากร (แสดงท้ายหน้า Home)',
             }),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['smtp_password'].initial = ''
+        from .models import Tenant
+        self.fields['billing_tenant'].queryset = Tenant.objects.order_by('name')
+        self.fields['billing_tenant'].required = False
+        self.fields['billing_tenant'].empty_label = '— เลือก Tenant ที่จะออกใบกำกับแพ็กเกจ —'
+        self.fields['package_quotation_tenant'].queryset = Tenant.objects.order_by('name')
+        self.fields['package_quotation_tenant'].required = False
+        self.fields['package_quotation_tenant'].empty_label = '— ใช้ Tenant ออกใบกำกับ (ค่าเริ่มต้น) —'
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        new_password = (self.cleaned_data.get('smtp_password') or '').strip()
+        if new_password:
+            instance.smtp_password = new_password
+        elif self.instance and self.instance.pk:
+            instance.smtp_password = self.instance.smtp_password
+        if commit:
+            instance.save()
+        return instance
 
 
 class EcommerceSettingForm(forms.ModelForm):

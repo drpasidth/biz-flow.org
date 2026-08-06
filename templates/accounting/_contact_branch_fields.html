@@ -1,0 +1,42 @@
+{# Branch type: Head Office / Branch / None. Optional: id_prefix, branch_kind, branch_code #}
+{% with kind=branch_kind|default:'head_office' %}
+<div class="col-12">
+    <label class="form-label fw-semibold d-block mb-2">สำนักงานใหญ่ / สาขา</label>
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+        <div class="form-check">
+            <input class="form-check-input contact-branch-kind" type="radio"
+                   name="branch_kind" value="head_office"
+                   {% if id_prefix %}id="{{ id_prefix }}BranchKindHq"{% endif %}
+                   {% if kind == 'head_office' %}checked{% endif %}>
+            <label class="form-check-label" {% if id_prefix %}for="{{ id_prefix }}BranchKindHq"{% endif %}>
+                Head Office (สำนักงานใหญ่)
+            </label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input contact-branch-kind" type="radio"
+                   name="branch_kind" value="branch"
+                   {% if id_prefix %}id="{{ id_prefix }}BranchKindBranch"{% endif %}
+                   {% if kind == 'branch' %}checked{% endif %}>
+            <label class="form-check-label" {% if id_prefix %}for="{{ id_prefix }}BranchKindBranch"{% endif %}>
+                Branch (สาขา)
+            </label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input contact-branch-kind" type="radio"
+                   name="branch_kind" value="none"
+                   {% if id_prefix %}id="{{ id_prefix }}BranchKindNone"{% endif %}
+                   {% if kind == 'none' %}checked{% endif %}>
+            <label class="form-check-label" {% if id_prefix %}for="{{ id_prefix }}BranchKindNone"{% endif %}>
+                None
+            </label>
+        </div>
+    </div>
+    <div class="mt-2 contact-branch-code-wrap" {% if kind != 'branch' %}style="display:none;"{% endif %}>
+        <label class="form-label" {% if id_prefix %}for="{{ id_prefix }}BranchCode"{% endif %}>รหัสสาขา (5 หลัก)</label>
+        <input type="text" name="branch_code" {% if id_prefix %}id="{{ id_prefix }}BranchCode"{% endif %}
+               class="form-control contact-branch-code" maxlength="5" inputmode="numeric"
+               placeholder="เช่น 00001" value="{% if kind == 'branch' %}{{ branch_code|default:'' }}{% endif %}">
+        <div class="form-text">สำนักงานใหญ่ใช้รหัส 00000 อัตโนมัติเมื่อเลือก Head Office</div>
+    </div>
+</div>
+{% endwith %}

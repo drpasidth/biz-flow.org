@@ -64,9 +64,17 @@
                         <span class="lang-en">{{ company_print.name_en }}</span>
                     </div>
                     <div class="col-4 small-label">
-                        <span class="lang-th">อ้างอิง</span><span class="lang-en">Reference</span><span class="lang-both-only">อ้างอิง / Reference</span>
+                        <span class="lang-th">ใบกำกับภาษี</span><span class="lang-en">Tax Invoice</span><span class="lang-both-only">ใบกำกับภาษี / Tax Invoice</span>
                     </div>
-                    <div class="col-8 small-value">{{ receipt.note|default:receipt.invoice.inv_no|default:'-' }}</div>
+                    <div class="col-8 small-value">{{ receipt.invoice.inv_no|default:receipt.note|default:'-' }}</div>
+                    <div class="col-4 small-label">
+                        <span class="lang-th">ชื่อโครงการ</span><span class="lang-en">Project</span><span class="lang-both-only">ชื่อโครงการ / Project</span>
+                    </div>
+                    <div class="col-8 small-value">{{ receipt.invoice.project_name|default:'—' }}</div>
+                    <div class="col-4 small-label">
+                        <span class="lang-th">หมายเลขอ้างอิง</span><span class="lang-en">Reference No.</span><span class="lang-both-only">หมายเลขอ้างอิง / Reference No.</span>
+                    </div>
+                    <div class="col-8 small-value">{{ receipt.invoice.reference_doc|default:'—' }}</div>
                 </div>
             </div>
         </div>
@@ -267,10 +275,10 @@
             <div class="col-6 text-center">
                 <div class="doc-sign-wrap">
                     <div class="doc-sign-images">
-                        {% if company_settings.signature_image and company_settings.show_signature_on_docs %}
+                        {% if show_doc_signature %}
                         <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
                         {% endif %}
-                        {% if company_settings.stamp_image and company_settings.show_stamp_on_docs %}
+                        {% if show_doc_stamp %}
                         <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
                         {% endif %}
                     </div>

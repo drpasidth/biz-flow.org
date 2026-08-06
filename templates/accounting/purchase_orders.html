@@ -45,6 +45,7 @@
                             <label class="form-label fw-semibold">เบอร์โทรศัพท์</label>
                             <input type="text" name="phone" class="form-control" value="{{ supplier_form.phone.value|default:'' }}">
                         </div>
+                        {% include 'accounting/_contact_branch_fields.html' with branch_code=supplier_form.branch_code.value %}
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">เครดิต (วัน)</label>
                             <input type="number" name="credit_days" class="form-control" min="0" value="{{ supplier_form.credit_days.value|default:'30' }}">
@@ -53,6 +54,7 @@
                             <label class="form-label fw-semibold">ที่อยู่</label>
                             <textarea name="address" class="form-control" rows="3">{{ supplier_form.address.value|default:'' }}</textarea>
                         </div>
+                        {% include 'accounting/_contact_extra_fields.html' with email=supplier_form.email.value line_id=supplier_form.line_id.value bank_name=supplier_form.bank_name.value bank_account_name=supplier_form.bank_account_name.value bank_account_number=supplier_form.bank_account_number.value bank_account_type=supplier_form.bank_account_type.value %}
                     </div>
                 </form>
             </div>
@@ -65,6 +67,11 @@
 </div>
 
 <div class="card panel p-4 mb-4">
+    {% if po_prefill %}
+    <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>กำลังคัดลอกจาก <strong>{{ po_prefill.source_no }}</strong> — ระบบยังไม่บันทึกเอกสารใหม่</span>
+    </div>
+    {% endif %}
     <h3>สร้างรายการสั่งซื้อ</h3>
     <form method="post" id="purchase-order-form" enctype="multipart/form-data">
         {% csrf_token %}
@@ -73,8 +80,8 @@
             <div class="col-md-3">
                 <label class="form-label">ประเภทเอกสาร</label>
                 <select name="doc_kind" id="poDocKind" class="form-select">
-                    <option value="purchase" selected>ใบสั่งซื้อ</option>
-                    <option value="hire">ใบสั่งจ้าง</option>
+                    <option value="purchase" {% if not po_prefill or po_prefill.doc_kind == 'purchase' %}selected{% endif %}>ใบสั่งซื้อ</option>
+                    <option value="hire" {% if po_prefill and po_prefill.doc_kind == 'hire' %}selected{% endif %}>ใบสั่งจ้าง</option>
                 </select>
             </div>
             <div class="col-md-5">
@@ -87,7 +94,8 @@
                                 data-code="{{ supplier.code }}"
                                 data-name="{{ supplier.name }}"
                                 data-tax="{{ supplier.tax_id }}"
-                                data-phone="{{ supplier.phone }}">
+                                data-phone="{{ supplier.phone }}"
+                                {% if po_prefill and supplier.id == po_prefill.supplier_id %}selected{% endif %}>
                             {{ supplier.code }} — {{ supplier.name }}
                         </option>
                     {% endfor %}
@@ -95,11 +103,11 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label">วันที่สั่งซื้อ</label>
-                <input type="date" name="pdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                <input type="date" name="pdate" class="form-control" value="{% if po_prefill %}{{ po_prefill.pdate }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" required>
             </div>
             <div class="col-md-2">
                 <label class="form-label">ครบกำหนด</label>
-                <input type="date" name="due_date" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                <input type="date" name="due_date" class="form-control" value="{% if po_prefill %}{{ po_prefill.due_date }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" required>
             </div>
             <div class="col-md-3">
                 <label class="form-label">การชำระ</label>
@@ -120,31 +128,35 @@
             </div>
             <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="use_vat" id="poUseVat" checked>
+                    <input class="form-check-input" type="checkbox" name="use_vat" id="poUseVat" {% if not po_prefill or po_prefill.use_vat %}checked{% endif %}>
                     <label class="form-check-label" for="poUseVat">มี VAT 7%</label>
                 </div>
             </div>
             <div class="col-md-3">
                 <label class="form-label">ประเภทราคา VAT</label>
                 <select name="vat_type" class="form-select">
-                    <option value="exclusive">Exclusive VAT (ราคาไม่รวม VAT)</option>
-                    <option value="inclusive">Inclusive VAT (ราคารวม VAT)</option>
+                    <option value="exclusive" {% if not po_prefill or po_prefill.vat_type == 'exclusive' %}selected{% endif %}>Exclusive VAT (ราคาไม่รวม VAT)</option>
+                    <option value="inclusive" {% if po_prefill and po_prefill.vat_type == 'inclusive' %}selected{% endif %}>Inclusive VAT (ราคารวม VAT)</option>
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label">ใบสั่งงาน (ถ้ามี)</label>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <label class="form-label mb-0 fw-semibold">เชื่อมโยงใบสั่งงาน</label>
+                    <a href="{% tenant_url 'accounting:job_orders' %}" target="_blank" class="btn btn-sm btn-outline-warning">เปิดหน้าใบสั่งงาน</a>
+                </div>
                 <select name="job_order_id" class="form-select">
                     <option value="">— ไม่ระบุงาน —</option>
                     {% for job in open_job_orders %}
-                    <option value="{{ job.id }}">{{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}</option>
+                    <option value="{{ job.id }}" {% if po_prefill and job.id == po_prefill.job_order_id %}selected{% endif %}>{{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}</option>
                     {% endfor %}
                 </select>
+                <div class="form-text">เลือกงานที่เปิดอยู่ เพื่อผูกต้นทุนซื้อเข้าใบสั่งงาน</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label">คลังรับสินค้า / Location <span class="text-danger">*</span></label>
                 <select name="warehouse_id" id="poWarehouseSelect" class="form-select" required>
                     {% for wh in warehouses %}
-                    <option value="{{ wh.id }}" {% if wh.is_default %}selected{% endif %}>
+                    <option value="{{ wh.id }}" {% if po_prefill %}{% if wh.id == po_prefill.warehouse_id %}selected{% endif %}{% else %}{% if wh.is_default %}selected{% endif %}{% endif %}>
                         {{ wh.code }} — {{ wh.name }}{% if wh.is_default %} (หลัก){% endif %}
                     </option>
                     {% empty %}
@@ -186,7 +198,7 @@
             </div>
             <div class="col-12">
                 <label class="form-label">หมายเหตุ</label>
-                <input type="text" name="note" class="form-control">
+                <input type="text" name="note" class="form-control" value="{% if po_prefill %}{{ po_prefill.note }}{% endif %}">
             </div>
             <div class="col-md-6">
                 <label class="form-label">แนบไฟล์ใบสั่งซื้อ</label>
@@ -219,6 +231,39 @@
                     </tr>
                 </thead>
                 <tbody>
+                {% if po_prefill_items %}
+                {% for row in po_prefill_items %}
+                    <tr>
+                        <td>
+                            <select name="product_id" class="form-select po-product-select">
+                                <option value="">-- ไม่ผูกสต็อค --</option>
+                                {% for product in products %}
+                                    <option value="{{ product.id }}"
+                                            data-cost="{{ product.cost }}"
+                                            data-unit="{{ product.unit|default:'' }}"
+                                            data-name="{{ product.name }}"
+                                            data-ptype="{{ product.product_type }}"
+                                            {% if row.product_id and product.id == row.product_id %}selected{% endif %}>
+                                        {{ product.code }} — {{ product.name }}{% if product.product_type == 'service' %} [บริการ]{% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td><input type="text" name="description" class="form-control" placeholder="รายละเอียด" value="{{ row.description }}"></td>
+                        <td><input type="number" step="0.01" name="qty" class="form-control" value="{{ row.qty }}"></td>
+                        <td>
+                            <select name="unit" class="form-select po-unit-select">
+                                <option value="">-- หน่วย --</option>
+                                {% for u in product_units %}
+                                <option value="{{ u.name }}" {% if row.unit and u.name == row.unit %}selected{% endif %}>{{ u.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td><input type="number" step="0.01" name="cost" class="form-control" value="{{ row.cost }}" placeholder="ต้นทุน/หน่วย"></td>
+                        <td><button type="button" class="btn btn-outline-danger btn-sm remove-po-row">ลบ</button></td>
+                    </tr>
+                {% endfor %}
+                {% else %}
                 {% for _ in line_count %}
                     <tr>
                         <td>
@@ -249,6 +294,7 @@
                         <td><button type="button" class="btn btn-outline-danger btn-sm remove-po-row">ลบ</button></td>
                     </tr>
                 {% endfor %}
+                {% endif %}
                 </tbody>
             </table>
         </div>

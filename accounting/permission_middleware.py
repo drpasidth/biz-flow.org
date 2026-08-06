@@ -20,7 +20,12 @@ class FeaturePermissionMiddleware:
             feature_key = resolve_url_feature(request)
             if feature_key:
                 action = resolve_request_action(request, getattr(request.resolver_match, 'url_name', ''))
-                if not user_has_feature_permission(user, tenant, feature_key, action):
+                feature_keys = feature_key if isinstance(feature_key, (list, tuple)) else (feature_key,)
+                allowed = any(
+                    user_has_feature_permission(user, tenant, key, action)
+                    for key in feature_keys
+                )
+                if not allowed:
                     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                         return HttpResponseForbidden('ไม่มีสิทธิ์เข้าถึงฟีเจอร์นี้')
                     return HttpResponseForbidden(

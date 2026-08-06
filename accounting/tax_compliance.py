@@ -20,6 +20,29 @@ def normalize_branch_code(value: str, *, length: int = 5, default: str = '00000'
     return digits.zfill(length)
 
 
+def resolve_contact_branch_code(branch_kind: str = '', branch_code: str = '', *, length: int = 5) -> str:
+    """
+    Map UI branch kind to stored branch_code:
+    - head_office -> 00000
+    - branch -> normalized code (empty if not provided)
+    - none / blank -> ''
+    """
+    kind = (branch_kind or '').strip().lower()
+    if kind in ('none', ''):
+        # Fallback: if only branch_code posted (legacy), keep normalizing it.
+        if not kind and (branch_code or '').strip():
+            return normalize_branch_code(branch_code, length=length, default='')
+        return ''
+    if kind in ('head_office', 'hq', 'headoffice'):
+        return '0' * length
+    digits = digits_only(branch_code)
+    if not digits:
+        return ''
+    if len(digits) > length:
+        digits = digits[-length:]
+    return digits.zfill(length)
+
+
 def branch_display_label(branch_code: str, *, length: int = 5) -> str:
     code = normalize_branch_code(branch_code, length=length, default='0' * length)
     if code == '0' * length:
