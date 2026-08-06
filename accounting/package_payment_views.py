@@ -51,8 +51,8 @@ def _tenant_access_ok(request, tenant):
         return False
     if request.user.is_superuser:
         return True
-    profile = getattr(request.user, 'profile', None)
-    return bool(profile and profile.tenant_id == tenant.id)
+    from .services import get_user_profile
+    return bool(get_user_profile(request.user, tenant))
 
 
 def _ensure_slip_storage_dir():

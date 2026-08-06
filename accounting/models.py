@@ -331,6 +331,17 @@ class Journal(models.Model):
     description = models.CharField(max_length=255)
     ref_type = models.CharField(max_length=50, default='manual')
     ref_id = models.CharField(max_length=50, blank=True)
+    # False = สมุดรายวันเสมือน (ยังไม่กระทบยอดบัญชี); True = ลงสมุดรายวันจริงแล้ว
+    is_posted = models.BooleanField(default=True, db_index=True, verbose_name='ลงสมุดจริงแล้ว')
+    posted_at = models.DateTimeField(null=True, blank=True, verbose_name='เวลา Post')
+    posted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='posted_journals', verbose_name='ผู้ Post',
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_journals', verbose_name='ผู้สร้าง',
+    )
 
     class Meta:
         ordering = ['-id']
@@ -524,7 +535,7 @@ class Product(models.Model):
     online_link_url = models.CharField(
         max_length=500, blank=True, default='',
         verbose_name='ลิงก์ Ecommerce',
-        help_text='เช่น ลิงก์ไปหน้า Software',
+        help_text='เช่น ลิงก์ไปหน้ารายละเอียดโปรแกรม/สินค้า',
     )
     online_link_label = models.CharField(
         max_length=120, blank=True, default='',
@@ -533,6 +544,11 @@ class Product(models.Model):
     online_link_label_en = models.CharField(
         max_length=120, blank=True, default='',
         verbose_name='ข้อความลิงก์ (EN)',
+    )
+    online_show_cart = models.BooleanField(
+        default=True,
+        verbose_name='แสดงจำนวนและปุ่มตะกร้า',
+        help_text='ถ้าปิดและมีลิงก์ จะเปิดเฉพาะลิงก์รายละเอียดโดยไม่ใส่ตะกร้าได้',
     )
     is_active = models.BooleanField(default=True)
 
@@ -657,6 +673,11 @@ class EcommerceSetting(models.Model):
     store_name = models.CharField(max_length=255, blank=True, default='')
     store_name_en = models.CharField(max_length=255, blank=True, default='')
     logo = models.ImageField(upload_to='ecommerce/', null=True, blank=True)
+    logo_height = models.PositiveSmallIntegerField(
+        default=36,
+        verbose_name='ความสูงโลโก้ (px)',
+        help_text='ความสูงโลโก้บนแถบหัวหน้าร้าน (แนะนำ 24–96)',
+    )
     brand_font = models.CharField(
         max_length=80, blank=True, default='Cormorant Garamond', choices=HERO_FONT_CHOICES,
     )
@@ -806,6 +827,11 @@ class EcommerceSetting(models.Model):
 
     about_title = models.CharField(max_length=255, blank=True, default='')
     about_title_en = models.CharField(max_length=255, blank=True, default='')
+    about_title_size = models.PositiveIntegerField(
+        default=34,
+        verbose_name='ขนาดหัวข้อ About (px)',
+        help_text='ขนาดตัวอักษรหัวข้อ About บนหน้าร้าน (แนะนำ 24–72)',
+    )
     about_text = models.TextField(blank=True, default='')
     about_text_en = models.TextField(blank=True, default='')
     contact_text = models.TextField(blank=True, default='')
@@ -932,6 +958,13 @@ class EcommerceSetting(models.Model):
             self.brand_font, self.brand_color, self.brand_size,
             default_font='Cormorant Garamond', default_color='#151515', default_size=28,
             min_size=12, max_size=72,
+        )
+
+    def get_about_title_style(self):
+        return self._get_text_style(
+            'Cormorant Garamond', '#151515', getattr(self, 'about_title_size', None) or 34,
+            default_font='Cormorant Garamond', default_color='#151515', default_size=34,
+            min_size=16, max_size=96,
         )
 
     def get_hero_title_style(self):
@@ -1565,6 +1598,32 @@ class ContactMessage(models.Model):
         return f'{self.name}: {self.subject or self.message[:40]}'
 
 
+class EcommerceContactMessage(models.Model):
+    """E-Shop visitor contact form submissions (per tenant)."""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='ecommerce_contact_messages',
+    )
+    name = models.CharField(max_length=120)
+    email = models.EmailField()
+    phone = models.CharField(max_length=40, blank=True, default='')
+    subject = models.CharField(max_length=200, blank=True, default='')
+    message = models.TextField()
+    is_read = models.BooleanField(default=False)
+    email_sent = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'ข้อความติดต่อ E-Shop'
+        verbose_name_plural = 'ข้อความติดต่อ E-Shop'
+        indexes = [
+            models.Index(fields=['tenant', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f'{self.tenant.slug}: {self.name} — {self.subject or self.message[:40]}'
+
+
 class TenantActivityLog(models.Model):
     """Tenant log book: users, chart of accounts, package renewals, important documents."""
     CATEGORY_USER = 'user'
@@ -1763,7 +1822,12 @@ class UserProfile(models.Model):
         (APPLICANT_ROLE_FIRM, 'สำนักงานบัญชี/นักบัญชีอิสระ'),
         (APPLICANT_ROLE_STUDENT, 'นักเรียน/นักศึกษา'),
     ]
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
+    # One user may belong to many tenants (superuser linked as admin of every tenant).
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='tenant_profiles',
+    )
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='user_profiles', null=True, blank=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='user', verbose_name='บทบาท')
     phone = models.CharField(max_length=30, blank=True, default='', verbose_name='เบอร์โทร')
@@ -1773,6 +1837,17 @@ class UserProfile(models.Model):
         verbose_name='บทบาทในบริษัท (ผู้สมัคร)',
     )
     onboarding_completed = models.BooleanField(default=True, verbose_name='กรอกข้อมูลสมัครครบแล้ว')
+
+    class Meta:
+        verbose_name = 'โปรไฟล์ผู้ใช้ Tenant'
+        verbose_name_plural = 'โปรไฟล์ผู้ใช้ Tenant'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'tenant'],
+                name='uniq_userprofile_user_tenant',
+                condition=models.Q(tenant__isnull=False),
+            ),
+        ]
 
     def __str__(self):
         return f'{self.user.username} - {self.tenant.name if self.tenant else "No Tenant"}'
@@ -1986,6 +2061,11 @@ class CompanySetting(models.Model):
         default=False,
         verbose_name='Job Costing เชื่อมโยงบัญชี',
         help_text='ถ้าเปิด ระบบจะบันทึกรายการบัญชีเมื่อเบิกวัตถุดิบ บันทึกค่าแรง และจัดสรรค่าโสหุ้ย',
+    )
+    virtual_journal_enabled = models.BooleanField(
+        default=False,
+        verbose_name='เปิดใช้สมุดรายวันเสมือน',
+        help_text='ถ้าเปิด รายการบัญชีจะลงสมุดเสมือนก่อน แล้ว Post ลง GL จริงทีหลัง — ถ้าปิด จะลงสมุดรายวันทั่วไปทันที',
     )
     NUMBERING_MODE_CHOICES = [('auto', 'อัตโนมัติ (Auto)'), ('manual', 'กำหนดเอง (Manual)')]
     quotation_numbering_mode = models.CharField(

@@ -154,7 +154,13 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">หน่วย</label>
-                            <input type="text" name="unit" id="editProductUnit" class="form-control">
+                            <select name="unit" id="editProductUnit" class="form-select">
+                                {% for unit in product_units %}
+                                <option value="{{ unit.name }}">{{ unit.name }}</option>
+                                {% empty %}
+                                <option value="ชิ้น">ชิ้น</option>
+                                {% endfor %}
+                            </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">ต้นทุน (บาท)</label>
@@ -564,7 +570,21 @@
             document.getElementById('editProductCode').textContent        = btn.dataset.code;
             document.getElementById('editProductId').value                = btn.dataset.id;
             document.getElementById('editProductName').value              = btn.dataset.name;
-            document.getElementById('editProductUnit').value              = btn.dataset.unit;
+            const unitSelect = document.getElementById('editProductUnit');
+            const unitValue = btn.dataset.unit || '';
+            if (unitSelect && unitValue) {
+                let matched = false;
+                for (const opt of unitSelect.options) {
+                    if (opt.value === unitValue) { matched = true; break; }
+                }
+                if (!matched) {
+                    const extra = document.createElement('option');
+                    extra.value = unitValue;
+                    extra.textContent = unitValue;
+                    unitSelect.appendChild(extra);
+                }
+                unitSelect.value = unitValue;
+            }
             document.getElementById('editProductCost').value              = btn.dataset.cost;
             document.getElementById('editProductPrice').value             = btn.dataset.price;
             document.getElementById('editProductPromoPrice').value        = btn.dataset.promoPrice || '0.00';

@@ -42,8 +42,24 @@
         {% else %}
             <small class="text-warning">⚠️ ยังไม่ได้เลือกปีงบประมาณ — ใช้ข้อมูลทั้งหมด</small>
         {% endif %}
+        {% if compare_enabled and compare_fy %}
+            <div class="small text-primary mt-1">เปรียบเทียบกับ: <strong>{{ compare_fy.year_label }}</strong> · %เปลี่ยนแปลง = (ปีนี้ − ปีก่อน) ÷ ปีก่อน × 100 (หลัก DBD / ถ้าปีก่อน = 0 แสดง N.M.)</div>
+        {% endif %}
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
+        <form method="post" class="d-flex align-items-center gap-2 flex-wrap">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="set_compare_fy">
+            <label class="form-label mb-0 small text-nowrap" for="compare_fy_id">เปรียบเทียบปี</label>
+            <select name="compare_fy_id" id="compare_fy_id" class="form-select form-select-sm" style="min-width:180px;" onchange="this.form.submit()">
+                <option value="">— ไม่เปรียบเทียบ —</option>
+                {% for fy in compare_fy_choices %}
+                <option value="{{ fy.id }}" {% if selected_compare_fy_id == fy.id %}selected{% endif %}>
+                    {{ fy.year_label }} ({{ fy.start_date|date:"Y" }}–{{ fy.end_date|date:"Y" }})
+                </option>
+                {% endfor %}
+            </select>
+        </form>
         <div class="btn-group" role="group" aria-label="Report mapping mode">
             <form method="post" class="d-inline">
                 {% csrf_token %}
@@ -128,13 +144,96 @@
     <div class="tab-pane fade" id="profit-loss-pane" role="tabpanel" aria-labelledby="profit-loss-tab" tabindex="0">
         <div class="panel p-3">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <h3 class="mb-0">งบกำไร-ขาดทุน</h3>
+                <h3 class="mb-0">งบกำไร-ขาดทุน{% if compare_enabled %} <span class="badge text-bg-primary">เปรียบเทียบ DBD</span>{% endif %}</h3>
                 <div class="d-flex gap-2 align-items-center">
                     <a href="{% tenant_url 'accounting:accounts' %}" class="btn btn-outline-success btn-sm">🎯 ตั้งงบประมาณ</a>
                     <a class="btn btn-outline-primary btn-sm" href="{% tenant_url 'accounting:export_income_statement_excel' %}">Export Excel</a>
                 </div>
             </div>
             <div class="table-responsive">
+                {% if compare_enabled %}
+                <table class="table align-middle mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>รหัส</th>
+                            <th>รายการ</th>
+                            <th class="text-end">{{ current_fy.year_label|default:"ปีปัจจุบัน" }}</th>
+                            <th class="text-end">{{ compare_fy.year_label }}</th>
+                            <th class="text-end">เพิ่มขึ้น(ลดลง)</th>
+                            <th class="text-end">%เปลี่ยนแปลง</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="table-success">
+                            <td colspan="2"><strong>รายได้</strong></td>
+                            <td class="text-end fw-bold">{{ revenue|currency }}</td>
+                            <td class="text-end fw-bold">{{ prior_revenue|currency }}</td>
+                            <td class="text-end fw-bold {% if yoy_revenue.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_revenue.change|signed_currency }}</td>
+                            <td class="text-end fw-bold">{{ yoy_revenue.pct|yoy_pct }}</td>
+                        </tr>
+                        {% for item in revenue_items %}
+                        <tr>
+                            <td class="text-muted ps-4" style="font-size:.85rem;">{{ item.code }}</td>
+                            <td class="ps-4" style="font-size:.85rem;">{{ item.name }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.balance|currency }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.prior_balance|currency }}</td>
+                            <td class="text-end {% if item.yoy_change >= 0 %}text-success{% else %}text-danger{% endif %}" style="font-size:.85rem;">{{ item.yoy_change|signed_currency }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.yoy_pct|yoy_pct }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="table-warning">
+                            <td colspan="2"><strong>ต้นทุนขาย (COGS)</strong></td>
+                            <td class="text-end fw-bold text-danger">{{ cogs|currency }}</td>
+                            <td class="text-end fw-bold">{{ prior_cogs|currency }}</td>
+                            <td class="text-end fw-bold {% if yoy_cogs.change <= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_cogs.change|signed_currency }}</td>
+                            <td class="text-end fw-bold">{{ yoy_cogs.pct|yoy_pct }}</td>
+                        </tr>
+                        {% for item in cogs_items %}
+                        <tr>
+                            <td class="text-muted ps-4" style="font-size:.85rem;">{{ item.code }}</td>
+                            <td class="ps-4" style="font-size:.85rem;">{{ item.name }}</td>
+                            <td class="text-end text-danger" style="font-size:.85rem;">{{ item.balance|currency }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.prior_balance|currency }}</td>
+                            <td class="text-end {% if item.yoy_change <= 0 %}text-success{% else %}text-danger{% endif %}" style="font-size:.85rem;">{{ item.yoy_change|signed_currency }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.yoy_pct|yoy_pct }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="table-light border-top border-2">
+                            <td colspan="2"><strong>กำไรขั้นต้น</strong></td>
+                            <td class="text-end fw-bold {% if gross_profit >= 0 %}text-success{% else %}text-danger{% endif %}">{{ gross_profit|currency }}</td>
+                            <td class="text-end fw-bold">{{ prior_gross_profit|currency }}</td>
+                            <td class="text-end fw-bold {% if yoy_gross_profit.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_gross_profit.change|signed_currency }}</td>
+                            <td class="text-end fw-bold">{{ yoy_gross_profit.pct|yoy_pct }}</td>
+                        </tr>
+                        <tr class="table-warning">
+                            <td colspan="2"><strong>ค่าใช้จ่าย</strong></td>
+                            <td class="text-end fw-bold text-danger">{{ expenses|currency }}</td>
+                            <td class="text-end fw-bold">{{ prior_expenses|currency }}</td>
+                            <td class="text-end fw-bold {% if yoy_expenses.change <= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_expenses.change|signed_currency }}</td>
+                            <td class="text-end fw-bold">{{ yoy_expenses.pct|yoy_pct }}</td>
+                        </tr>
+                        {% for item in expense_items %}
+                        <tr>
+                            <td class="text-muted ps-4" style="font-size:.85rem;">{{ item.code }}</td>
+                            <td class="ps-4" style="font-size:.85rem;">{{ item.name }}</td>
+                            <td class="text-end text-danger" style="font-size:.85rem;">{{ item.balance|currency }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.prior_balance|currency }}</td>
+                            <td class="text-end {% if item.yoy_change <= 0 %}text-success{% else %}text-danger{% endif %}" style="font-size:.85rem;">{{ item.yoy_change|signed_currency }}</td>
+                            <td class="text-end" style="font-size:.85rem;">{{ item.yoy_pct|yoy_pct }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-dark">
+                        <tr>
+                            <th colspan="2" class="fs-6">กำไรสุทธิ</th>
+                            <th class="text-end fs-6 {% if net_profit >= 0 %}text-success{% else %}text-danger{% endif %}">{{ net_profit|currency }}</th>
+                            <th class="text-end fs-6">{{ prior_net_profit|currency }}</th>
+                            <th class="text-end fs-6 {% if yoy_net_profit.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_net_profit.change|signed_currency }}</th>
+                            <th class="text-end fs-6">{{ yoy_net_profit.pct|yoy_pct }}</th>
+                        </tr>
+                    </tfoot>
+                </table>
+                {% else %}
                 <table class="table align-middle mb-0">
                     <thead class="table-dark">
                         <tr>
@@ -147,8 +246,6 @@
                         </tr>
                     </thead>
                     <tbody>
-
-                        <!-- รายได้ -->
                         <tr class="table-success">
                             <td colspan="2"><strong>รายได้</strong></td>
                             <td class="text-end fw-bold">{{ revenue|currency }}</td>
@@ -170,8 +267,6 @@
                             <td class="text-end text-muted" style="font-size:.85rem;">{{ item.pct }}%</td>
                         </tr>
                         {% endfor %}
-
-                        <!-- ต้นทุนขาย -->
                         <tr class="table-warning">
                             <td colspan="2"><strong>ต้นทุนขาย (COGS)</strong></td>
                             <td class="text-end fw-bold text-danger">{{ cogs|currency }}</td>
@@ -195,8 +290,6 @@
                             <td class="text-end text-danger" style="font-size:.85rem;">{{ item.pct }}%</td>
                         </tr>
                         {% endfor %}
-
-                        <!-- กำไรขั้นต้น -->
                         <tr class="table-light border-top border-2">
                             <td colspan="2"><strong>กำไรขั้นต้น</strong></td>
                             <td class="text-end fw-bold {% if gross_profit >= 0 %}text-success{% else %}text-danger{% endif %}">{{ gross_profit|currency }}</td>
@@ -208,8 +301,6 @@
                                 {% if revenue %}{% widthratio gross_profit revenue 100 %}%{% else %}-{% endif %}
                             </td>
                         </tr>
-
-                        <!-- ค่าใช้จ่าย -->
                         <tr class="table-warning">
                             <td colspan="2"><strong>ค่าใช้จ่าย</strong></td>
                             <td class="text-end fw-bold text-danger">{{ expenses|currency }}</td>
@@ -233,7 +324,6 @@
                             <td class="text-end text-danger" style="font-size:.85rem;">{{ item.pct }}%</td>
                         </tr>
                         {% endfor %}
-
                     </tbody>
                     <tfoot class="table-dark">
                         <tr>
@@ -249,6 +339,7 @@
                         </tr>
                     </tfoot>
                 </table>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -256,9 +347,114 @@
     <div class="tab-pane fade" id="balance-sheet-pane" role="tabpanel" aria-labelledby="balance-sheet-tab" tabindex="0">
         <div class="panel p-3">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <h3 class="mb-0">งบดุล</h3>
+                <h3 class="mb-0">งบดุล{% if compare_enabled %} <span class="badge text-bg-primary">เปรียบเทียบ DBD</span>{% endif %}</h3>
                 <a class="btn btn-outline-dark btn-sm" href="{% tenant_url 'accounting:export_balance_sheet_excel' %}">Export Excel</a>
             </div>
+            {% if compare_enabled %}
+            <div class="table-responsive mb-3">
+                <table class="table table-sm align-middle">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>สรุป</th>
+                            <th class="text-end">{{ current_fy.year_label|default:"ปีปัจจุบัน" }}</th>
+                            <th class="text-end">{{ compare_fy.year_label }}</th>
+                            <th class="text-end">เพิ่มขึ้น(ลดลง)</th>
+                            <th class="text-end">%เปลี่ยนแปลง</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>รวมสินทรัพย์</td>
+                            <td class="text-end">{{ total_assets|currency }}</td>
+                            <td class="text-end">{{ prior_total_assets|currency }}</td>
+                            <td class="text-end {% if yoy_total_assets.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_total_assets.change|signed_currency }}</td>
+                            <td class="text-end">{{ yoy_total_assets.pct|yoy_pct }}</td>
+                        </tr>
+                        <tr>
+                            <td>รวมหนี้สิน</td>
+                            <td class="text-end">{{ total_liabilities|currency }}</td>
+                            <td class="text-end">{{ prior_total_liabilities|currency }}</td>
+                            <td class="text-end {% if yoy_total_liabilities.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_total_liabilities.change|signed_currency }}</td>
+                            <td class="text-end">{{ yoy_total_liabilities.pct|yoy_pct }}</td>
+                        </tr>
+                        <tr>
+                            <td>รวมส่วนของผู้ถือหุ้น</td>
+                            <td class="text-end">{{ total_equity|currency }}</td>
+                            <td class="text-end">{{ prior_total_equity|currency }}</td>
+                            <td class="text-end {% if yoy_total_equity.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_total_equity.change|signed_currency }}</td>
+                            <td class="text-end">{{ yoy_total_equity.pct|yoy_pct }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-responsive mb-3">
+                <table class="table table-striped table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th colspan="2">สินทรัพย์</th>
+                            <th class="text-end">{{ current_fy.year_label|default:"ปีปัจจุบัน" }}</th>
+                            <th class="text-end">{{ compare_fy.year_label }}</th>
+                            <th class="text-end">เพิ่มขึ้น(ลดลง)</th>
+                            <th class="text-end">%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in assets %}
+                        <tr>
+                            <td>{{ item.code }}</td>
+                            <td>{{ item.name }}</td>
+                            <td class="text-end">{{ item.balance|currency }}</td>
+                            <td class="text-end">{{ item.prior_balance|currency }}</td>
+                            <td class="text-end {% if item.yoy_change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.yoy_change|signed_currency }}</td>
+                            <td class="text-end">{{ item.yoy_pct|yoy_pct }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-striped table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th colspan="2">หนี้สินและทุน</th>
+                            <th class="text-end">{{ current_fy.year_label|default:"ปีปัจจุบัน" }}</th>
+                            <th class="text-end">{{ compare_fy.year_label }}</th>
+                            <th class="text-end">เพิ่มขึ้น(ลดลง)</th>
+                            <th class="text-end">%</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in liabilities %}
+                        <tr>
+                            <td>{{ item.code }}</td>
+                            <td>{{ item.name }}</td>
+                            <td class="text-end">{{ item.balance|currency }}</td>
+                            <td class="text-end">{{ item.prior_balance|currency }}</td>
+                            <td class="text-end {% if item.yoy_change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.yoy_change|signed_currency }}</td>
+                            <td class="text-end">{{ item.yoy_pct|yoy_pct }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% for item in equity %}
+                        <tr>
+                            <td>{{ item.code }}</td>
+                            <td>{{ item.name }}</td>
+                            <td class="text-end">{{ item.balance|currency }}</td>
+                            <td class="text-end">{{ item.prior_balance|currency }}</td>
+                            <td class="text-end {% if item.yoy_change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ item.yoy_change|signed_currency }}</td>
+                            <td class="text-end">{{ item.yoy_pct|yoy_pct }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr>
+                            <td colspan="2">กำไรสุทธิงวดปัจจุบัน</td>
+                            <td class="text-end">{{ net_profit|currency }}</td>
+                            <td class="text-end">{{ prior_net_profit|currency }}</td>
+                            <td class="text-end {% if yoy_net_profit.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_net_profit.change|signed_currency }}</td>
+                            <td class="text-end">{{ yoy_net_profit.pct|yoy_pct }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
             <div class="row g-3">
                 <div class="col-lg-4">
                     <table class="table table-striped table-sm">
@@ -297,18 +493,64 @@
                     </div>
                 </div>
             </div>
+            {% endif %}
         </div>
     </div>
 
     <div class="tab-pane fade" id="cash-flow-pane" role="tabpanel" aria-labelledby="cash-flow-tab" tabindex="0">
         <div class="panel p-3">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <h3 class="mb-0">งบกระแสเงินสด</h3>
+                <h3 class="mb-0">งบกระแสเงินสด{% if compare_enabled %} <span class="badge text-bg-primary">เปรียบเทียบ DBD</span>{% endif %}</h3>
                 <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:export_cash_flow_excel' %}">Export Excel</a>
             </div>
             <div class="row g-3">
-                <div class="col-lg-5">
+                <div class="col-lg-6">
                     <div class="table-responsive">
+                        {% if compare_enabled %}
+                        <table class="table table-striped align-middle">
+                            <thead>
+                                <tr>
+                                    <th>รายการ</th>
+                                    <th class="text-end">{{ current_fy.year_label|default:"ปีปัจจุบัน" }}</th>
+                                    <th class="text-end">{{ compare_fy.year_label }}</th>
+                                    <th class="text-end">เพิ่มขึ้น(ลดลง)</th>
+                                    <th class="text-end">%</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>กระแสเงินสดจากกิจกรรมดำเนินงาน</td>
+                                    <td class="text-end">{{ operating_cash_flow|currency }}</td>
+                                    <td class="text-end">{{ prior_operating_cash_flow|currency }}</td>
+                                    <td class="text-end">{{ yoy_operating_cf.change|signed_currency }}</td>
+                                    <td class="text-end">{{ yoy_operating_cf.pct|yoy_pct }}</td>
+                                </tr>
+                                <tr>
+                                    <td>กระแสเงินสดจากกิจกรรมลงทุน</td>
+                                    <td class="text-end">{{ investing_cash_flow|currency }}</td>
+                                    <td class="text-end">{{ prior_investing_cash_flow|currency }}</td>
+                                    <td class="text-end">{{ yoy_investing_cf.change|signed_currency }}</td>
+                                    <td class="text-end">{{ yoy_investing_cf.pct|yoy_pct }}</td>
+                                </tr>
+                                <tr>
+                                    <td>กระแสเงินสดจากกิจกรรมจัดหาเงิน</td>
+                                    <td class="text-end">{{ financing_cash_flow|currency }}</td>
+                                    <td class="text-end">{{ prior_financing_cash_flow|currency }}</td>
+                                    <td class="text-end">{{ yoy_financing_cf.change|signed_currency }}</td>
+                                    <td class="text-end">{{ yoy_financing_cf.pct|yoy_pct }}</td>
+                                </tr>
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th>กระแสเงินสดสุทธิ</th>
+                                    <th class="text-end">{{ net_cash_flow|currency }}</th>
+                                    <th class="text-end">{{ prior_net_cash_flow|currency }}</th>
+                                    <th class="text-end">{{ yoy_net_cf.change|signed_currency }}</th>
+                                    <th class="text-end">{{ yoy_net_cf.pct|yoy_pct }}</th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                        {% else %}
                         <table class="table table-striped align-middle">
                             <thead><tr><th>รายการ</th><th class="text-end">จำนวน</th></tr></thead>
                             <tbody>
@@ -320,21 +562,45 @@
                                 <tr><th>กระแสเงินสดสุทธิ</th><th class="text-end">{{ net_cash_flow|currency }}</th></tr>
                             </tfoot>
                         </table>
+                        {% endif %}
                     </div>
                 </div>
-                <div class="col-lg-7">
+                <div class="col-lg-6">
                     <div class="table-responsive">
                         <table class="table table-striped table-sm align-middle">
-                            <thead><tr><th>บัญชีเงินสด/ธนาคาร</th><th class="text-end">ยอดคงเหลือ</th></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th>บัญชีเงินสด/ธนาคาร</th>
+                                    <th class="text-end">ยอดคงเหลือ</th>
+                                    {% if compare_enabled %}
+                                    <th class="text-end">{{ compare_fy.year_label }}</th>
+                                    <th class="text-end">%</th>
+                                    {% endif %}
+                                </tr>
+                            </thead>
                             <tbody>
                                 {% for item in cash_accounts %}
-                                <tr><td>{{ item.code }} — {{ item.name }}</td><td class="text-end">{{ item.balance|currency }}</td></tr>
+                                <tr>
+                                    <td>{{ item.code }} — {{ item.name }}</td>
+                                    <td class="text-end">{{ item.balance|currency }}</td>
+                                    {% if compare_enabled %}
+                                    <td class="text-end">{{ item.prior_balance|currency }}</td>
+                                    <td class="text-end">{{ item.yoy_pct|yoy_pct }}</td>
+                                    {% endif %}
+                                </tr>
                                 {% empty %}
-                                <tr><td colspan="2" class="text-center text-muted">ไม่พบบัญชีเงินสดหรือธนาคาร</td></tr>
+                                <tr><td colspan="{% if compare_enabled %}4{% else %}2{% endif %}" class="text-center text-muted">ไม่พบบัญชีเงินสดหรือธนาคาร</td></tr>
                                 {% endfor %}
                             </tbody>
                             <tfoot>
-                                <tr><th>รวมเงินสดและรายการเทียบเท่าเงินสด</th><th class="text-end">{{ total_cash|currency }}</th></tr>
+                                <tr>
+                                    <th>รวมเงินสดและรายการเทียบเท่าเงินสด</th>
+                                    <th class="text-end">{{ total_cash|currency }}</th>
+                                    {% if compare_enabled %}
+                                    <th class="text-end">{{ prior_total_cash|currency }}</th>
+                                    <th class="text-end">{{ yoy_total_cash.pct|yoy_pct }}</th>
+                                    {% endif %}
+                                </tr>
                             </tfoot>
                         </table>
                     </div>

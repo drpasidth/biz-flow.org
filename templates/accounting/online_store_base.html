@@ -295,8 +295,8 @@
 
         .product-grid {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 18px;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 22px;
         }
         .product-card {
             position: relative;
@@ -307,10 +307,11 @@
         .product-media {
             position: relative;
             background: #f4f4f4;
-            aspect-ratio: 3 / 4;
+            aspect-ratio: 16 / 10;
             width: 100%;
             overflow: hidden;
             flex-shrink: 0;
+            border-radius: 4px;
         }
         .product-media a {
             display: block;
@@ -321,9 +322,9 @@
             display: block;
             width: 100%;
             height: 100%;
-            object-fit: contain;
+            object-fit: cover;
             object-position: center;
-            padding: 12px;
+            padding: 0;
             box-sizing: border-box;
             background: #f4f4f4;
             transition: transform .45s ease;
@@ -477,6 +478,42 @@
         }
         .about-block p { color: #444; line-height: 1.8; }
 
+        .contact-block {
+            max-width: 720px;
+            margin: 0 auto 64px;
+            padding: 0 8px;
+        }
+        .contact-block h2 {
+            font-family: "Cormorant Garamond", Georgia, serif;
+            font-size: 34px;
+            font-weight: 500;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            text-align: center;
+            margin: 0 0 10px;
+        }
+        .contact-intro {
+            text-align: center;
+            margin: 0 0 28px;
+            line-height: 1.7;
+        }
+        .contact-form .contact-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 16px;
+        }
+        .contact-form input,
+        .contact-form textarea {
+            max-width: 100%;
+        }
+        .contact-form .hp-field {
+            position: absolute;
+            left: -10000px;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+        }
+
         .site-footer {
             background: #111;
             color: rgba(255,255,255,.78);
@@ -522,6 +559,7 @@
         }
         input[type="text"],
         input[type="email"],
+        input[type="tel"],
         input[type="number"],
         input[type="password"],
         textarea,
@@ -558,17 +596,17 @@
         .muted { color: var(--muted); }
 
         @media (max-width: 1100px) {
-            .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .product-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
             .services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (max-width: 800px) {
             .header-inner { grid-template-columns: 1fr auto; }
             .nav-left { display: none; }
             .brand { justify-self: start; font-size: 18px; gap: 8px; letter-spacing: .08em; }
-            .brand img { height: 28px; }
+            .brand img { /* size comes from inline style (logo_height setting) */ }
             .brand-name { max-width: 46vw; }
-            .category-grid, .promo-grid, .grid-2, .footer-inner { grid-template-columns: 1fr; }
-            .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .category-grid, .promo-grid, .grid-2, .footer-inner, .contact-form .contact-grid { grid-template-columns: 1fr; }
+            .product-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
             .quick-add { opacity: 1; transform: none; }
             .hero { min-height: 520px; }
         }
@@ -602,7 +640,9 @@
 
             <a href="{% tenant_url 'accounting:online_products' %}" class="brand">
                 {% if ecommerce_setting and ecommerce_setting.logo %}
-                <img src="{{ ecommerce_setting.logo.url }}" alt="{% if ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}{% elif ecommerce_setting.store_name %}{{ ecommerce_setting.store_name }}{% elif current_company_setting and current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}E-Shop{% endif %}">
+                <img src="{{ ecommerce_setting.logo.url }}"
+                     alt="{% if ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}{% elif ecommerce_setting.store_name %}{{ ecommerce_setting.store_name }}{% elif current_company_setting and current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}E-Shop{% endif %}"
+                     style="height:{% firstof ecommerce_setting.logo_height 36 %}px;width:auto;max-height:{% firstof ecommerce_setting.logo_height 36 %}px;">
                 {% endif %}
                 <span class="brand-name"{% if ecommerce_setting %} style="{{ ecommerce_setting.get_brand_style }}"{% endif %}>
                     {% if ecommerce_setting and ecommerce_setting.display_store_name %}
@@ -634,6 +674,7 @@
                 {% if ecommerce_setting and ecommerce_setting.display_about_text %}
                 <a href="{% tenant_url 'accounting:online_products' %}#about">{% ui "eshop.about" %}</a>
                 {% endif %}
+                <a href="{% tenant_url 'accounting:online_products' %}#contact">{% ui "eshop.contact" %}</a>
                 <a href="{% tenant_url 'accounting:online_cart' %}" class="basket-link" aria-label="{% ui "eshop.cart" %}">
                     {% ui "eshop.cart" %}
                     {% if cart_count %}<span class="basket-count">{{ cart_count }}</span>{% endif %}
@@ -669,6 +710,7 @@
             <div>
                 <h4>{% ui "eshop.contact" %}</h4>
                 <p>{% if ecommerce_setting and ecommerce_setting.display_contact_text %}{{ ecommerce_setting.display_contact_text|linebreaksbr }}{% else %}-{% endif %}</p>
+                <p style="margin-top:12px;"><a href="{% tenant_url 'accounting:online_products' %}#contact" style="color:#fff;text-decoration:underline;">{% ui "eshop.contact_us" %}</a></p>
             </div>
             <div>
                 <h4>{% if ecommerce_setting and ecommerce_setting.display_newsletter_title %}{{ ecommerce_setting.display_newsletter_title }}{% else %}{% ui "eshop.newsletter" %}{% endif %}</h4>

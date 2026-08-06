@@ -18,6 +18,33 @@
     </div>
 </div>
 
+<div class="card panel p-4 mb-3" id="eshop-contact-messages">
+    <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+        <div>
+            <h5 class="mb-0">ข้อความจาก E-Shop</h5>
+            <small class="text-muted">ล่าสุด 5 รายการ — ดูทั้งหมดที่ Inbox</small>
+        </div>
+        <a href="{% tenant_url 'accounting:ecommerce_inbox' %}" class="btn btn-sm btn-primary">
+            📬 เปิด Inbox{% if contact_unread %} <span class="badge text-bg-light text-dark">{{ contact_unread }}</span>{% endif %}
+        </a>
+    </div>
+    {% if contact_messages %}
+    <ul class="list-group list-group-flush">
+        {% for m in contact_messages %}
+        <li class="list-group-item px-0 d-flex justify-content-between gap-3 {% if not m.is_read %}bg-warning-subtle{% endif %}">
+            <div>
+                <div class="fw-semibold">{{ m.name }} · {{ m.subject|default:"(ไม่มีหัวข้อ)" }}</div>
+                <div class="small text-muted">{{ m.created_at|date:"d/m/Y H:i" }} — {{ m.message|truncatechars:80 }}</div>
+            </div>
+            {% if not m.is_read %}<span class="badge text-bg-warning align-self-center">ใหม่</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="text-muted small">ยังไม่มีข้อความ</div>
+    {% endif %}
+</div>
+
 <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
 
@@ -35,7 +62,17 @@
             <div class="col-md-3">
                 <label class="form-label fw-semibold">โลโก้</label>
                 {{ form.logo }}
-                {% if form.instance.logo %}<div class="mt-2"><img src="{{ form.instance.logo.url }}" alt="logo" style="height:40px;"></div>{% endif %}
+                {% if form.instance.logo %}
+                <div class="mt-2">
+                    <img id="ecommerceLogoPreview" src="{{ form.instance.logo.url }}" alt="logo"
+                         style="height:{% if form.instance.logo_height %}{{ form.instance.logo_height }}{% else %}36{% endif %}px;width:auto;max-width:100%;">
+                </div>
+                {% endif %}
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">ความสูงโลโก้ (px)</label>
+                {{ form.logo_height }}
+                <div class="form-text">แนะนำ 24–96 (ค่าเริ่มต้น 36)</div>
             </div>
             <div class="col-md-3">
                 <label class="form-label fw-semibold">แถบประกาศ (ไทย)</label>
@@ -323,13 +360,18 @@
     <div class="card panel p-4 mb-3">
         <h5 class="mb-3">About / Contact / Footer</h5>
         <div class="row g-3">
-            <div class="col-md-6">
+            <div class="col-md-5">
                 <label class="form-label fw-semibold">หัวข้อ About (ไทย)</label>
                 {{ form.about_title }}
             </div>
-            <div class="col-md-6">
+            <div class="col-md-5">
                 <label class="form-label fw-semibold">About title (EN)</label>
                 {{ form.about_title_en }}
+            </div>
+            <div class="col-md-2">
+                <label class="form-label fw-semibold">ขนาดหัวข้อ (px)</label>
+                {{ form.about_title_size }}
+                <div class="form-text">ค่าเริ่มต้น 34</div>
             </div>
             <div class="col-md-6">
                 <label class="form-label fw-semibold">เนื้อหา About (ไทย)</label>
@@ -521,6 +563,21 @@
       setTimeout(function () { btn.textContent = 'คัดลอก'; }, 1500);
     });
   });
+})();
+(function () {
+  var input = document.getElementById('id_logo_height');
+  var preview = document.getElementById('ecommerceLogoPreview');
+  if (!input) return;
+  function syncPreview() {
+    var h = parseInt(input.value, 10);
+    if (!h || h < 16) h = 16;
+    if (h > 120) h = 120;
+    if (preview) {
+      preview.style.height = h + 'px';
+    }
+  }
+  input.addEventListener('input', syncPreview);
+  input.addEventListener('change', syncPreview);
 })();
 </script>
 {% endblock %}

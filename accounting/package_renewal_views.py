@@ -38,8 +38,9 @@ def package_renew_view(request):
     if not tenant:
         return HttpResponseForbidden('Tenant not found')
     if not request.user.is_superuser:
-        profile = getattr(request.user, 'profile', None)
-        if not profile or profile.tenant_id != tenant.id:
+        from .services import get_user_profile
+        profile = get_user_profile(request.user, tenant)
+        if not profile:
             return HttpResponseForbidden('ไม่มีสิทธิ์เข้าถึง Tenant นี้')
 
     packages = list(Package.objects.filter(is_active=True).order_by('sort_order', 'id'))

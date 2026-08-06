@@ -218,21 +218,34 @@
                     <tr>
                         <td>{{ user.username }}{% if user.is_superuser %} <span class="badge bg-warning">Superuser</span>{% endif %}</td>
                         <td>
-                            {% if user.profile.tenant %}
-                                <span class="badge bg-primary">{{ user.profile.tenant.name }}</span>
+                            {% with profiles=user.tenant_profiles.all %}
+                            {% if profiles %}
+                                {% for profile in profiles %}
+                                    {% if profile.tenant %}
+                                    <span class="badge bg-primary me-1">{{ profile.tenant.name }}{% if profile.role == 'tenant_admin' %} · admin{% endif %}</span>
+                                    {% endif %}
+                                {% endfor %}
                             {% else %}
                                 <span class="text-muted">ยังไม่กำหนด</span>
                             {% endif %}
+                            {% endwith %}
                         </td>
                         <td>
-                            {% if user.profile.tenant %}
-                            <form method="post" class="d-inline" onsubmit="return confirm('ยืนยันลบ Tenant ของ {{ user.username }}?')">
+                            {% with profiles=user.tenant_profiles.all %}
+                            {% for profile in profiles %}
+                            {% if profile.tenant %}
+                            <form method="post" class="d-inline me-1" onsubmit="return confirm('ยืนยันลบ {{ user.username }} ออกจาก {{ profile.tenant.name }}?')">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="remove_user">
                                 <input type="hidden" name="user_id" value="{{ user.id }}">
-                                <button type="submit" class="btn btn-sm btn-danger">ลบ Tenant</button>
+                                <input type="hidden" name="tenant_id" value="{{ profile.tenant.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">ลบ {{ profile.tenant.slug }}</button>
                             </form>
                             {% endif %}
+                            {% empty %}
+                            <span class="text-muted">—</span>
+                            {% endfor %}
+                            {% endwith %}
                         </td>
                     </tr>
                     {% endfor %}

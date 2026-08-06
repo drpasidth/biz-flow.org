@@ -120,12 +120,50 @@
 
     {% if ecommerce_setting and ecommerce_setting.display_about_text %}
     <section class="about-block" id="about">
-        <h2>{% if ecommerce_setting.display_about_title %}{{ ecommerce_setting.display_about_title }}{% else %}{% ui "eshop.about" %}{% endif %}</h2>
+        <h2 style="{{ ecommerce_setting.get_about_title_style }}">{% if ecommerce_setting.display_about_title %}{{ ecommerce_setting.display_about_title }}{% else %}{% ui "eshop.about" %}{% endif %}</h2>
         <p>{{ ecommerce_setting.display_about_text|linebreaksbr }}</p>
         {% if ecommerce_setting.display_contact_text %}
         <p class="muted" style="margin-top:18px;">{{ ecommerce_setting.display_contact_text|linebreaksbr }}</p>
         {% endif %}
     </section>
     {% endif %}
+
+    <section class="contact-block" id="contact">
+        <h2>{% ui "eshop.contact_us" %}</h2>
+        <p class="muted contact-intro">{% ui "eshop.contact_intro" %}</p>
+        {% if ecommerce_setting and ecommerce_setting.display_contact_text and not ecommerce_setting.display_about_text %}
+        <p class="muted" style="margin-bottom:20px;">{{ ecommerce_setting.display_contact_text|linebreaksbr }}</p>
+        {% endif %}
+        <form class="contact-form" method="post" action="{% tenant_url 'accounting:online_contact_submit' %}">
+            {% csrf_token %}
+            <div class="hp-field" aria-hidden="true">
+                <label for="hp_leave_blank">Leave blank</label>
+                <input type="text" name="hp_leave_blank" id="hp_leave_blank" value="" tabindex="-1" autocomplete="new-password">
+            </div>
+            <div class="contact-grid">
+                <div class="mb-2">
+                    <label for="contact_name">{% ui "eshop.full_name" %} *</label>
+                    <input id="contact_name" type="text" name="name" required maxlength="120" autocomplete="name">
+                </div>
+                <div class="mb-2">
+                    <label for="contact_email">{% ui "eshop.email" %} *</label>
+                    <input id="contact_email" type="email" name="email" required maxlength="254" autocomplete="email">
+                </div>
+                <div class="mb-2">
+                    <label for="contact_phone">{% ui "eshop.phone" %} <span class="muted">({% ui "eshop.optional" %})</span></label>
+                    <input id="contact_phone" type="tel" name="phone" maxlength="40" autocomplete="tel">
+                </div>
+                <div class="mb-2">
+                    <label for="contact_subject">{% ui "eshop.contact_subject" %} <span class="muted">({% ui "eshop.optional" %})</span></label>
+                    <input id="contact_subject" type="text" name="subject" maxlength="200" autocomplete="off">
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="contact_message">{% ui "eshop.contact_message" %} *</label>
+                <textarea id="contact_message" name="message" rows="5" required maxlength="4000"></textarea>
+            </div>
+            <button type="submit" class="btn">{% ui "eshop.contact_send" %}</button>
+        </form>
+    </section>
 </div>
 {% endblock %}

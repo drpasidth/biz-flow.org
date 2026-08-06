@@ -28,6 +28,7 @@ urlpatterns = [
     path('api/charts/', views.dashboard_charts_api, name='dashboard_charts_api'),
     path('company-settings/', views.company_settings_view, name='company_settings'),
     path('ecommerce/settings/', views.ecommerce_settings_view, name='ecommerce_settings'),
+    path('ecommerce/inbox/', views.ecommerce_inbox_view, name='ecommerce_inbox'),
     path('ecommerce/products/', views.ecommerce_products_manage_view, name='ecommerce_products_manage'),
     path('ecommerce/sales-report/', analysis_views.ecommerce_sales_report_view, name='ecommerce_sales_report'),
     path('company-settings/export-sql/', views.company_settings_export_sql_view, name='company_settings_export_sql'),
@@ -43,6 +44,7 @@ urlpatterns = [
     path('accounts/<str:account_code>/ledger.pdf', views.export_account_ledger_pdf_view, name='export_account_ledger_pdf'),
     path('fixed-assets/', views.fixed_assets_view, name='fixed_assets'),
     path('journals/', views.journals_view, name='journals'),
+    path('journals/virtual/', views.virtual_journals_view, name='virtual_journals'),
     path('journals/<int:journal_id>/export.xlsx', views.export_journal_entry_excel_view, name='export_journal_entry_excel'),
     path('journals/<int:journal_id>/export.pdf', views.export_journal_entry_pdf_view, name='export_journal_entry_pdf'),
     path('journals/auto/', views.auto_journal_view, name='auto_journal'),
@@ -54,6 +56,7 @@ urlpatterns = [
     path('sales/', views.sales_view, name='sales'),
     # Short public storefront URLs: /{tenant}/online/...
     path('online/', views.online_products_view, name='online_products'),
+    path('online/contact/', views.online_contact_submit_view, name='online_contact_submit'),
     path('online/category/<int:category_id>/', views.online_category_view, name='online_category'),
     path('online/product/<int:product_id>/', views.online_product_detail_view, name='online_product_detail'),
     path('online/cart/add/', views.online_add_to_cart_view, name='online_add_to_cart'),
@@ -62,6 +65,7 @@ urlpatterns = [
     path('online/payment/<int:order_id>/', views.online_payment_view, name='online_payment'),
     # Legacy aliases (same views; old bookmarks keep working)
     path('sales/online/', views.online_products_view),
+    path('sales/online/contact/', views.online_contact_submit_view),
     path('sales/online/category/<int:category_id>/', views.online_category_view),
     path('sales/online/product/<int:product_id>/', views.online_product_detail_view),
     path('sales/online/cart/add/', views.online_add_to_cart_view),

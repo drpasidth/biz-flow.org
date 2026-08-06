@@ -96,6 +96,29 @@ def fiscal_year(request):
             )
         except (ProgrammingError, Exception):
             pending_payment = None
+    ecommerce_inbox_unread = 0
+    if tenant and request.user.is_authenticated:
+        try:
+            from .models import EcommerceContactMessage
+            ecommerce_inbox_unread = EcommerceContactMessage.objects.filter(
+                tenant=tenant, is_read=False,
+            ).count()
+        except (ProgrammingError, Exception):
+            ecommerce_inbox_unread = 0
+    virtual_journal_enabled = bool(
+        company_setting and getattr(company_setting, 'virtual_journal_enabled', False)
+    )
+    virtual_journal_pending = 0
+    if tenant:
+        try:
+            from .models import Journal
+            virtual_journal_pending = Journal.objects.filter(tenant=tenant, is_posted=False).count()
+        except (ProgrammingError, Exception):
+            virtual_journal_pending = 0
+    show_virtual_journals_nav = bool(
+        nav_can.get('virtual_journals')
+        and (virtual_journal_enabled or virtual_journal_pending > 0)
+    )
     return {
         'current_tenant': tenant,
         'current_fy': current_fy,
@@ -118,6 +141,10 @@ def fiscal_year(request):
         'tenant_package_in_grace': tenant.is_in_package_grace_period() if tenant else False,
         'tenant_package_locked': tenant.is_package_locked() if tenant else False,
         'tenant_needs_expiry_warning': tenant.needs_expiry_warning() if tenant else False,
+        'ecommerce_inbox_unread': ecommerce_inbox_unread,
+        'virtual_journal_enabled': virtual_journal_enabled,
+        'virtual_journal_pending': virtual_journal_pending,
+        'show_virtual_journals_nav': show_virtual_journals_nav,
         'tenant_pending_payment': pending_payment,
     }
 

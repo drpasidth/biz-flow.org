@@ -163,15 +163,56 @@ def resolve_doc_no(prefix, model, field_name, tenant, mode='auto', manual_value=
     return next_no(prefix, model, field_name, tenant)
 
 
+# ref_types that must hit the real GL immediately (no virtual staging)
+IMMEDIATE_JOURNAL_REF_TYPES = frozenset({
+    'year_end_closing',
+    'year_end_opening',
+    'reverse_entry',
+})
+
+
+def is_virtual_journal_enabled(tenant):
+    """Company setting + package feature: stage journals before Post to real GL."""
+    if not tenant:
+        return False
+    from .permissions import get_tenant_package_features
+    if 'virtual_journals' not in get_tenant_package_features(tenant):
+        return False
+    from .models import CompanySetting
+    settings_obj = CompanySetting.objects.filter(tenant=tenant).only('virtual_journal_enabled').first()
+    return bool(settings_obj and settings_obj.virtual_journal_enabled)
+
+
+def posted_lines(qs):
+    """Restrict JournalLine queryset to journals already posted to the real GL."""
+    return qs.filter(journal__is_posted=True)
+
+
 @transaction.atomic
-def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None):
+def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False):
+    """
+    Create a journal entry.
+
+    When company setting ``virtual_journal_enabled`` is on, entries go to the
+    virtual journal book (is_posted=False) until a tenant admin / superuser Posts
+    them. When the setting is off, entries hit the real GL immediately.
+    Year-end and reverse entries are always posted immediately.
+    """
+    from django.utils import timezone
     from .models import Account, FiscalYear, JobOrder
     fy = fiscal_year
     if fy is None:
         fy = FiscalYear.objects.filter(is_active=True, tenant=tenant).first() if tenant else FiscalYear.objects.filter(is_active=True).first()
     if fy is not None and (fy.is_closed or fy.year_end_status == 'posted'):
         raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถบันทึกรายการเพิ่มได้')
-    entry_no = next_no('JV', Journal, 'entry_no')
+
+    immediate = force_posted or (ref_type in IMMEDIATE_JOURNAL_REF_TYPES)
+    if not immediate and not is_virtual_journal_enabled(tenant):
+        immediate = True
+    prefix = 'JV' if immediate else 'VJ'
+    entry_no = next_no(prefix, Journal, 'entry_no', tenant)
+
+    now = timezone.now() if immediate else None
     journal = Journal.objects.create(
         tenant=tenant,
         entry_no=entry_no,
@@ -180,6 +221,10 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
         ref_type=ref_type,
         ref_id=ref_id,
         fiscal_year=fy,
+        is_posted=immediate,
+        posted_at=now if immediate else None,
+        posted_by=user if immediate else None,
+        created_by=user,
     )
     journal_lines = []
     missing = []
@@ -213,6 +258,41 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
     return journal
 
 
+@transaction.atomic
+def commit_virtual_journal(journal, *, user=None):
+    """Promote a virtual (unposted) journal into the real general ledger."""
+    from django.utils import timezone
+    from .models import FiscalYear
+
+    if journal.is_posted:
+        return journal
+    fy = journal.fiscal_year
+    if fy is None and journal.tenant_id:
+        fy = FiscalYear.objects.filter(is_active=True, tenant=journal.tenant).first()
+    if fy is not None and (fy.is_closed or fy.year_end_status == 'posted'):
+        raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถ Post รายการได้')
+
+    lines = list(journal.lines.select_related('account'))
+    if not lines:
+        raise ValueError('รายการไม่มีบรรทัดบัญชี')
+    total_debit = sum((line.debit or Decimal('0')) for line in lines)
+    total_credit = sum((line.credit or Decimal('0')) for line in lines)
+    if total_debit != total_credit:
+        raise ValueError(f'ยอดเดบิต/เครดิตไม่เท่ากัน (Dr {total_debit} / Cr {total_credit})')
+
+    # Allocate a real JV number when promoting from VJ
+    if (journal.entry_no or '').startswith('VJ'):
+        journal.entry_no = next_no('JV', Journal, 'entry_no', journal.tenant)
+
+    journal.is_posted = True
+    journal.posted_at = timezone.now()
+    journal.posted_by = user
+    if fy and not journal.fiscal_year_id:
+        journal.fiscal_year = fy
+    journal.save()
+    return journal
+
+
 def _fy_filter(qs, fiscal_year, prefix='journal__'):
     """Filter a JournalLine queryset by fiscal year date range."""
     if fiscal_year is not None:
@@ -238,6 +318,7 @@ def account_balance(code, fiscal_year=None, tenant=None):
     child_accounts = Account.objects.filter(parent=code, is_active=True).values_list('code', flat=True)
     account_codes = [code] + list(child_accounts)
     qs = JournalLine.objects.filter(account__code__in=account_codes)
+    qs = posted_lines(qs)
     qs = _fy_filter(qs, fiscal_year)
     if tenant:
         qs = qs.filter(journal__tenant=tenant)
@@ -254,7 +335,7 @@ def get_balances(fiscal_year=None, tenant=None):
         accounts = accounts.filter(tenant=tenant)
     accounts = accounts.order_by('code')
     for account in accounts:
-        qs = _fy_filter(account.journalline_set.all(), fiscal_year)
+        qs = _fy_filter(account.journalline_set.filter(journal__is_posted=True), fiscal_year)
         totals = qs.aggregate(debit=Sum('debit'), credit=Sum('credit'))
         debit = totals['debit'] or Decimal('0.00')
         credit = totals['credit'] or Decimal('0.00')
@@ -306,17 +387,69 @@ def open_purchases():
     return Purchase.objects.select_related('supplier').filter(status='issued').order_by('due_date')
 
 
+def get_user_profile(user, tenant=None):
+    """Return UserProfile for user (+ optional tenant). Prefer matching tenant."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return None
+    from .models import UserProfile
+    qs = UserProfile.objects.filter(user=user).select_related('tenant')
+    if tenant is not None:
+        match = qs.filter(tenant=tenant).first()
+        if match:
+            return match
+    return qs.first()
+
+
+def ensure_superusers_are_tenant_admins(tenants=None):
+    """
+    Link every Django superuser as tenant_admin on every (active) tenant.
+    Safe to call repeatedly.
+    """
+    from django.contrib.auth import get_user_model
+    from .models import Tenant, UserProfile
+
+    User = get_user_model()
+    superusers = list(User.objects.filter(is_superuser=True, is_active=True))
+    if not superusers:
+        return 0
+    if tenants is None:
+        tenants = list(Tenant.objects.filter(is_active=True))
+    else:
+        tenants = list(tenants)
+    created = 0
+    for tenant in tenants:
+        if not tenant:
+            continue
+        for user in superusers:
+            _, was_created = UserProfile.objects.get_or_create(
+                user=user,
+                tenant=tenant,
+                defaults={
+                    'role': 'tenant_admin',
+                    'onboarding_completed': True,
+                },
+            )
+            if was_created:
+                created += 1
+            else:
+                # Ensure role stays tenant_admin for superuser memberships
+                profile = UserProfile.objects.filter(user=user, tenant=tenant).first()
+                if profile and profile.role != 'tenant_admin':
+                    profile.role = 'tenant_admin'
+                    profile.save(update_fields=['role'])
+    return created
+
+
 def is_tenant_admin_user(user, tenant=None):
     if not user or not getattr(user, 'is_authenticated', False):
         return False
     if user.is_superuser:
         return True
-    profile = getattr(user, 'profile', None)
-    if profile is None:
-        return False
-    if tenant is not None and profile.tenant_id and profile.tenant_id != tenant.id:
-        return False
-    return bool(profile.is_tenant_admin)
+    from .models import UserProfile
+    qs = UserProfile.objects.filter(user=user, role='tenant_admin')
+    if tenant is not None:
+        return qs.filter(tenant=tenant).exists()
+    return qs.exists()
 
 
 def resolve_retained_earnings_account(tenant):
@@ -555,6 +688,7 @@ def _post_journal_allowing_closed_year(jdate, description, lines, ref_type, ref_
         ref_type=ref_type,
         ref_id=ref_id,
         fiscal_year=fiscal_year,
+        is_posted=True,
     )
     journal_lines = []
     missing = []

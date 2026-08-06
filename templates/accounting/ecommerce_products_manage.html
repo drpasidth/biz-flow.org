@@ -29,11 +29,11 @@
                         data-price="{{ sp.price }}"
                         data-promo="{% if has_promo_price %}{{ sp.promo_price }}{% endif %}"
                         data-specs="{% if has_specs %}{{ sp.specs|default:'' }}{% endif %}">
-                        {{ sp.code }} — {{ sp.name }}
+                        {{ sp.code }} — {{ sp.name }}{% if sp.product_type == 'service' %} (บริการ){% endif %}
                     </option>
                     {% endfor %}
                 </select>
-                <div class="form-text">เลือกสินค้าแล้วระบบจะเติม รหัส/รายละเอียด/ราคา ให้อัตโนมัติ จากนั้นแก้ไขและบันทึกเพื่อเขียนทับได้</div>
+                <div class="form-text">แสดงสินค้า/บริการที่เปิดใช้งานในสต็อกทั้งหมด — เลือกรายการแล้วระบบจะเติม รหัส/รายละเอียด/ราคา ให้อัตโนมัติ จากนั้นแก้ไขและบันทึกเพื่อเขียนทับได้</div>
             </div>
             <div class="col-md-3">
                 <label class="form-label">รหัสสินค้า</label>
@@ -118,22 +118,29 @@
             </div>
             {% endif %}
             {% if has_online_link %}
-            <div class="col-12" id="createLinkWrap" style="display:none;">
+            <div class="col-12" id="createLinkWrap">
                 <div class="border rounded p-3 bg-light">
-                    <div class="fw-semibold mb-2">ลิงก์ไปหน้าหมวด (Software page)</div>
+                    <div class="fw-semibold mb-2">ลิงก์ไปหน้ารายละเอียดโปรแกรม / สินค้า</div>
                     <div class="row g-2">
                         <div class="col-md-4">
                             <label class="form-label small">ข้อความลิงก์</label>
-                            <input type="text" name="online_link_label" id="createLinkLabel" class="form-control mb-1" placeholder="ข้อความลิงก์ (ไทย)">
+                            <input type="text" name="online_link_label" id="createLinkLabel" class="form-control mb-1" placeholder="เช่น ดูรายละเอียดโปรแกรม">
                             <input type="text" name="online_link_label_en" id="createLinkLabelEn" class="form-control" placeholder="Link label (EN)">
                         </div>
                         <div class="col-md-8">
                             <label class="form-label small">URL</label>
-                            <input type="text" name="online_link_url" id="createLinkUrl" class="form-control" placeholder="/.../online/category/...">
+                            <input type="text" name="online_link_url" id="createLinkUrl" class="form-control" placeholder="https://... หรือ /tenant/online/...">
                         </div>
                     </div>
-                    <div class="form-text mb-0">เมื่อเลือกหมวด Software ระบบจะใส่ลิงก์ไปหน้า Software อัตโนมัติ — คลิกแล้วไปหน้ารวมสินค้าหมวดนั้น</div>
+                    <div class="form-text mb-0">ใส่ลิงก์เมื่อต้องการพาไปหน้าอธิบายเพิ่ม (เช่นหน้า Software) — ถ้าเปิดตะกร้าด้วย จะยังสั่งซื้อได้</div>
                 </div>
+            </div>
+            {% endif %}
+            {% if has_online_show_cart %}
+            <div class="col-12 form-check">
+                <input class="form-check-input" type="checkbox" name="online_show_cart" id="createShowCart" checked>
+                <label class="form-check-label" for="createShowCart">แสดงจำนวนและปุ่มตะกร้าบนหน้าร้าน</label>
+                <div class="form-text">ปิดตัวเลือกนี้เมื่อต้องการให้มีแค่ลิงก์รายละเอียด (ไม่ใส่ตะกร้า)</div>
             </div>
             {% endif %}
             {% if has_online_visible %}
@@ -190,6 +197,7 @@
                             <input type="hidden" name="online_link_label" value="{{ p.online_link_label }}">
                             <input type="hidden" name="online_link_label_en" value="{{ p.online_link_label_en }}">
                             {% endif %}
+                            {% if has_online_show_cart and p.online_show_cart %}<input type="hidden" name="online_show_cart" value="on">{% endif %}
                             {% if has_image_sort_order %}<input type="hidden" name="main_image_order" value="{{ p.image_sort_order }}">{% endif %}
                             {% for img in p.ordered_images %}
                                 {% if img.kind == 'gallery' and img.id %}
@@ -238,6 +246,18 @@
                         <span class="badge bg-secondary">ซ่อน</span>
                         {% else %}
                         <span class="badge bg-info">ออนไลน์</span>
+                        {% endif %}
+                        {% if has_online_show_cart %}
+                        <div class="mt-1">
+                            {% if p.online_show_cart %}
+                            <span class="badge text-bg-primary">ตะกร้า</span>
+                            {% else %}
+                            <span class="badge text-bg-warning">ลิงก์อย่างเดียว</span>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        {% if has_online_link and p.online_link_url %}
+                        <div class="small mt-1"><a href="{{ p.online_link_url }}" target="_blank" rel="noopener">ลิงก์รายละเอียด</a></div>
                         {% endif %}
                     </td>
                     <td style="min-width:340px;">
@@ -290,13 +310,20 @@
                             </div>
                             {% endif %}
                             {% if has_online_link %}
-                            <div class="col-12" id="editLinkWrap{{ p.id }}" {% if not p.online_link_url %}{% if not p.ecommerce_category or not p.ecommerce_category.is_software %}style="display:none;"{% endif %}{% endif %}>
+                            <div class="col-12" id="editLinkWrap{{ p.id }}">
                                 <div class="border rounded p-2 bg-light">
-                                    <div class="small fw-semibold mb-1">ลิงก์ไปหน้าหมวด / Software page</div>
+                                    <div class="small fw-semibold mb-1">ลิงก์ไปหน้ารายละเอียดโปรแกรม / สินค้า</div>
                                     <input type="text" name="online_link_label" id="editLinkLabel{{ p.id }}" class="form-control form-control-sm mb-1" value="{{ p.online_link_label }}" placeholder="ข้อความลิงก์ (ไทย)">
                                     <input type="text" name="online_link_label_en" class="form-control form-control-sm mb-1" value="{{ p.online_link_label_en }}" placeholder="Link label (EN)">
-                                    <input type="text" name="online_link_url" id="editLinkUrl{{ p.id }}" class="form-control form-control-sm" value="{{ p.online_link_url }}" placeholder="URL หน้า Software">
+                                    <input type="text" name="online_link_url" id="editLinkUrl{{ p.id }}" class="form-control form-control-sm" value="{{ p.online_link_url }}" placeholder="URL หน้ารายละเอียด">
+                                    <div class="form-text mb-0">ใส่ลิงก์เมื่อต้องการพาไปหน้าอธิบายเพิ่ม — ใช้คู่กับตัวเลือกตะกร้าด้านล่างได้</div>
                                 </div>
+                            </div>
+                            {% endif %}
+                            {% if has_online_show_cart %}
+                            <div class="col-12 form-check">
+                                <input class="form-check-input" type="checkbox" name="online_show_cart" id="cart{{ p.id }}" {% if p.online_show_cart %}checked{% endif %}>
+                                <label class="form-check-label small" for="cart{{ p.id }}">แสดงจำนวนและปุ่มตะกร้าบนหน้าร้าน</label>
                             </div>
                             {% endif %}
                             <div class="col-6">
@@ -410,19 +437,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const name = (option && option.dataset.name) || (info && info.label) || '';
         const isSoftware = !!(info && info.is_software) || /software/i.test(name);
         if (!wrap) return;
-        if (isSoftware && catId) {
-            wrap.style.display = '';
-            if (forceFill || (urlEl && !urlEl.value)) {
-                if (urlEl && info) urlEl.value = info.url || '';
-                if (labelEl && (!labelEl.value || forceFill)) labelEl.value = (info && info.label) ? (info.label + ' page') : 'Software page';
-            }
-        } else if (urlEl && urlEl.value) {
-            wrap.style.display = '';
-        } else {
-            wrap.style.display = 'none';
-            if (forceFill) {
-                if (urlEl) urlEl.value = '';
-                if (labelEl) labelEl.value = '';
+        // Link fields stay visible for all products; auto-fill URL for Software category.
+        wrap.style.display = '';
+        if (isSoftware && catId && (forceFill || (urlEl && !urlEl.value))) {
+            if (urlEl && info) urlEl.value = info.url || '';
+            if (labelEl && (!labelEl.value || forceFill)) {
+                labelEl.value = (info && info.label) ? ('ดูรายละเอียด ' + info.label) : 'ดูรายละเอียดโปรแกรม';
             }
         }
     }

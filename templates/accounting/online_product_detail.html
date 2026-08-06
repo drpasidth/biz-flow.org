@@ -5,19 +5,43 @@
 
 {% block extra_head %}
 <style>
-    .product-detail-gallery img {
-        width: 50%;
-        max-width: 50%;
-        aspect-ratio: 3 / 4;
-        object-fit: contain;
-        background: #f4f4f4;
+    .product-detail-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+        gap: 28px;
+        align-items: start;
+        margin-top: 18px;
     }
-    .product-detail-gallery img + img {
-        margin-top: 12px;
+    .product-detail-gallery {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .product-detail-gallery img {
+        width: 90%;
+        max-width: 90%;
+        height: auto;
+        display: block;
+        margin-left: auto;
+        margin-right: auto;
+        object-fit: contain;
+        background: #f7f7f7;
+        border-radius: 10px;
+        border: 1px solid #ececec;
     }
     .product-detail-gallery .product-media {
-        width: 50%;
-        max-width: 50%;
+        width: 90%;
+        max-width: 90%;
+        margin-left: auto;
+        margin-right: auto;
+        aspect-ratio: auto;
+        min-height: 220px;
+    }
+    @media (max-width: 900px) {
+        .product-detail-layout {
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
     }
 </style>
 {% endblock %}
@@ -26,7 +50,7 @@
 <div class="page" style="padding-top:28px;">
 <a href="{% tenant_url 'accounting:online_products' %}" class="section-link">{% ui "eshop.back_to_shop" %}</a>
 
-<div class="grid-2" style="margin-top:18px;">
+<div class="product-detail-layout">
     <div class="product-detail-gallery">
         {% if images %}
             {% for img in images %}
@@ -55,6 +79,7 @@
         <p style="line-height:1.7;color:#444;margin-bottom:16px;">{{ product_specs|linebreaksbr }}</p>
         {% endif %}
         <p class="muted" style="margin-bottom:18px;font-size:13px;">{% ui "eshop.stock" %}: {{ product.qty }} {{ product.unit }}</p>
+        {% if product.show_cart %}
         <form method="post" action="{% tenant_url 'accounting:online_add_to_cart' %}" class="stack-row">
             {% csrf_token %}
             <input type="hidden" name="product_id" value="{{ product.id }}">
@@ -64,6 +89,9 @@
             </div>
             <button type="submit" class="btn" style="align-self:flex-end;">{% ui "eshop.add_to_cart" %}</button>
         </form>
+        {% else %}
+        <p class="muted" style="margin-bottom:12px;font-size:13px;">สินค้านี้ตั้งค่าให้เปิดหน้ารายละเอียดโดยไม่ใส่ตะกร้า — ใช้ลิงก์ด้านล่าง</p>
+        {% endif %}
         {% if product.online_link_url %}
         <p style="margin-top:18px;">
             <a class="btn ghost" href="{{ product.online_link_url }}" {% if product.online_link_url|slice:":4" == "http" %}target="_blank" rel="noopener"{% endif %}>

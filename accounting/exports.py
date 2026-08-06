@@ -556,6 +556,8 @@ def export_income_statement_excel(report):
     gross_profit   = report['gross_profit']
     expenses       = report['expenses']
     net_profit     = report['net_profit']
+    compare_enabled = bool(report.get('compare_enabled'))
+    compare_fy = report.get('compare_fy')
     budget_revenue      = report.get('budget_revenue', 0)
     budget_cogs         = report.get('budget_cogs', 0)
     budget_gross_profit = report.get('budget_gross_profit', 0)
@@ -576,6 +578,11 @@ def export_income_statement_excel(report):
         except Exception:
             return 0.0
 
+    def fmt_yoy_pct(val):
+        if val is None:
+            return 'N.M.'
+        return float(val)
+
     buf = io.BytesIO()
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -589,26 +596,30 @@ def export_income_statement_excel(report):
     bold_white = Font(bold=True, color='FFFFFF')
     bold       = Font(bold=True)
     num_fmt    = '#,##0.00'
-    thin       = Side(style='thin')
-    border_top = Border(top=Side(style='medium'))
-
-    col_widths = [6, 32, 16, 16, 16, 12]
-    col_letters = [get_column_letter(i+1) for i in range(6)]
+    col_count = 6 if compare_enabled else 6
+    col_letters = [get_column_letter(i + 1) for i in range(col_count)]
+    col_widths = [8, 32, 16, 16, 16, 14]
     for i, w in enumerate(col_widths):
         ws.column_dimensions[col_letters[i]].width = w
 
-    # Title
+    title = 'งบกำไร-ขาดทุน'
+    if compare_enabled and compare_fy:
+        title += f' (เปรียบเทียบ {compare_fy.year_label})'
     ws.merge_cells('A1:F1')
-    ws['A1'] = 'งบกำไร-ขาดทุน'
+    ws['A1'] = title
     ws['A1'].font = Font(bold=True, size=14)
     ws['A1'].alignment = Alignment(horizontal='center')
     ws.merge_cells('A2:F2')
-    ws['A2'] = f'ณ วันที่ {date.today().strftime("%d/%m/%Y")}'
+    ws['A2'] = f'ณ วันที่ {date.today().strftime("%d/%m/%Y")} — %เปลี่ยนแปลงตามหลัก DBD: (ปีนี้-ปีก่อน)/ปีก่อน×100'
     ws['A2'].alignment = Alignment(horizontal='center')
     ws.append([])
 
-    # Header row
-    headers = ['รหัส', 'รายการ', 'จริง (บาท)', 'งบประมาณ', 'ผลต่าง', '% รายได้']
+    if compare_enabled:
+        cur_label = report.get('current_fy_label') or 'ปีปัจจุบัน'
+        prior_label = compare_fy.year_label if compare_fy else 'ปีเปรียบเทียบ'
+        headers = ['รหัส', 'รายการ', cur_label, prior_label, 'เพิ่มขึ้น(ลดลง)', '%เปลี่ยนแปลง']
+    else:
+        headers = ['รหัส', 'รายการ', 'จริง (บาท)', 'งบประมาณ', 'ผลต่าง', '% รายได้']
     ws.append(headers)
     for c, h in zip(col_letters, headers):
         cell = ws[f'{c}4']
@@ -617,70 +628,88 @@ def export_income_statement_excel(report):
         cell.alignment = Alignment(horizontal='center')
 
     def append_section_header(label, fill):
-        row = [None, label, None, None, None, None]
-        ws.append(row)
+        ws.append([None, label, None, None, None, None])
         r = ws.max_row
         for c in col_letters:
             ws[f'{c}{r}'].fill = fill
             ws[f'{c}{r}'].font = bold
 
-    def append_item(item, sign=1):
-        bal     = float(item.get('balance') or 0) * sign
-        bud     = float(item.get('budget') or 0) if item.get('budget') else None
-        var     = float(item.get('variance') or 0) * sign if item.get('budget') else None
-        p       = pct(item.get('balance') or 0)
-        ws.append([item['code'], item['name'], bal, bud, var, p])
-        r = ws.max_row
+    def style_num_row(r, fill=None, use_bold=False):
         for ci, col in enumerate(col_letters):
             cell = ws[f'{col}{r}']
-            cell.fill = sub_fill
+            if fill:
+                cell.fill = fill
+            if use_bold:
+                cell.font = bold
             if ci >= 2:
-                cell.number_format = num_fmt
+                if isinstance(cell.value, (int, float)):
+                    cell.number_format = num_fmt
                 cell.alignment = Alignment(horizontal='right')
+
+    def append_item(item, sign=1):
+        if compare_enabled:
+            ws.append([
+                item['code'], item['name'],
+                float(item.get('balance') or 0) * sign,
+                float(item.get('prior_balance') or 0) * sign,
+                float(item.get('yoy_change') or 0) * sign,
+                fmt_yoy_pct(item.get('yoy_pct')),
+            ])
+        else:
+            bal = float(item.get('balance') or 0) * sign
+            bud = float(item.get('budget') or 0) if item.get('budget') else None
+            var = float(item.get('variance') or 0) * sign if item.get('budget') else None
+            ws.append([item['code'], item['name'], bal, bud, var, pct(item.get('balance') or 0)])
+        style_num_row(ws.max_row, sub_fill)
+
+    def append_total_compare(label, actual, yoy, fill):
+        ws.append([
+            None, label, float(actual), float(yoy.get('prior') or 0),
+            float(yoy.get('change') or 0), fmt_yoy_pct(yoy.get('pct')),
+        ])
+        style_num_row(ws.max_row, fill, use_bold=True)
 
     def append_total(label, actual, budget_val, var_val, pct_val, fill):
         ws.append([None, label, float(actual), float(budget_val), float(var_val), float(pct_val)])
-        r = ws.max_row
-        for ci, col in enumerate(col_letters):
-            cell = ws[f'{col}{r}']
-            cell.fill = fill
-            cell.font = bold
-            if ci >= 2:
-                cell.number_format = num_fmt
-                cell.alignment = Alignment(horizontal='right')
+        style_num_row(ws.max_row, fill, use_bold=True)
 
-    # ---- รายได้ ----
     append_section_header('รายได้', grn_fill)
     for item in revenue_items:
         append_item(item)
-    append_total('รวมรายได้', revenue, budget_revenue, var_revenue, 100.00, grn_fill)
-
+    if compare_enabled:
+        append_total_compare('รวมรายได้', revenue, report.get('yoy_revenue') or {}, grn_fill)
+    else:
+        append_total('รวมรายได้', revenue, budget_revenue, var_revenue, 100.00, grn_fill)
     ws.append([])
 
-    # ---- ต้นทุนขาย ----
     append_section_header('ต้นทุนขาย (COGS)', ylw_fill)
     for item in cogs_items:
         append_item(item)
-    append_total('รวมต้นทุนขาย', cogs, budget_cogs, var_cogs, pct(cogs), ylw_fill)
-
+    if compare_enabled:
+        append_total_compare('รวมต้นทุนขาย', cogs, report.get('yoy_cogs') or {}, ylw_fill)
+    else:
+        append_total('รวมต้นทุนขาย', cogs, budget_cogs, var_cogs, pct(cogs), ylw_fill)
     ws.append([])
 
-    # ---- กำไรขั้นต้น ----
-    append_total('กำไรขั้นต้น', gross_profit, budget_gross_profit, var_gross_profit, pct(gross_profit), sub_fill)
-
+    if compare_enabled:
+        append_total_compare('กำไรขั้นต้น', gross_profit, report.get('yoy_gross_profit') or {}, sub_fill)
+    else:
+        append_total('กำไรขั้นต้น', gross_profit, budget_gross_profit, var_gross_profit, pct(gross_profit), sub_fill)
     ws.append([])
 
-    # ---- ค่าใช้จ่าย ----
     append_section_header('ค่าใช้จ่าย', ylw_fill)
     for item in expense_items:
         append_item(item)
-    append_total('รวมค่าใช้จ่าย', expenses, budget_expenses, var_expenses, pct(expenses), ylw_fill)
-
+    if compare_enabled:
+        append_total_compare('รวมค่าใช้จ่าย', expenses, report.get('yoy_expenses') or {}, ylw_fill)
+    else:
+        append_total('รวมค่าใช้จ่าย', expenses, budget_expenses, var_expenses, pct(expenses), ylw_fill)
     ws.append([])
 
-    # ---- กำไรสุทธิ ----
-    append_total('กำไรสุทธิ', net_profit, budget_net_profit, var_net_profit, pct(net_profit), tot_fill)
-    # override font color for dark fill
+    if compare_enabled:
+        append_total_compare('กำไรสุทธิ', net_profit, report.get('yoy_net_profit') or {}, tot_fill)
+    else:
+        append_total('กำไรสุทธิ', net_profit, budget_net_profit, var_net_profit, pct(net_profit), tot_fill)
     r = ws.max_row
     for col in col_letters:
         ws[f'{col}{r}'].font = bold_white
@@ -690,37 +719,95 @@ def export_income_statement_excel(report):
     return buf.getvalue()
 
 
-def export_balance_sheet_excel(assets, liabilities, equity, net_profit, total_assets, total_liabilities, total_equity):
+def export_balance_sheet_excel(assets, liabilities, equity, net_profit, total_assets, total_liabilities, total_equity, report=None):
     import openpyxl
+    report = report or {}
+    compare_enabled = bool(report.get('compare_enabled'))
+    compare_fy = report.get('compare_fy')
     buf = io.BytesIO()
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Balance Sheet'
-    ws.append(['งบดุล', ''])
-    ws.append([f'ณ วันที่ {date.today().strftime("%d/%m/%Y")}', ''])
-    ws.append([])
-    ws.append(['สินทรัพย์', ''])
-    for item in assets:
-        if item['balance']:
-            ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
-    ws.append(['รวมสินทรัพย์', float(total_assets)])
-    ws.append(['หนี้สิน', ''])
-    for item in liabilities:
-        if item['balance']:
-            ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
-    ws.append(['รวมหนี้สิน', float(total_liabilities)])
-    ws.append(['ส่วนของผู้ถือหุ้น', ''])
-    for item in equity:
-        if item['balance']:
-            ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
-    ws.append(['กำไรสุทธิ', float(net_profit)])
-    ws.append(['รวมส่วนของผู้ถือหุ้น', float(total_equity)])
-    for col in ws.columns:
-        ws.column_dimensions[col[0].column_letter].width = 36
-    for row in ws.iter_rows(min_row=1, max_col=2):
-        for cell in row:
-            if isinstance(cell.value, (int, float)):
-                cell.number_format = '#,##0.00'
+    title = 'งบดุล'
+    if compare_enabled and compare_fy:
+        title += f' (เปรียบเทียบ {compare_fy.year_label})'
+    if compare_enabled:
+        ws.append([title, '', '', '', ''])
+        ws.append([f'ณ วันที่ {date.today().strftime("%d/%m/%Y")}', '', '', '', ''])
+        ws.append([])
+        prior_label = compare_fy.year_label if compare_fy else 'ปีก่อน'
+        ws.append(['รายการ', 'ปีปัจจุบัน', prior_label, 'เพิ่มขึ้น(ลดลง)', '%เปลี่ยนแปลง'])
+
+        def fmt_pct(val):
+            return 'N.M.' if val is None else float(val)
+
+        def append_line(label, current, prior, change, pct):
+            ws.append([label, float(current or 0), float(prior or 0), float(change or 0), fmt_pct(pct)])
+
+        ws.append(['สินทรัพย์', '', '', '', ''])
+        for item in assets:
+            if item.get('balance') or item.get('prior_balance'):
+                append_line(
+                    f"{item['code']} — {item['name']}",
+                    item.get('balance'), item.get('prior_balance'),
+                    item.get('yoy_change'), item.get('yoy_pct'),
+                )
+        yoy_a = report.get('yoy_total_assets') or {}
+        append_line('รวมสินทรัพย์', total_assets, yoy_a.get('prior'), yoy_a.get('change'), yoy_a.get('pct'))
+        ws.append(['หนี้สิน', '', '', '', ''])
+        for item in liabilities:
+            if item.get('balance') or item.get('prior_balance'):
+                append_line(
+                    f"{item['code']} — {item['name']}",
+                    item.get('balance'), item.get('prior_balance'),
+                    item.get('yoy_change'), item.get('yoy_pct'),
+                )
+        yoy_l = report.get('yoy_total_liabilities') or {}
+        append_line('รวมหนี้สิน', total_liabilities, yoy_l.get('prior'), yoy_l.get('change'), yoy_l.get('pct'))
+        ws.append(['ส่วนของผู้ถือหุ้น', '', '', '', ''])
+        for item in equity:
+            if item.get('balance') or item.get('prior_balance'):
+                append_line(
+                    f"{item['code']} — {item['name']}",
+                    item.get('balance'), item.get('prior_balance'),
+                    item.get('yoy_change'), item.get('yoy_pct'),
+                )
+        yoy_np = report.get('yoy_net_profit') or {}
+        append_line('กำไรสุทธิ', net_profit, yoy_np.get('prior'), yoy_np.get('change'), yoy_np.get('pct'))
+        yoy_e = report.get('yoy_total_equity') or {}
+        append_line('รวมส่วนของผู้ถือหุ้น', total_equity, yoy_e.get('prior'), yoy_e.get('change'), yoy_e.get('pct'))
+        for col in ws.columns:
+            ws.column_dimensions[col[0].column_letter].width = 28
+        for row in ws.iter_rows(min_row=4, max_col=5):
+            for cell in row[1:]:
+                if isinstance(cell.value, (int, float)):
+                    cell.number_format = '#,##0.00'
+    else:
+        ws.append([title, ''])
+        ws.append([f'ณ วันที่ {date.today().strftime("%d/%m/%Y")}', ''])
+        ws.append([])
+        ws.append(['สินทรัพย์', ''])
+        for item in assets:
+            if item['balance']:
+                ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
+        ws.append(['รวมสินทรัพย์', float(total_assets)])
+        ws.append(['หนี้สิน', ''])
+        for item in liabilities:
+            if item['balance']:
+                ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
+        ws.append(['รวมหนี้สิน', float(total_liabilities)])
+        ws.append(['ส่วนของผู้ถือหุ้น', ''])
+        for item in equity:
+            if item['balance']:
+                ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
+        ws.append(['กำไรสุทธิ', float(net_profit)])
+        ws.append(['รวมส่วนของผู้ถือหุ้น', float(total_equity)])
+        for col in ws.columns:
+            ws.column_dimensions[col[0].column_letter].width = 36
+        for row in ws.iter_rows(min_row=1, max_col=2):
+            for cell in row:
+                if isinstance(cell.value, (int, float)):
+                    cell.number_format = '#,##0.00'
     wb.save(buf)
     buf.seek(0)
     return buf.getvalue()

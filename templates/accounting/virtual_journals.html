@@ -1,0 +1,213 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">📒 สมุดรายวันเสมือน</h1>
+        <small class="text-muted">รายการที่รอ Post ลงสมุดรายวันทั่วไป — ยังไม่กระทบยอดบัญชี</small>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% tenant_url 'accounting:journals' %}" class="btn btn-outline-secondary">ไปสมุดรายวันทั่วไป</a>
+        <a href="{% tenant_url 'accounting:company_settings' %}" class="btn btn-outline-primary">ตั้งค่าบริษัท</a>
+    </div>
+</div>
+
+{% if not feature_on %}
+<div class="alert alert-warning">
+    สมุดรายวันเสมือนถูกปิดใช้งานอยู่ — รายการใหม่จะลง GL จริงทันที
+    ด้านล่างเป็นรายการค้าง Post ที่ยังอยู่ในสมุดเสมือน
+</div>
+{% endif %}
+
+<form method="post" id="bulkForm">
+    {% csrf_token %}
+    <div class="panel">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h3 class="mb-0">รอ Post {% if pending_count %}<span class="badge text-bg-warning">{{ pending_count }}</span>{% endif %}</h3>
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="toggleSelectAll">เลือกทั้งหมด</button>
+                {% if can_post %}
+                <button type="submit" class="btn btn-success btn-sm" name="action" value="post_selected"
+                        onclick="return confirm('Post รายการที่เลือกไปยังสมุดรายวันทั่วไป?');">
+                    ✅ Post รายการที่เลือก
+                </button>
+                {% else %}
+                <span class="text-muted small align-self-center">Post ได้เฉพาะ Tenant Admin / Superuser</span>
+                {% endif %}
+                <button type="submit" class="btn btn-outline-danger btn-sm" name="action" value="delete_selected"
+                        onclick="return confirm('ลบรายการเสมือนที่เลือก?');">
+                    ลบที่เลือก
+                </button>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:40px;"><input type="checkbox" id="checkAll"></th>
+                        <th style="width:110px;">เลขที่</th>
+                        <th style="width:110px;">วันที่</th>
+                        <th>รายละเอียด / บรรทัดบัญชี</th>
+                        <th style="width:110px;" class="text-end">เดบิต</th>
+                        <th style="width:110px;" class="text-end">เครดิต</th>
+                        <th style="width:240px;" class="text-end">จัดการ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for j in rows %}
+                    <tr>
+                        <td>
+                            <input type="checkbox" class="row-check" name="selected_ids" value="{{ j.id }}" form="bulkForm">
+                        </td>
+                        <td>
+                            <div class="fw-semibold">{{ j.entry_no }}</div>
+                            <div class="small text-muted">{{ j.ref_type }}{% if j.ref_id %} #{{ j.ref_id }}{% endif %}</div>
+                        </td>
+                        <td>{{ j.jdate|date:"d/m/Y" }}</td>
+                        <td>
+                            <div class="fw-semibold mb-1">{{ j.description }}</div>
+                            <ul class="list-unstyled small mb-0">
+                                {% for line in j.lines.all %}
+                                <li>
+                                    <span class="text-muted">{{ line.account.code }}</span>
+                                    {{ line.account.name }}
+                                    {% if line.debit %} · Dr {{ line.debit }}{% endif %}
+                                    {% if line.credit %} · Cr {{ line.credit }}{% endif %}
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                        <td class="text-end">{{ j.total_debit }}</td>
+                        <td class="text-end">{{ j.total_credit }}</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        data-bs-toggle="modal" data-bs-target="#editModal{{ j.id }}">แก้ไข</button>
+                                {% if can_post %}
+                                <button type="submit" class="btn btn-sm btn-success"
+                                        formaction="" formmethod="post"
+                                        name="action" value="post_one"
+                                        form="rowForm{{ j.id }}"
+                                        onclick="return confirm('Post {{ j.entry_no }} ไปสมุดรายวันทั่วไป?');">Post</button>
+                                {% endif %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                        name="action" value="delete_one"
+                                        form="rowForm{{ j.id }}"
+                                        onclick="return confirm('ลบ {{ j.entry_no }}?');">ลบ</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">ยังไม่มีรายการในสมุดเสมือน</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+
+{% for j in rows %}
+<form method="post" id="rowForm{{ j.id }}" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="journal_id" value="{{ j.id }}">
+</form>
+
+<div class="modal fade" id="editModal{{ j.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_edit">
+                <input type="hidden" name="journal_id" value="{{ j.id }}">
+                <div class="modal-header">
+                    <h5 class="modal-title">แก้ไข {{ j.entry_no }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label">วันที่</label>
+                            <input type="date" name="jdate" class="form-control" value="{{ j.jdate|date:'Y-m-d' }}" required>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label">คำอธิบาย</label>
+                            <input type="text" name="description" class="form-control" value="{{ j.description }}" required>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>บัญชี</th>
+                                    <th>รายละเอียด</th>
+                                    <th style="width:120px;">เดบิต</th>
+                                    <th style="width:120px;">เครดิต</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for line in j.lines.all %}
+                                <tr>
+                                    <td>
+                                        <select name="account_code" class="form-select form-select-sm" required>
+                                            {% for acc in accounts %}
+                                            <option value="{{ acc.code }}" {% if acc.code == line.account.code %}selected{% endif %}>
+                                                {{ acc.code }} — {{ acc.name }}
+                                            </option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                    <td><input type="text" name="line_description" class="form-control form-control-sm" value="{{ line.description }}"></td>
+                                    <td><input type="number" step="0.01" name="debit" class="form-control form-control-sm" value="{{ line.debit }}"></td>
+                                    <td><input type="number" step="0.01" name="credit" class="form-control form-control-sm" value="{{ line.credit }}"></td>
+                                </tr>
+                                {% endfor %}
+                                {% for i in "123" %}
+                                <tr>
+                                    <td>
+                                        <select name="account_code" class="form-select form-select-sm">
+                                            <option value="">—</option>
+                                            {% for acc in accounts %}
+                                            <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                    <td><input type="text" name="line_description" class="form-control form-control-sm"></td>
+                                    <td><input type="number" step="0.01" name="debit" class="form-control form-control-sm" value="0"></td>
+                                    <td><input type="number" step="0.01" name="credit" class="form-control form-control-sm" value="0"></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary">บันทึกการแก้ไข</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<script>
+(function () {
+  const checkAll = document.getElementById('checkAll');
+  const toggleBtn = document.getElementById('toggleSelectAll');
+  const boxes = () => Array.from(document.querySelectorAll('.row-check'));
+  function setAll(on) {
+    boxes().forEach(b => { b.checked = on; });
+    if (checkAll) checkAll.checked = on;
+  }
+  checkAll?.addEventListener('change', () => setAll(checkAll.checked));
+  toggleBtn?.addEventListener('click', () => {
+    const allOn = boxes().length && boxes().every(b => b.checked);
+    setAll(!allOn);
+  });
+})();
+</script>
+{% endblock %}

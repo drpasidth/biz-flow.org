@@ -8,7 +8,7 @@
         {% else %}
         <div class="ph">{% ui "eshop.no_image" %}</div>
         {% endif %}
-        {% if not product.is_software_item %}
+        {% if product.show_cart %}
         <form class="quick-add" method="post" action="{% tenant_url 'accounting:online_add_to_cart' %}">
             {% csrf_token %}
             <input type="hidden" name="product_id" value="{{ product.id }}">
@@ -27,16 +27,17 @@
         {% if product.display_description or product.description %}
         <p class="desc">{{ product.display_description|default:product.description|truncatechars:140 }}</p>
         {% endif %}
-        {% if not product.is_software_item %}
+        {% if product.show_cart %}
         <div class="price">
             {{ product.online_display_price|currency }}
             {% if has_promo_price and product.promo_price and product.promo_price > 0 and product.promo_price < product.price %}
             <span class="old-price">{{ product.normal_display_price|currency }}</span>
             {% endif %}
         </div>
-        {% elif product.display_link_label or product.online_link_label or product.online_link_url %}
+        {% endif %}
+        {% if product.has_detail_link or product.online_link_url %}
         <p style="margin:8px 0 0;">
-            <a class="section-link" href="{{ product.click_href }}"{% if product.click_external %} target="_blank" rel="noopener"{% endif %}>
+            <a class="section-link" href="{{ product.online_link_url }}"{% if product.online_link_url|slice:":4" == "http" %} target="_blank" rel="noopener"{% endif %}>
                 {% if product.display_link_label %}{{ product.display_link_label }}{% elif product.online_link_label %}{{ product.online_link_label }}{% else %}{% ui "eshop.software_page" %}{% endif %} →
             </a>
         </p>

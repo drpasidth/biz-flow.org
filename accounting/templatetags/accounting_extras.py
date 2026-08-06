@@ -62,6 +62,27 @@ def currency(value):
     return f'{amount:,.2f} {unit}'
 
 
+@register.filter
+def yoy_pct(value):
+    """DBD-style % change; None → N.M. (Not Meaningful)."""
+    if value is None:
+        return 'N.M.'
+    try:
+        amount = Decimal(str(value))
+    except Exception:
+        return 'N.M.'
+    return f'{amount:,.2f}%'
+
+
+@register.filter
+def signed_currency(value):
+    amount = Decimal(str(value or '0.00'))
+    unit = translate('unit.baht', get_current_language())
+    if amount > 0:
+        return f'+{amount:,.2f} {unit}'
+    return f'{amount:,.2f} {unit}'
+
+
 THAI_DIGITS = ['ศูนย์', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า']
 THAI_POSITIONS = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', 'ล้าน']
 

@@ -309,16 +309,31 @@
         </div>
     </div>
 
-    <!-- Job Costing Card -->
+    <!-- Journal / Job Costing options -->
     <div class="card panel mb-4">
         <div class="card-header d-flex align-items-center gap-2">
-            <span style="font-size:1.2rem;">🏭</span>
-            <strong>Job Costing</strong>
+            <span style="font-size:1.2rem;">📒</span>
+            <strong>สมุดรายวัน &amp; Job Costing</strong>
         </div>
         <div class="card-body">
+            {% if nav_can.virtual_journals %}
+            <div class="form-check form-switch">
+                {{ form.virtual_journal_enabled }}
+                <label class="form-check-label fw-semibold" for="id_virtual_journal_enabled">เปิดใช้สมุดรายวันเสมือน</label>
+            </div>
+            <div class="form-text mt-2 mb-3">
+                <strong>ปิด:</strong> รายการบัญชีลงสมุดรายวันทั่วไป (GL) ทันทีเหมือนปกติ<br>
+                <strong>เปิด:</strong> รายการลงสมุดเสมือนก่อน — Tenant Admin / Superuser กด Post จึงจะลง GL จริง (รายการที่ Post แล้วจะหายจากสมุดเสมือน)
+            </div>
+            <hr>
+            {% else %}
+            <div class="alert alert-light border small mb-3">
+                สมุดรายวันเสมือนไม่อยู่ในแพ็กเกจปัจจุบัน — เพิ่มฟีเจอร์นี้ในแพ็กเกจเพื่อเปิดใช้งานได้
+            </div>
+            {% endif %}
             <div class="form-check form-switch">
                 {{ form.job_costing_link_gl }}
-                <label class="form-check-label fw-semibold" for="id_job_costing_link_gl">เชื่อมโยงกับการลงบัญชี (GL)</label>
+                <label class="form-check-label fw-semibold" for="id_job_costing_link_gl">Job Costing เชื่อมโยงกับการลงบัญชี (GL)</label>
             </div>
             <div class="form-text mt-2">
                 <strong>ปิด:</strong> บันทึกต้นทุนงานอย่างเดียว ไม่สร้างรายการบัญชีเพิ่ม<br>

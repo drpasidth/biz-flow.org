@@ -384,6 +384,31 @@ def get_company_from_email(company):
     )
 
 
+def expand_self_notify_recipients(recipients, from_email):
+    """
+    Gmail often skips Inbox when SMTP From == To on the same mailbox
+    (message may appear only under Sent). Rewrite same-mailbox recipients
+    to a plus-alias so To differs from From and Inbox usually shows it.
+    """
+    from_key = (from_email or '').strip().lower()
+    out = []
+    seen = set()
+    for raw in recipients or []:
+        email = (raw or '').strip()
+        if not email:
+            continue
+        key = email.lower()
+        if from_key and key == from_key and key.endswith('@gmail.com'):
+            local, _, domain = email.partition('@')
+            base = local.split('+', 1)[0]
+            email = f'{base}+bizflow@{domain}'
+            key = email.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(email)
+    return out
+
+
 def send_company_smtp_test(*, company, to_email, request=None):
     """
     Send a short test message via company SMTP.
@@ -426,22 +451,74 @@ def send_company_smtp_test(*, company, to_email, request=None):
             text_body=text_body,
             html_body=html_body,
             recipient_list=[to_email],
+            force_gmail_inbox=True,
         )
-        return True, f'ส่งอีเมลทดสอบไปที่ {to_email} สำเร็จ'
+        return True, f'ส่งอีเมลทดสอบไปที่ {to_email} สำเร็จ — ตรวจ Inbox (ระบบบังคับใส่ Inbox สำหรับ Gmail)'
     except Exception as exc:
         logger.exception('Company SMTP test failed for %s', to_email)
         detail = str(exc).strip() or exc.__class__.__name__
         return False, f'ส่งไม่สำเร็จ: {detail}'
 
 
-def send_company_html_mail(*, company, subject, text_body, html_body, recipient_list, reply_to=None, attachments=None):
+def is_gmail_company_smtp(company):
+    if not company:
+        return False
+    host = (company.smtp_host or '').strip().lower()
+    user = (company.smtp_username or '').strip().lower()
+    return ('gmail' in host) or user.endswith('@gmail.com') or user.endswith('@googlemail.com')
+
+
+def append_company_mail_to_gmail_inbox(*, company, mime_bytes):
+    """
+    Copy a message into Gmail INBOX via IMAP using the same App Password.
+    Needed because Gmail SMTP From==To often lands only in Sent, not Inbox.
+    """
+    import imaplib
+    import time
+
+    if not company_smtp_configured(company) or not is_gmail_company_smtp(company):
+        return False
+    username = (company.smtp_username or '').strip()
+    password = ''.join((company.smtp_password or '').split())
+    if not mime_bytes:
+        return False
+    if isinstance(mime_bytes, str):
+        mime_bytes = mime_bytes.encode('utf-8')
+    imap = imaplib.IMAP4_SSL('imap.gmail.com', 993)
+    try:
+        imap.login(username, password)
+        # Empty flags => unread in Inbox
+        typ, _ = imap.append('INBOX', '', imaplib.Time2Internaldate(time.time()), mime_bytes)
+        ok = typ == 'OK'
+        if ok:
+            logger.info('Appended notify mail to Gmail INBOX for %s', username)
+        else:
+            logger.warning('Gmail IMAP APPEND returned %s for %s', typ, username)
+        return ok
+    except Exception:
+        logger.exception('Gmail IMAP APPEND failed for %s', username)
+        return False
+    finally:
+        try:
+            imap.logout()
+        except Exception:
+            pass
+
+
+def send_company_html_mail(*, company, subject, text_body, html_body, recipient_list, reply_to=None, attachments=None, require_company_smtp=False, force_gmail_inbox=False):
     """
     Send via company SMTP when configured; otherwise fall back to Django default backend.
     attachments: optional list of (filename, content, mimetype)
+    require_company_smtp: if True, do not fall back — raise when SMTP username/password missing.
+    force_gmail_inbox: also IMAP-append into Gmail INBOX (fixes From==To not appearing in Inbox).
     """
     from django.core.mail import EmailMultiAlternatives
     if not recipient_list:
         return False
+    if require_company_smtp and not company_smtp_configured(company):
+        raise RuntimeError(
+            'Company SMTP not configured (smtp_username / smtp_password missing in Company Setting)'
+        )
     connection = get_company_mail_connection(company) if company else None
     from_email = get_company_from_email(company) if company else getattr(settings, 'DEFAULT_FROM_EMAIL', None)
     reply_list = None
@@ -463,7 +540,16 @@ def send_company_html_mail(*, company, subject, text_body, html_body, recipient_
             msg.attach(item[0], item[1], item[2])
         elif len(item) == 2:
             msg.attach(item[0], item[1])
+    mime_bytes = None
+    if force_gmail_inbox and company and is_gmail_company_smtp(company):
+        try:
+            mime_bytes = msg.message().as_bytes()
+        except Exception:
+            logger.exception('Failed building MIME bytes for Gmail IMAP append')
+            mime_bytes = None
     msg.send(fail_silently=False)
+    if mime_bytes:
+        append_company_mail_to_gmail_inbox(company=company, mime_bytes=mime_bytes)
     return True
 
 
@@ -848,7 +934,7 @@ def notify_applicant_package_payment_result(*, payment, approved):
 
 
 def get_online_order_admin_emails(tenant):
-    """Notify recipients for ecommerce orders: company email + active tenant users."""
+    """Notify recipients for ecommerce orders: company email + SMTP account + active tenant users."""
     recipients = []
     seen = set()
 
@@ -864,6 +950,10 @@ def get_online_order_admin_emails(tenant):
         company = CompanySetting.objects.filter(tenant=tenant).first()
         if company:
             _add(getattr(company, 'email', '') or '')
+            # When SMTP login differs from company.email, also notify the SMTP mailbox
+            # (Gmail App Password account is often the inbox admins actually watch).
+            _add(getattr(company, 'smtp_from_email', '') or '')
+            _add(getattr(company, 'smtp_username', '') or '')
     except Exception:
         pass
 
@@ -1074,3 +1164,36 @@ def notify_online_order_slip_uploaded(*, order, tenant, request=None):
         )
 
     return customer_ok or admin_ok
+
+
+def save_ecommerce_contact_message(*, tenant, name, email, phone='', subject='', message=''):
+    """Persist E-Shop contact form submission for the tenant inbox (no email)."""
+    from .models import EcommerceContactMessage
+
+    return EcommerceContactMessage.objects.create(
+        tenant=tenant,
+        name=(name or '')[:120],
+        email=(email or '')[:254],
+        phone=(phone or '')[:40],
+        subject=(subject or '')[:200],
+        message=message or '',
+        email_sent=False,
+    )
+
+
+def notify_ecommerce_contact_message(*, tenant, name, email, phone, subject, message, request=None):
+    """
+    Backward-compatible wrapper: save to tenant inbox only (email disabled by product decision).
+
+    Returns (ok: bool, detail: str).
+    """
+    row = save_ecommerce_contact_message(
+        tenant=tenant,
+        name=name,
+        email=email,
+        phone=phone,
+        subject=subject,
+        message=message,
+    )
+    logger.info('E-Shop contact #%s saved to tenant inbox (%s) — email skipped', row.pk, getattr(tenant, 'slug', ''))
+    return True, 'ส่งข้อความเรียบร้อยแล้ว — ทีมงานได้รับข้อความในระบบแล้วและจะติดต่อกลับ'

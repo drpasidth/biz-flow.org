@@ -441,6 +441,7 @@ class CompanySettingForm(forms.ModelForm):
             'delivery_note_color', 'billing_note_color', 'tax_invoice_color', 'receipt_color',
             'customer_deposit_color', 'payment_voucher_color', 'receipt_voucher_color', 'vendor_deposit_color',
             'job_costing_link_gl',
+            'virtual_journal_enabled',
             'quotation_numbering_mode', 'invoice_numbering_mode', 'receipt_numbering_mode',
         ]
         widgets = {
@@ -498,6 +499,7 @@ class CompanySettingForm(forms.ModelForm):
             'receipt_voucher_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'vendor_deposit_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'job_costing_link_gl': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'virtual_journal_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'quotation_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
             'invoice_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
             'receipt_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
@@ -643,7 +645,7 @@ class EcommerceSettingForm(forms.ModelForm):
     class Meta:
         model = EcommerceSetting
         fields = [
-            'store_name', 'store_name_en', 'logo', 'brand_font', 'brand_color', 'brand_size',
+            'store_name', 'store_name_en', 'logo', 'logo_height', 'brand_font', 'brand_color', 'brand_size',
             'announcement_text', 'announcement_text_en',
             'ecommerce_vat_mode', 'ecommerce_vat_rate_percent',
             'promptpay_mobile', 'promptpay_qr_image',
@@ -667,7 +669,7 @@ class EcommerceSettingForm(forms.ModelForm):
             'service_2_order', 'service_2_title', 'service_2_title_en', 'service_2_text', 'service_2_text_en',
             'service_3_order', 'service_3_title', 'service_3_title_en', 'service_3_text', 'service_3_text_en',
             'service_4_order', 'service_4_title', 'service_4_title_en', 'service_4_text', 'service_4_text_en',
-            'about_title', 'about_title_en', 'about_text', 'about_text_en',
+            'about_title', 'about_title_en', 'about_title_size', 'about_text', 'about_text_en',
             'contact_text', 'contact_text_en',
             'newsletter_title', 'newsletter_title_en', 'newsletter_text', 'newsletter_text_en',
             'footer_note', 'footer_note_en', 'copyright_text', 'copyright_text_en',
@@ -676,6 +678,9 @@ class EcommerceSettingForm(forms.ModelForm):
             'store_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อร้าน (ไทย)'}),
             'store_name_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Store name (EN)'}),
             'logo': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'logo_height': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': 16, 'max': 120, 'step': 1,
+            }),
             'brand_font': forms.Select(attrs={'class': 'form-select'}),
             'brand_color': forms.TextInput(attrs={'class': 'form-control form-control-color', 'type': 'color'}),
             'brand_size': forms.NumberInput(attrs={'class': 'form-control', 'min': 12, 'max': 72}),
@@ -767,6 +772,9 @@ class EcommerceSettingForm(forms.ModelForm):
             'service_4_text_en': forms.TextInput(attrs={'class': 'form-control'}),
             'about_title': forms.TextInput(attrs={'class': 'form-control'}),
             'about_title_en': forms.TextInput(attrs={'class': 'form-control'}),
+            'about_title_size': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': 16, 'max': 96, 'step': 1,
+            }),
             'about_text': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
             'about_text_en': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
             'contact_text': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
@@ -780,6 +788,14 @@ class EcommerceSettingForm(forms.ModelForm):
             'copyright_text': forms.TextInput(attrs={'class': 'form-control'}),
             'copyright_text_en': forms.TextInput(attrs={'class': 'form-control'}),
         }
+
+    def clean_logo_height(self):
+        value = self.cleaned_data.get('logo_height') or 36
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            value = 36
+        return max(16, min(120, value))
 
 
 class FixedAssetForm(forms.ModelForm):

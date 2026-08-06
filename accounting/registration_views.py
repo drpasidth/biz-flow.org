@@ -427,13 +427,23 @@ def register_google_view(request):
 
     if user is not None:
         try:
-            profile, _ = UserProfile.objects.get_or_create(user=user)
-            if google_sub and not profile.google_sub:
-                profile.google_sub = google_sub
-                profile.save(update_fields=['google_sub'])
-            if phone and not profile.phone:
-                profile.phone = phone
-                profile.save(update_fields=['phone'])
+            from .services import get_user_profile
+            profile = get_user_profile(user)
+            if profile is None:
+                profile = UserProfile.objects.create(
+                    user=user,
+                    role='user',
+                    onboarding_completed=False,
+                    google_sub=google_sub or '',
+                    phone=phone or '',
+                )
+            else:
+                if google_sub and not profile.google_sub:
+                    profile.google_sub = google_sub
+                    profile.save(update_fields=['google_sub'])
+                if phone and not profile.phone:
+                    profile.phone = phone
+                    profile.save(update_fields=['phone'])
             tenant = profile.tenant
             if not tenant or not tenant.is_active:
                 return _google_response(
@@ -499,9 +509,9 @@ def complete_registration_view(request):
     if not request.user.is_authenticated:
         return HttpResponseRedirect('/login/')
 
-    try:
-        profile = request.user.profile
-    except UserProfile.DoesNotExist:
+    from .services import get_user_profile
+    profile = get_user_profile(request.user)
+    if profile is None:
         return HttpResponseRedirect('/')
 
     tenant = profile.tenant

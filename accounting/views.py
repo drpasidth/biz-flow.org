@@ -242,6 +242,8 @@ def tenants_view(request):
                     tenant.apply_package(package, start_trial=True)
                 tenant.save()
                 seed_default_accounts(tenant)
+                from .services import ensure_superusers_are_tenant_admins
+                ensure_superusers_are_tenant_admins(tenants=[tenant])
                 messages.success(
                     request,
                     f'สร้าง Tenant {tenant.name} แล้ว'
@@ -295,16 +297,22 @@ def tenants_view(request):
             tenant_id = request.POST.get('tenant_id')
             user = get_object_or_404(User, pk=user_id)
             tenant = get_object_or_404(Tenant, pk=tenant_id)
-            profile, created = UserProfile.objects.get_or_create(user=user)
-            profile.tenant = tenant
-            profile.save()
+            profile, created = UserProfile.objects.get_or_create(
+                user=user,
+                tenant=tenant,
+                defaults={'role': 'user', 'onboarding_completed': True},
+            )
             if profile.role != 'tenant_admin':
                 provision_user_package_permissions(tenant, user, overwrite_empty=True)
             messages.success(request, f'กำหนด Tenant {tenant.name} ให้ {user.username} แล้ว')
         elif action == 'remove_user':
             user_id = request.POST.get('user_id')
+            tenant_id = request.POST.get('tenant_id')
             user = get_object_or_404(User, pk=user_id)
-            UserProfile.objects.filter(user=user).delete()
+            if tenant_id:
+                UserProfile.objects.filter(user=user, tenant_id=tenant_id).delete()
+            else:
+                UserProfile.objects.filter(user=user).delete()
             messages.success(request, f'ลบ Tenant ของ {user.username} แล้ว')
         elif action == 'set_package':
             from .permissions import invalidate_tenant_permissions, sync_tenant_package_permissions
@@ -324,7 +332,9 @@ def tenants_view(request):
         return redirect('tenants')
 
     tenants = Tenant.objects.select_related('package').prefetch_related('user_profiles__user').order_by('slug')
-    users = User.objects.all().order_by('username')
+    from .services import ensure_superusers_are_tenant_admins
+    ensure_superusers_are_tenant_admins(tenants=tenants)
+    users = User.objects.prefetch_related('tenant_profiles__tenant').order_by('username')
     return render(request, 'accounting/tenants.html', {
         'tenants': tenants,
         'users': users,
@@ -655,6 +665,7 @@ def _online_feature_flags():
         'has_online_sort_order': _db_table_has_column(product_table, 'online_sort_order'),
         'has_image_sort_order': _db_table_has_column(product_table, 'image_sort_order'),
         'has_online_link': _db_table_has_column(product_table, 'online_link_url'),
+        'has_online_show_cart': _db_table_has_column(product_table, 'online_show_cart'),
         'has_gallery': _db_table_exists(ProductImage._meta.db_table),
     }
 
@@ -690,24 +701,49 @@ def _resolve_ecommerce_category(tenant, category_id):
 
 
 def _product_storefront_click_target(request, product):
-    """Software items open the link/category page directly instead of product detail."""
+    """Decide card/title click target: detail page (cart) vs detail link."""
     flags = _online_feature_flags()
     link_url = ''
     if flags.get('has_online_link'):
         link_url = (getattr(product, 'online_link_url', '') or '').strip()
     category = getattr(product, 'ecommerce_category', None) if flags.get('has_ecommerce_category') else None
     is_software = bool(category and getattr(category, 'is_software', False))
-    if is_software:
-        href = link_url or tenant_path(request, 'accounting:online_category', category.id)
+    show_cart = True
+    if flags.get('has_online_show_cart'):
+        show_cart = bool(getattr(product, 'online_show_cart', True))
+    elif is_software:
+        # Legacy behaviour before online_show_cart column existed.
+        show_cart = False
+
+    # When cart is enabled, open product detail so buyer can set qty.
+    if show_cart:
         return {
-            'href': href,
-            'external': href.lower().startswith('http'),
+            'href': tenant_path(request, 'accounting:online_product_detail', product.id),
+            'external': False,
+            'is_software': is_software,
+            'show_cart': True,
+        }
+
+    # Link-only (no cart): open configured detail/program page.
+    if link_url:
+        return {
+            'href': link_url,
+            'external': link_url.lower().startswith('http'),
+            'is_software': is_software,
+            'show_cart': False,
+        }
+    if is_software and category is not None:
+        return {
+            'href': tenant_path(request, 'accounting:online_category', category.id),
+            'external': False,
             'is_software': True,
+            'show_cart': False,
         }
     return {
         'href': tenant_path(request, 'accounting:online_product_detail', product.id),
         'external': False,
-        'is_software': False,
+        'is_software': is_software,
+        'show_cart': False,
     }
 
 
@@ -718,6 +754,8 @@ def _annotate_storefront_product(request, product):
     product.click_href = target['href']
     product.click_external = target['external']
     product.is_software_item = target['is_software']
+    product.show_cart = target['show_cart']
+    product.has_detail_link = bool((getattr(product, 'online_link_url', '') or '').strip())
     return product
 
 
@@ -941,13 +979,10 @@ def home_view(request):
         if request.user.is_superuser:
             dashboard_url = '/tenants/'
         else:
-            from .models import UserProfile
-            try:
-                profile = request.user.profile
-                if profile.tenant and profile.tenant.is_active:
-                    dashboard_url = f'/{profile.tenant.slug}/'
-            except UserProfile.DoesNotExist:
-                dashboard_url = None
+            from .services import get_user_profile
+            profile = get_user_profile(request.user)
+            if profile and profile.tenant and profile.tenant.is_active:
+                dashboard_url = f'/{profile.tenant.slug}/'
 
     from .models import Package
     from django.conf import settings as dj_settings
@@ -966,13 +1001,10 @@ def login_view(request):
     if request.user.is_authenticated:
         if request.user.is_superuser:
             return redirect('tenants')
-        from .models import UserProfile
-        try:
-            profile = request.user.profile
-            if profile.tenant and profile.tenant.is_active:
-                return redirect(f'/{profile.tenant.slug}/')
-        except UserProfile.DoesNotExist:
-            pass
+        from .services import get_user_profile
+        profile = get_user_profile(request.user)
+        if profile and profile.tenant and profile.tenant.is_active:
+            return redirect(f'/{profile.tenant.slug}/')
     if request.method == 'POST':
         username = request.POST.get('username')
         password = request.POST.get('password')
@@ -981,30 +1013,24 @@ def login_view(request):
             auth_login(request, user)
             # If superuser, redirect to tenant management page
             if user.is_superuser:
+                from .services import ensure_superusers_are_tenant_admins
+                ensure_superusers_are_tenant_admins()
                 return redirect('tenants')
             # Get user's tenant from profile
-            from .models import UserProfile
-            try:
-                profile = user.profile
-                if profile.tenant and profile.tenant.is_active:
-                    return redirect(f'/{profile.tenant.slug}/')
-                else:
-                    messages.error(
-                        request,
-                        'บัญชีของคุณรอแอดมินอนุมัติอยู่ กรุณารออีเมลแจ้งเมื่อเปิดใช้งานแล้ว'
-                        if profile.tenant and not profile.tenant.is_active
-                        else 'Tenant ของคุณไม่ได้ใช้งานหรือยังไม่ได้กำหนด',
-                    )
-                    auth_logout(request)
-                    return redirect('login')
-            except UserProfile.DoesNotExist:
-                # No profile, redirect to first active tenant or tenant management
-                tenant = Tenant.objects.filter(is_active=True).first()
-                if tenant:
-                    return redirect(f'/{tenant.slug}/')
-                else:
-                    messages.error(request, 'ไม่มี Tenant ที่ใช้งานได้')
-                    return redirect('tenants')
+            from .services import get_user_profile
+            profile = get_user_profile(user)
+            if profile and profile.tenant and profile.tenant.is_active:
+                return redirect(f'/{profile.tenant.slug}/')
+            if profile and profile.tenant and not profile.tenant.is_active:
+                messages.error(
+                    request,
+                    'บัญชีของคุณรอแอดมินอนุมัติอยู่ กรุณารออีเมลแจ้งเมื่อเปิดใช้งานแล้ว',
+                )
+                auth_logout(request)
+                return redirect('login')
+            messages.error(request, 'Tenant ของคุณไม่ได้ใช้งานหรือยังไม่ได้กำหนด')
+            auth_logout(request)
+            return redirect('login')
         else:
             messages.error(request, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง')
     return render(request, 'accounting/login.html')
@@ -1241,7 +1267,7 @@ def _calculate_cash_flow_direct(fiscal_year, tenant, cash_accounts, mapping):
     cash_lines = (
         JournalLine.objects
         .select_related('journal', 'account')
-        .filter(journal__tenant=tenant, account__code__in=cash_codes)
+        .filter(journal__tenant=tenant, account__code__in=cash_codes, journal__is_posted=True)
     )
     cash_lines = _fy_filter(cash_lines, fiscal_year)
 
@@ -1348,6 +1374,85 @@ def filter_report_items(balances, mapping, section, fallback_types):
     return [item for item in balances if item['type'] in fallback_types]
 
 
+def dbd_yoy_change(current, prior):
+    """
+    DBD / horizontal-analysis style change metrics.
+
+    change = current - prior
+    % = (current - prior) / prior × 100
+    When prior is 0 → pct is None (display as N.M. / ไม่มีความหมาย)
+    """
+    current = Decimal(str(current or 0))
+    prior = Decimal(str(prior or 0))
+    change = current - prior
+    if prior == 0:
+        return change, None
+    pct = (change / prior * Decimal('100')).quantize(Decimal('0.01'))
+    return change, pct
+
+
+def resolve_compare_fiscal_year(tenant, current_fy, compare_fy_id=None):
+    """Pick comparison FY: explicit id, else previous FY by end_date, else None."""
+    qs = FiscalYear.objects.filter(tenant=tenant) if tenant else FiscalYear.objects.all()
+    if compare_fy_id:
+        compare = qs.filter(pk=compare_fy_id).first()
+        if compare and (not current_fy or compare.pk != current_fy.pk):
+            return compare
+        return None
+    if not current_fy:
+        return None
+    return (
+        qs.filter(end_date__lt=current_fy.start_date)
+        .order_by('-end_date')
+        .first()
+    )
+
+
+def _prior_balance_map(balances):
+    return {item['code']: item['balance'] for item in balances}
+
+
+def _merge_compare_section(current_items, prior_items, include_zero=False):
+    """Union line items by account code and attach DBD YoY fields."""
+    prior_by_code = {item['code']: item for item in prior_items}
+    current_by_code = {item['code']: item for item in current_items}
+    codes = sorted(set(current_by_code) | set(prior_by_code))
+    merged = []
+    for code in codes:
+        cur = current_by_code.get(code)
+        pri = prior_by_code.get(code)
+        if cur is None:
+            cur = {
+                'code': pri['code'],
+                'name': pri['name'],
+                'type': pri['type'],
+                'normal': pri.get('normal'),
+                'debit': Decimal('0.00'),
+                'credit': Decimal('0.00'),
+                'balance': Decimal('0.00'),
+            }
+        prior_bal = pri['balance'] if pri else Decimal('0.00')
+        if not include_zero and not cur['balance'] and not prior_bal:
+            continue
+        change, pct = dbd_yoy_change(cur['balance'], prior_bal)
+        merged.append({
+            **cur,
+            'prior_balance': prior_bal,
+            'yoy_change': change,
+            'yoy_pct': pct,
+        })
+    return merged
+
+
+def _attach_yoy_totals(current, prior):
+    change, pct = dbd_yoy_change(current, prior)
+    return {
+        'prior': prior,
+        'change': change,
+        'pct': pct,
+    }
+
+
 def report_mapping_form_sections(tenant=None):
     accounts = list(Account.objects.filter(tenant=tenant, is_active=True).order_by('code')) if tenant else []
     account_by_code = {account.code: account for account in accounts}
@@ -1370,18 +1475,30 @@ def report_mapping_form_sections(tenant=None):
     return accounts, sections
 
 
-def build_report_context(fiscal_year=None, tenant=None, use_mapping=True):
+def build_report_context(fiscal_year=None, tenant=None, use_mapping=True, compare_fy=None):
     balances = get_balances(fiscal_year, tenant=tenant)
+    prior_balances = get_balances(compare_fy, tenant=tenant) if compare_fy else []
     raw_mapping = report_mapping_codes(tenant) if use_mapping else {}
     mapping = report_mapping_codes(tenant, include_children=True) if use_mapping else {}
+
     revenue_base_items = filter_report_items(balances, mapping, 'revenue', {'revenue'})
     cogs_base_items = filter_report_items(balances, mapping, 'cogs', {'cogs'})
     expense_base_items = filter_report_items(balances, mapping, 'expense', {'expense'})
+    prior_revenue_base = filter_report_items(prior_balances, mapping, 'revenue', {'revenue'}) if compare_fy else []
+    prior_cogs_base = filter_report_items(prior_balances, mapping, 'cogs', {'cogs'}) if compare_fy else []
+    prior_expense_base = filter_report_items(prior_balances, mapping, 'expense', {'expense'}) if compare_fy else []
+
     revenue = sum(item['balance'] for item in revenue_base_items)
     cogs = sum(item['balance'] for item in cogs_base_items)
     expenses = sum(item['balance'] for item in expense_base_items)
     gross_profit = revenue - cogs
     net_profit = gross_profit - expenses
+
+    prior_revenue = sum(item['balance'] for item in prior_revenue_base)
+    prior_cogs = sum(item['balance'] for item in prior_cogs_base)
+    prior_expenses = sum(item['balance'] for item in prior_expense_base)
+    prior_gross_profit = prior_revenue - prior_cogs
+    prior_net_profit = prior_gross_profit - prior_expenses
 
     try:
         budget_qs = Budget.objects.filter(tenant=tenant, fiscal_year=fiscal_year)
@@ -1394,60 +1511,153 @@ def build_report_context(fiscal_year=None, tenant=None, use_mapping=True):
             return round(Decimal(str(amount)) / Decimal(str(revenue)) * 100, 2)
         return Decimal('0.00')
 
-    def _budget_pct(amount):
-        brev = sum(budget_map.get(item['code'], Decimal('0')) for item in revenue_base_items)
-        if brev:
-            return round(Decimal(str(amount)) / Decimal(str(brev)) * 100, 2)
-        return Decimal('0.00')
+    if compare_fy:
+        revenue_items = _merge_compare_section(
+            [{**item, 'pct': _pct(item['balance']),
+              'budget': budget_map.get(item['code'], Decimal('0.00')),
+              'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00'))}
+             for item in revenue_base_items],
+            prior_revenue_base,
+            include_zero=bool(raw_mapping.get('revenue')),
+        )
+        # re-attach budget on merged items that came only from prior
+        for item in revenue_items:
+            item.setdefault('budget', budget_map.get(item['code'], Decimal('0.00')))
+            item.setdefault('variance', item['balance'] - item['budget'])
+            item['pct'] = _pct(item['balance'])
+        cogs_items = _merge_compare_section(
+            [{**item, 'pct': _pct(item['balance']),
+              'budget': budget_map.get(item['code'], Decimal('0.00')),
+              'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00'))}
+             for item in cogs_base_items],
+            prior_cogs_base,
+            include_zero=bool(raw_mapping.get('cogs')),
+        )
+        for item in cogs_items:
+            item.setdefault('budget', budget_map.get(item['code'], Decimal('0.00')))
+            item.setdefault('variance', item['balance'] - item['budget'])
+            item['pct'] = _pct(item['balance'])
+        expense_items = _merge_compare_section(
+            [{**item, 'pct': _pct(item['balance']),
+              'budget': budget_map.get(item['code'], Decimal('0.00')),
+              'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00'))}
+             for item in expense_base_items],
+            prior_expense_base,
+            include_zero=bool(raw_mapping.get('expense')),
+        )
+        for item in expense_items:
+            item.setdefault('budget', budget_map.get(item['code'], Decimal('0.00')))
+            item.setdefault('variance', item['balance'] - item['budget'])
+            item['pct'] = _pct(item['balance'])
+    else:
+        revenue_items = [
+            {**item, 'pct': _pct(item['balance']),
+             'budget': budget_map.get(item['code'], Decimal('0.00')),
+             'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00')),
+             'prior_balance': Decimal('0.00'), 'yoy_change': Decimal('0.00'), 'yoy_pct': None}
+            for item in revenue_base_items if item['balance'] or raw_mapping.get('revenue')
+        ]
+        cogs_items = [
+            {**item, 'pct': _pct(item['balance']),
+             'budget': budget_map.get(item['code'], Decimal('0.00')),
+             'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00')),
+             'prior_balance': Decimal('0.00'), 'yoy_change': Decimal('0.00'), 'yoy_pct': None}
+            for item in cogs_base_items if item['balance'] or raw_mapping.get('cogs')
+        ]
+        expense_items = [
+            {**item, 'pct': _pct(item['balance']),
+             'budget': budget_map.get(item['code'], Decimal('0.00')),
+             'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00')),
+             'prior_balance': Decimal('0.00'), 'yoy_change': Decimal('0.00'), 'yoy_pct': None}
+            for item in expense_base_items if item['balance'] or raw_mapping.get('expense')
+        ]
 
-    revenue_items = [
-        {**item, 'pct': _pct(item['balance']),
-         'budget': budget_map.get(item['code'], Decimal('0.00')),
-         'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00'))}
-        for item in revenue_base_items if item['balance'] or raw_mapping.get('revenue')
-    ]
-    cogs_items = [
-        {**item, 'pct': _pct(item['balance']),
-         'budget': budget_map.get(item['code'], Decimal('0.00')),
-         'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00'))}
-        for item in cogs_base_items if item['balance'] or raw_mapping.get('cogs')
-    ]
-    expense_items = [
-        {**item, 'pct': _pct(item['balance']),
-         'budget': budget_map.get(item['code'], Decimal('0.00')),
-         'variance': item['balance'] - budget_map.get(item['code'], Decimal('0.00'))}
-        for item in expense_base_items if item['balance'] or raw_mapping.get('expense')
-    ]
     budget_revenue = sum(budget_map.get(item['code'], Decimal('0')) for item in revenue_base_items)
     budget_cogs = sum(budget_map.get(item['code'], Decimal('0')) for item in cogs_base_items)
     budget_expenses = sum(budget_map.get(item['code'], Decimal('0')) for item in expense_base_items)
     budget_gross_profit = budget_revenue - budget_cogs
     budget_net_profit = budget_gross_profit - budget_expenses
-    assets = filter_report_items(balances, mapping, 'asset', {'asset'})
-    liabilities = filter_report_items(balances, mapping, 'liability', {'liability'})
-    equity = filter_report_items(balances, mapping, 'equity', {'equity'})
-    cash_accounts = filter_report_items(
-        balances,
-        mapping,
-        'cash',
-        {'asset'},
-    )
+
+    assets_base = filter_report_items(balances, mapping, 'asset', {'asset'})
+    liabilities_base = filter_report_items(balances, mapping, 'liability', {'liability'})
+    equity_base = filter_report_items(balances, mapping, 'equity', {'equity'})
+    prior_assets_base = filter_report_items(prior_balances, mapping, 'asset', {'asset'}) if compare_fy else []
+    prior_liabilities_base = filter_report_items(prior_balances, mapping, 'liability', {'liability'}) if compare_fy else []
+    prior_equity_base = filter_report_items(prior_balances, mapping, 'equity', {'equity'}) if compare_fy else []
+
+    if compare_fy:
+        assets = _merge_compare_section(assets_base, prior_assets_base)
+        liabilities = _merge_compare_section(liabilities_base, prior_liabilities_base)
+        equity = _merge_compare_section(equity_base, prior_equity_base)
+    else:
+        assets = [{**item, 'prior_balance': Decimal('0.00'), 'yoy_change': Decimal('0.00'), 'yoy_pct': None} for item in assets_base]
+        liabilities = [{**item, 'prior_balance': Decimal('0.00'), 'yoy_change': Decimal('0.00'), 'yoy_pct': None} for item in liabilities_base]
+        equity = [{**item, 'prior_balance': Decimal('0.00'), 'yoy_change': Decimal('0.00'), 'yoy_pct': None} for item in equity_base]
+
+    cash_accounts = filter_report_items(balances, mapping, 'cash', {'asset'})
     if not mapping.get('cash'):
-        cash_accounts = [item for item in assets if item['code'].startswith('11') or 'cash' in item['name'].lower() or 'bank' in item['name'].lower()]
+        cash_accounts = [item for item in assets_base if item['code'].startswith('11') or 'cash' in item['name'].lower() or 'bank' in item['name'].lower()]
+    prior_cash_accounts = []
+    if compare_fy:
+        prior_cash_accounts = filter_report_items(prior_balances, mapping, 'cash', {'asset'})
+        if not mapping.get('cash'):
+            prior_cash_accounts = [
+                item for item in prior_assets_base
+                if item['code'].startswith('11') or 'cash' in item['name'].lower() or 'bank' in item['name'].lower()
+            ]
+        cash_accounts = _merge_compare_section(cash_accounts, prior_cash_accounts)
+
     operating_items = filter_report_items(balances, mapping, 'operating', set())
     investing_items = filter_report_items(balances, mapping, 'investing', set())
     financing_items = filter_report_items(balances, mapping, 'financing', set())
-    cash_flow = _calculate_cash_flow_direct(fiscal_year, tenant, cash_accounts, mapping)
+    cash_for_cf = filter_report_items(balances, mapping, 'cash', {'asset'})
+    if not mapping.get('cash'):
+        cash_for_cf = [item for item in assets_base if item['code'].startswith('11') or 'cash' in item['name'].lower() or 'bank' in item['name'].lower()]
+    cash_flow = _calculate_cash_flow_direct(fiscal_year, tenant, cash_for_cf, mapping)
     operating_cash_flow = cash_flow['operating_cash_flow']
     investing_cash_flow = cash_flow['investing_cash_flow']
     financing_cash_flow = cash_flow['financing_cash_flow']
     net_cash_flow = cash_flow['net_cash_flow']
-    total_cash = sum(item['balance'] for item in cash_accounts)
-    total_assets = sum(item['balance'] for item in assets)
-    total_liabilities = sum(item['balance'] for item in liabilities)
-    total_equity = sum(item['balance'] for item in equity) + net_profit
+
+    prior_operating_cash_flow = prior_investing_cash_flow = prior_financing_cash_flow = prior_net_cash_flow = Decimal('0.00')
+    if compare_fy:
+        prior_cash_for_cf = filter_report_items(prior_balances, mapping, 'cash', {'asset'})
+        if not mapping.get('cash'):
+            prior_cash_for_cf = [
+                item for item in prior_assets_base
+                if item['code'].startswith('11') or 'cash' in item['name'].lower() or 'bank' in item['name'].lower()
+            ]
+        prior_cf = _calculate_cash_flow_direct(compare_fy, tenant, prior_cash_for_cf, mapping)
+        prior_operating_cash_flow = prior_cf['operating_cash_flow']
+        prior_investing_cash_flow = prior_cf['investing_cash_flow']
+        prior_financing_cash_flow = prior_cf['financing_cash_flow']
+        prior_net_cash_flow = prior_cf['net_cash_flow']
+
+    total_cash = sum(item['balance'] for item in cash_for_cf)
+    prior_total_cash = sum(item['balance'] for item in (prior_cash_accounts if compare_fy else []))
+    total_assets = sum(item['balance'] for item in assets_base)
+    total_liabilities = sum(item['balance'] for item in liabilities_base)
+    total_equity = sum(item['balance'] for item in equity_base) + net_profit
+    prior_total_assets = sum(item['balance'] for item in prior_assets_base)
+    prior_total_liabilities = sum(item['balance'] for item in prior_liabilities_base)
+    prior_total_equity = sum(item['balance'] for item in prior_equity_base) + prior_net_profit
     total_dr = sum(item['debit'] for item in balances)
     total_cr = sum(item['credit'] for item in balances)
+
+    yoy_revenue = _attach_yoy_totals(revenue, prior_revenue)
+    yoy_cogs = _attach_yoy_totals(cogs, prior_cogs)
+    yoy_expenses = _attach_yoy_totals(expenses, prior_expenses)
+    yoy_gross_profit = _attach_yoy_totals(gross_profit, prior_gross_profit)
+    yoy_net_profit = _attach_yoy_totals(net_profit, prior_net_profit)
+    yoy_total_assets = _attach_yoy_totals(total_assets, prior_total_assets)
+    yoy_total_liabilities = _attach_yoy_totals(total_liabilities, prior_total_liabilities)
+    yoy_total_equity = _attach_yoy_totals(total_equity, prior_total_equity)
+    yoy_operating_cf = _attach_yoy_totals(operating_cash_flow, prior_operating_cash_flow)
+    yoy_investing_cf = _attach_yoy_totals(investing_cash_flow, prior_investing_cash_flow)
+    yoy_financing_cf = _attach_yoy_totals(financing_cash_flow, prior_financing_cash_flow)
+    yoy_net_cf = _attach_yoy_totals(net_cash_flow, prior_net_cash_flow)
+    yoy_total_cash = _attach_yoy_totals(total_cash, prior_total_cash)
+
     return {
         'balances': balances,
         'revenue': revenue,
@@ -1461,7 +1671,7 @@ def build_report_context(fiscal_year=None, tenant=None, use_mapping=True):
         'assets': assets,
         'liabilities': liabilities,
         'equity': equity,
-        'cash_accounts': cash_accounts,
+        'cash_accounts': cash_accounts if compare_fy else cash_for_cf,
         'operating_items': operating_items,
         'investing_items': investing_items,
         'financing_items': financing_items,
@@ -1485,6 +1695,36 @@ def build_report_context(fiscal_year=None, tenant=None, use_mapping=True):
         'var_expenses': expenses - budget_expenses,
         'var_gross_profit': gross_profit - budget_gross_profit,
         'var_net_profit': net_profit - budget_net_profit,
+        # Comparative (DBD)
+        'compare_enabled': bool(compare_fy),
+        'compare_fy': compare_fy,
+        'current_fy_label': getattr(fiscal_year, 'year_label', None) or 'ปีปัจจุบัน',
+        'prior_revenue': prior_revenue,
+        'prior_cogs': prior_cogs,
+        'prior_expenses': prior_expenses,
+        'prior_gross_profit': prior_gross_profit,
+        'prior_net_profit': prior_net_profit,
+        'prior_total_assets': prior_total_assets,
+        'prior_total_liabilities': prior_total_liabilities,
+        'prior_total_equity': prior_total_equity,
+        'prior_operating_cash_flow': prior_operating_cash_flow,
+        'prior_investing_cash_flow': prior_investing_cash_flow,
+        'prior_financing_cash_flow': prior_financing_cash_flow,
+        'prior_net_cash_flow': prior_net_cash_flow,
+        'prior_total_cash': prior_total_cash,
+        'yoy_revenue': yoy_revenue,
+        'yoy_cogs': yoy_cogs,
+        'yoy_expenses': yoy_expenses,
+        'yoy_gross_profit': yoy_gross_profit,
+        'yoy_net_profit': yoy_net_profit,
+        'yoy_total_assets': yoy_total_assets,
+        'yoy_total_liabilities': yoy_total_liabilities,
+        'yoy_total_equity': yoy_total_equity,
+        'yoy_operating_cf': yoy_operating_cf,
+        'yoy_investing_cf': yoy_investing_cf,
+        'yoy_financing_cf': yoy_financing_cf,
+        'yoy_net_cf': yoy_net_cf,
+        'yoy_total_cash': yoy_total_cash,
     }
 
 
@@ -1551,7 +1791,12 @@ def build_monthly_vat_report(tenant, month_value=None):
     linked_journal_ids = invoice_journal_ids | purchase_journal_ids
     tax_lines_qs = (
         JournalLine.objects
-        .filter(journal__tenant=tenant, journal__jdate__gte=start_date, journal__jdate__lt=end_date)
+        .filter(
+            journal__tenant=tenant,
+            journal__is_posted=True,
+            journal__jdate__gte=start_date,
+            journal__jdate__lt=end_date,
+        )
         .exclude(journal_id__in=linked_journal_ids)
         .select_related('journal', 'account')
         .order_by('journal__jdate', 'journal__entry_no', 'id')
@@ -3169,7 +3414,9 @@ def build_account_ledger(account_code, tenant=None):
     selected_account = get_object_or_404(Account, code=account_code, tenant=tenant) if tenant else get_object_or_404(Account, code=account_code)
     child_accounts = Account.objects.filter(parent=account_code, is_active=True).values_list('code', flat=True)
     account_codes = [account_code] + list(child_accounts)
-    lines = JournalLine.objects.select_related('journal', 'account').filter(account__code__in=account_codes).order_by('journal__jdate', 'journal_id', 'id')
+    lines = JournalLine.objects.select_related('journal', 'account').filter(
+        account__code__in=account_codes, journal__is_posted=True,
+    ).order_by('journal__jdate', 'journal_id', 'id')
     if tenant:
         lines = lines.filter(journal__tenant=tenant)
     ledger_rows = []
@@ -5261,7 +5508,7 @@ def dashboard_charts_api(request):
 
     expense_rows = (
         JournalLine.objects
-        .filter(journal__tenant=tenant, account__type='expense',
+        .filter(journal__tenant=tenant, account__type='expense', journal__is_posted=True,
                 journal__jdate__gte=date_from, journal__jdate__lte=date_to)
         .values('account__name')
         .annotate(total=Sum('debit'))
@@ -5508,6 +5755,9 @@ def company_settings_view(request):
                     create_kwargs['business_type'] = ''
                 settings_obj = CompanySetting.objects.create(**create_kwargs)
         form = CompanySettingForm(request.POST or None, request.FILES or None, instance=settings_obj)
+        from .permissions import get_tenant_package_features
+        if 'virtual_journals' not in get_tenant_package_features(tenant):
+            form.fields.pop('virtual_journal_enabled', None)
         if request.user.is_superuser:
             from .models import AppSetting
             app_form = AppSettingForm(
@@ -5549,7 +5799,9 @@ def chart_change_balance_blockers(tenant):
     blockers = []
     accounts = Account.objects.filter(tenant=tenant).order_by('code')
     for account in accounts:
-        totals = JournalLine.objects.filter(account=account, journal__tenant=tenant).aggregate(
+        totals = JournalLine.objects.filter(
+            account=account, journal__tenant=tenant, journal__is_posted=True,
+        ).aggregate(
             debit=Sum('debit'),
             credit=Sum('credit'),
         )
@@ -6529,26 +6781,42 @@ def journals_view(request):
                 total_dr += dr
                 total_cr += cr
         if lines and abs(total_dr - total_cr) < Decimal('0.01'):
-            journal = post_journal(header_form.cleaned_data['jdate'], header_form.cleaned_data['description'], lines, tenant=tenant)
+            journal = post_journal(
+                header_form.cleaned_data['jdate'],
+                header_form.cleaned_data['description'],
+                lines,
+                tenant=tenant,
+                user=request.user,
+            )
             attachments = request.FILES.getlist('attachments')
+            if journal.is_posted:
+                msg = f'บันทึกรายการ {journal.entry_no} แล้ว'
+                if attachments:
+                    saved_count, attachment_errors = _save_journal_attachments(journal, attachments)
+                    if saved_count:
+                        msg = f'{msg} (แนบไฟล์ {saved_count} ไฟล์)'
+                    for error_message in attachment_errors:
+                        messages.warning(request, error_message)
+                messages.success(request, msg)
+                return tenant_redirect(request, 'accounting:journals')
             if attachments:
                 saved_count, attachment_errors = _save_journal_attachments(journal, attachments)
                 if saved_count:
-                    messages.success(request, f'บันทึกรายการสำเร็จ (แนบไฟล์ {saved_count} ไฟล์)')
+                    messages.success(request, f'บันทึกลงสมุดเสมือน {journal.entry_no} แล้ว (แนบไฟล์ {saved_count} ไฟล์) — กด Post เพื่อลงสมุดจริง')
                 else:
-                    messages.success(request, 'บันทึกรายการสำเร็จ')
+                    messages.success(request, f'บันทึกลงสมุดเสมือน {journal.entry_no} แล้ว — กด Post เพื่อลงสมุดจริง')
                 for error_message in attachment_errors:
                     messages.warning(request, error_message)
             else:
-                messages.success(request, 'บันทึกรายการสำเร็จ')
-            return tenant_redirect(request, 'accounting:journals')
+                messages.success(request, f'บันทึกลงสมุดเสมือน {journal.entry_no} แล้ว — กด Post เพื่อลงสมุดจริง')
+            return tenant_redirect(request, 'accounting:virtual_journals')
         messages.error(request, 'Journal ไม่สมดุล หรือไม่มีรายการ')
     if request.method == 'POST' and action == 'export_selected_journals_pdf':
         if not selected_journal_ids:
             messages.error(request, 'กรุณาเลือกรายการที่ต้องการพิมพ์')
             return tenant_redirect(request, 'accounting:journals')
         journals = list(
-            Journal.objects.filter(tenant=tenant, id__in=selected_journal_ids)
+            Journal.objects.filter(tenant=tenant, is_posted=True, id__in=selected_journal_ids)
             .prefetch_related('lines__account', 'attachments')
             .order_by('jdate', 'id')
         )
@@ -6566,7 +6834,7 @@ def journals_view(request):
             messages.error(request, 'กรุณาเลือกรายการที่ต้องการพิมพ์')
             return tenant_redirect(request, 'accounting:journals')
         journals = list(
-            Journal.objects.filter(tenant=tenant, id__in=selected_journal_ids)
+            Journal.objects.filter(tenant=tenant, is_posted=True, id__in=selected_journal_ids)
             .prefetch_related('lines__account', 'attachments')
             .order_by('jdate', 'id')
         )
@@ -6666,7 +6934,9 @@ def journals_view(request):
     sort_field = sort_map.get(sort_by, 'journal__jdate')
     sort_prefix = '-' if sort_dir == 'desc' else ''
 
-    journal_qs = JournalLine.objects.filter(journal__tenant=tenant).select_related('journal', 'account')
+    journal_qs = JournalLine.objects.filter(
+        journal__tenant=tenant, journal__is_posted=True,
+    ).select_related('journal', 'account')
     if filter_start:
         journal_qs = journal_qs.filter(journal__jdate__gte=filter_start)
     if filter_end:
@@ -6704,6 +6974,140 @@ def journals_view(request):
         'line_count': range(4),
     }
     return render(request, 'accounting/journals.html', context)
+
+
+def virtual_journals_view(request):
+    """สมุดรายวันเสมือน — รายการที่ยังไม่ Post ลงสมุดจริง"""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    from .services import is_virtual_journal_enabled, commit_virtual_journal
+    feature_on = is_virtual_journal_enabled(tenant)
+    can_post = is_tenant_admin_user(request.user, tenant)
+
+    if request.method == 'POST':
+        action = (request.POST.get('action') or '').strip()
+        selected_ids = []
+        for raw_id in request.POST.getlist('selected_ids'):
+            if str(raw_id).isdigit():
+                selected_ids.append(int(raw_id))
+
+        if action == 'post_selected':
+            if not can_post:
+                messages.error(request, 'เฉพาะ Tenant Admin หรือ Superuser เท่านั้นที่สามารถ Post ได้')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            if not selected_ids:
+                messages.error(request, 'กรุณาเลือกรายการที่ต้องการ Post')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            ok, fail = 0, 0
+            for journal in Journal.objects.filter(tenant=tenant, is_posted=False, id__in=selected_ids).order_by('id'):
+                try:
+                    commit_virtual_journal(journal, user=request.user)
+                    ok += 1
+                except Exception as exc:
+                    fail += 1
+                    messages.error(request, f'Post {journal.entry_no} ไม่สำเร็จ: {exc}')
+            if ok:
+                messages.success(request, f'Post รายการสำเร็จ {ok} รายการ ไปยังสมุดรายวันทั่วไป')
+            return tenant_redirect(request, 'accounting:virtual_journals')
+
+        if action == 'post_one':
+            if not can_post:
+                messages.error(request, 'เฉพาะ Tenant Admin หรือ Superuser เท่านั้นที่สามารถ Post ได้')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            journal = get_object_or_404(Journal, pk=request.POST.get('journal_id'), tenant=tenant, is_posted=False)
+            try:
+                commit_virtual_journal(journal, user=request.user)
+                messages.success(request, f'Post {journal.entry_no} ไปยังสมุดรายวันทั่วไปแล้ว')
+            except Exception as exc:
+                messages.error(request, f'Post ไม่สำเร็จ: {exc}')
+            return tenant_redirect(request, 'accounting:virtual_journals')
+
+        if action == 'delete_one':
+            journal = get_object_or_404(Journal, pk=request.POST.get('journal_id'), tenant=tenant, is_posted=False)
+            label = journal.entry_no
+            journal.delete()
+            messages.success(request, f'ลบรายการเสมือน {label} แล้ว')
+            return tenant_redirect(request, 'accounting:virtual_journals')
+
+        if action == 'delete_selected':
+            if not selected_ids:
+                messages.error(request, 'กรุณาเลือกรายการที่ต้องการลบ')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            deleted, _ = Journal.objects.filter(tenant=tenant, is_posted=False, id__in=selected_ids).delete()
+            messages.success(request, f'ลบรายการเสมือนแล้ว ({deleted} รายการที่เกี่ยวข้อง)')
+            return tenant_redirect(request, 'accounting:virtual_journals')
+
+        if action == 'save_edit':
+            journal = get_object_or_404(Journal, pk=request.POST.get('journal_id'), tenant=tenant, is_posted=False)
+            jdate_raw = (request.POST.get('jdate') or '').strip()
+            description = (request.POST.get('description') or '').strip()
+            try:
+                jdate_val = date.fromisoformat(jdate_raw) if jdate_raw else journal.jdate
+            except ValueError:
+                messages.error(request, 'รูปแบบวันที่ไม่ถูกต้อง')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            account_codes = request.POST.getlist('account_code')
+            descriptions = request.POST.getlist('line_description')
+            debits = request.POST.getlist('debit')
+            credits = request.POST.getlist('credit')
+            lines = []
+            total_dr = Decimal('0.00')
+            total_cr = Decimal('0.00')
+            for account_code, line_desc, debit, credit in zip(account_codes, descriptions, debits, credits):
+                dr = Decimal(debit or '0')
+                cr = Decimal(credit or '0')
+                if account_code and (dr > 0 or cr > 0):
+                    lines.append((account_code, line_desc, dr, cr))
+                    total_dr += dr
+                    total_cr += cr
+            if not lines or abs(total_dr - total_cr) >= Decimal('0.01'):
+                messages.error(request, 'แก้ไขไม่สำเร็จ: รายการไม่สมดุลหรือไม่มีบรรทัด')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            from .models import Account as AccModel
+            missing = [c for c, *_ in lines if not AccModel.objects.filter(tenant=tenant, code=c).exists()]
+            if missing:
+                messages.error(request, f'ไม่พบบัญชี: {", ".join(missing)}')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            journal.jdate = jdate_val
+            journal.description = description or journal.description
+            journal.save(update_fields=['jdate', 'description'])
+            journal.lines.all().delete()
+            JournalLine.objects.bulk_create([
+                JournalLine(
+                    journal=journal,
+                    account=AccModel.objects.get(tenant=tenant, code=code),
+                    description=desc or '',
+                    debit=dr,
+                    credit=cr,
+                )
+                for code, desc, dr, cr in lines
+            ])
+            messages.success(request, f'แก้ไขรายการเสมือน {journal.entry_no} แล้ว')
+            return tenant_redirect(request, 'accounting:virtual_journals')
+
+    rows = list(
+        Journal.objects.filter(tenant=tenant, is_posted=False)
+        .prefetch_related('lines__account')
+        .order_by('-id')[:300]
+    )
+    for journal in rows:
+        journal.total_debit = sum((ln.debit or Decimal('0')) for ln in journal.lines.all())
+        journal.total_credit = sum((ln.credit or Decimal('0')) for ln in journal.lines.all())
+
+    if not feature_on and not rows:
+        messages.info(request, 'สมุดรายวันเสมือนยังไม่ได้เปิดใช้ — เปิดได้ที่ตั้งค่าบริษัท')
+        return tenant_redirect(request, 'accounting:company_settings')
+
+    return render(request, 'accounting/virtual_journals.html', {
+        'section': 'virtual_journals',
+        'rows': rows,
+        'accounts': Account.objects.filter(tenant=tenant, is_active=True).order_by('code'),
+        'can_post': can_post,
+        'feature_on': feature_on,
+        'thb': thb,
+        'pending_count': len(rows),
+    })
 
 
 def _get_journal_for_export(request, journal_id):
@@ -6749,7 +7153,14 @@ def inventory_view(request):
         ensure_default_warehouse(tenant)
     except Exception:
         pass
-    product_form = ProductForm(request.POST or None, request.FILES or None, prefix='product')
+    product_units = ensure_tenant_product_units(tenant)
+    unit_choices = [u.name for u in product_units]
+    product_form = ProductForm(
+        request.POST or None,
+        request.FILES or None,
+        prefix='product',
+        unit_choices=unit_choices,
+    )
     adjustment_form = StockAdjustmentForm(request.POST or None, prefix='adjust')
     show_moves_modal = request.GET.get('show_moves') == '1'
     selected_product_ids = _stock_move_product_ids_from_request(request)
@@ -6895,6 +7306,7 @@ def inventory_view(request):
         'moves': moves_qs[:moves_limit] if show_moves_modal else [],
         'suppliers': Supplier.objects.filter(tenant=tenant).order_by('name'),
         'product_form': product_form,
+        'product_units': product_units,
         'adjustment_form': adjustment_form,
         'warehouses': Warehouse.objects.filter(tenant=tenant, is_active=True).order_by('sort_order', 'code'),
         'show_moves_modal': show_moves_modal,
@@ -10106,12 +10518,36 @@ def build_inventory_by_location_report(tenant, code_query='', warehouse_id='', i
     }
 
 
+def _resolve_report_compare_fy(request, current_fy):
+    """Read compare year from POST/GET/session for financial statements."""
+    tenant = request.tenant
+    if request.method == 'POST' and request.POST.get('action') == 'set_compare_fy':
+        raw = (request.POST.get('compare_fy_id') or '').strip()
+        request.session['report_compare_fy_id'] = int(raw) if raw.isdigit() else ''
+    get_raw = request.GET.get('compare_fy')
+    if get_raw is not None:
+        request.session['report_compare_fy_id'] = int(get_raw) if str(get_raw).isdigit() else ''
+    stored = request.session.get('report_compare_fy_id', '')
+    if stored == '' or stored is None:
+        return None
+    compare_id = int(stored) if str(stored).isdigit() else None
+    if not compare_id:
+        return None
+    return resolve_compare_fiscal_year(tenant, current_fy, compare_id)
+
+
 def reports_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     if not is_tenant_admin_user(request.user, request.tenant):
         messages.error(request, 'รายงานการเงินเปิดได้เฉพาะ Tenant admin')
         return tenant_redirect(request, 'accounting:dashboard')
+    if request.method == 'POST' and request.POST.get('action') == 'set_compare_fy':
+        fy = request.session.get('fiscal_year_id')
+        current_fy = FiscalYear.objects.filter(pk=fy, tenant=request.tenant).first() if fy else FiscalYear.objects.filter(tenant=request.tenant, is_active=True).first()
+        _resolve_report_compare_fy(request, current_fy)
+        messages.success(request, 'อัปเดตปีเปรียบเทียบงบการเงินแล้ว')
+        return tenant_redirect(request, 'accounting:reports')
     if request.method == 'POST' and request.POST.get('action') == 'set_report_mapping_mode':
         mode = request.POST.get('report_mapping_mode')
         request.session['report_mapping_mode'] = 'mapping' if mode == 'mapping' else 'default'
@@ -10145,17 +10581,30 @@ def reports_view(request):
         return tenant_redirect(request, 'accounting:reports')
     fy = request.session.get('fiscal_year_id')
     current_fy = FiscalYear.objects.filter(pk=fy, tenant=request.tenant).first() if fy else FiscalYear.objects.filter(tenant=request.tenant, is_active=True).first()
+    compare_fy = _resolve_report_compare_fy(request, current_fy)
     report_mapping_mode = request.session.get('report_mapping_mode', 'mapping')
     use_report_mapping = report_mapping_mode == 'mapping'
     mapping_accounts, mapping_sections = report_mapping_form_sections(request.tenant)
+    compare_fy_choices = list(
+        FiscalYear.objects.filter(tenant=request.tenant).order_by('-start_date')
+    )
+    if current_fy:
+        compare_fy_choices = [fy_row for fy_row in compare_fy_choices if fy_row.pk != current_fy.pk]
     context = {
         'section': 'reports',
         'current_fy': current_fy,
-        **build_report_context(current_fy, tenant=request.tenant, use_mapping=use_report_mapping),
+        **build_report_context(
+            current_fy,
+            tenant=request.tenant,
+            use_mapping=use_report_mapping,
+            compare_fy=compare_fy,
+        ),
         'mapping_accounts': mapping_accounts,
         'mapping_sections': mapping_sections,
         'report_mapping_mode': report_mapping_mode,
         'use_report_mapping': use_report_mapping,
+        'compare_fy_choices': compare_fy_choices,
+        'selected_compare_fy_id': compare_fy.pk if compare_fy else '',
         'thb': thb,
     }
     return render(request, 'accounting/reports.html', context)
@@ -10396,7 +10845,12 @@ def export_income_statement_excel_view(request):
         return HttpResponse('Forbidden - tenant admin only', status=403)
     fy = request.session.get('fiscal_year_id')
     current_fy = FiscalYear.objects.filter(pk=fy, tenant=request.tenant).first() if fy else FiscalYear.objects.filter(tenant=request.tenant, is_active=True).first()
-    report = build_report_context(current_fy, tenant=request.tenant, use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping')
+    compare_fy = _resolve_report_compare_fy(request, current_fy)
+    report = build_report_context(
+        current_fy, tenant=request.tenant,
+        use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping',
+        compare_fy=compare_fy,
+    )
     content = export_income_statement_excel(report)
     filename = f'income_statement_{current_fy.year_label if current_fy else date.today()}.xlsx'
     return file_response(content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename)
@@ -10409,7 +10863,12 @@ def export_income_statement_pdf_view(request):
         return HttpResponse('Forbidden - tenant admin only', status=403)
     fy = request.session.get('fiscal_year_id')
     current_fy = FiscalYear.objects.filter(pk=fy, tenant=request.tenant).first() if fy else FiscalYear.objects.filter(tenant=request.tenant, is_active=True).first()
-    report = build_report_context(current_fy, tenant=request.tenant, use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping')
+    compare_fy = _resolve_report_compare_fy(request, current_fy)
+    report = build_report_context(
+        current_fy, tenant=request.tenant,
+        use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping',
+        compare_fy=compare_fy,
+    )
     lines = [('รายได้รวม', report['revenue']), ('ต้นทุนขาย', report['cogs']), ('กำไรขั้นต้น', report['gross_profit']), ('ค่าใช้จ่าย', report['expenses'])]
     content = export_simple_statement_pdf('Income Statement — งบกำไรขาดทุน', lines, 'กำไรสุทธิ', report['net_profit'])
     filename = f'income_statement_{current_fy.year_label if current_fy else date.today()}.pdf'
@@ -10423,8 +10882,17 @@ def export_balance_sheet_excel_view(request):
         return HttpResponse('Forbidden - tenant admin only', status=403)
     fy = request.session.get('fiscal_year_id')
     current_fy = FiscalYear.objects.filter(pk=fy, tenant=request.tenant).first() if fy else FiscalYear.objects.filter(tenant=request.tenant, is_active=True).first()
-    report = build_report_context(current_fy, tenant=request.tenant, use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping')
-    content = export_balance_sheet_excel(report['assets'], report['liabilities'], report['equity'], report['net_profit'], report['total_assets'], report['total_liabilities'], report['total_equity'])
+    compare_fy = _resolve_report_compare_fy(request, current_fy)
+    report = build_report_context(
+        current_fy, tenant=request.tenant,
+        use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping',
+        compare_fy=compare_fy,
+    )
+    content = export_balance_sheet_excel(
+        report['assets'], report['liabilities'], report['equity'], report['net_profit'],
+        report['total_assets'], report['total_liabilities'], report['total_equity'],
+        report=report,
+    )
     filename = f'balance_sheet_{current_fy.year_label if current_fy else date.today()}.xlsx'
     return file_response(content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename)
 
@@ -11224,6 +11692,54 @@ def sales_view(request):
         'employees': Employee.objects.filter(tenant=tenant, is_active=True).order_by('emp_no', 'name'),
     }
     return render(request, 'accounting/sales.html', context)
+
+
+def online_contact_submit_view(request):
+    """Public E-Shop contact form → save + email tenant admins."""
+    if request.method != 'POST':
+        return tenant_redirect(request, 'accounting:online_products')
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+
+    # Honeypot — obscure name so browsers do not autofill (do not use "website"/"company")
+    if (request.POST.get('hp_leave_blank') or '').strip():
+        messages.success(request, 'ส่งข้อความเรียบร้อยแล้ว ขอบคุณที่ติดต่อเรา')
+        return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+
+    name = (request.POST.get('name') or '').strip()[:120]
+    email = (request.POST.get('email') or '').strip()[:254]
+    phone = (request.POST.get('phone') or '').strip()[:40]
+    subject = (request.POST.get('subject') or '').strip()[:200]
+    message = (request.POST.get('message') or '').strip()[:4000]
+
+    errors = []
+    if not name:
+        errors.append('กรุณาระบุชื่อ')
+    if not email or '@' not in email:
+        errors.append('กรุณาระบุอีเมลที่ถูกต้อง')
+    if not message or len(message) < 5:
+        errors.append('กรุณาระบุข้อความอย่างน้อย 5 ตัวอักษร')
+
+    if errors:
+        for err in errors:
+            messages.error(request, err)
+        return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+
+    from .mail_notify import save_ecommerce_contact_message
+    save_ecommerce_contact_message(
+        tenant=tenant,
+        name=name,
+        email=email,
+        phone=phone,
+        subject=subject or 'ข้อความจากหน้าร้าน',
+        message=message,
+    )
+    messages.success(
+        request,
+        'ส่งข้อความเรียบร้อยแล้ว — ทีมงานได้รับข้อความในระบบแล้วและจะติดต่อกลับ',
+    )
+    return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
 
 
 def online_products_view(request):
@@ -12037,6 +12553,54 @@ def online_payment_view(request, order_id):
     ))
 
 
+def ecommerce_inbox_view(request):
+    """In-house inbox for E-Shop contact messages (tenant admin / ecommerce users)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+
+    from .models import EcommerceContactMessage
+
+    if request.method == 'POST':
+        action = (request.POST.get('action') or '').strip()
+        if action == 'mark_all_read':
+            updated = EcommerceContactMessage.objects.filter(tenant=tenant, is_read=False).update(is_read=True)
+            messages.success(request, f'ทำเครื่องหมายอ่านแล้วทั้งหมด ({updated} รายการ)')
+            return tenant_redirect(request, 'accounting:ecommerce_inbox')
+
+        msg = get_object_or_404(
+            EcommerceContactMessage, pk=request.POST.get('message_id'), tenant=tenant,
+        )
+        if action == 'mark_read':
+            msg.is_read = True
+            msg.save(update_fields=['is_read'])
+            messages.success(request, 'ทำเครื่องหมายว่าอ่านแล้ว')
+        elif action == 'mark_unread':
+            msg.is_read = False
+            msg.save(update_fields=['is_read'])
+            messages.success(request, 'ทำเครื่องหมายว่ายังไม่ได้อ่าน')
+        elif action == 'delete':
+            msg.delete()
+            messages.success(request, 'ลบข้อความแล้ว')
+        return tenant_redirect(request, 'accounting:ecommerce_inbox')
+
+    filter_mode = (request.GET.get('filter') or 'all').strip().lower()
+    qs = EcommerceContactMessage.objects.filter(tenant=tenant).order_by('-created_at', '-id')
+    if filter_mode == 'unread':
+        qs = qs.filter(is_read=False)
+    elif filter_mode == 'read':
+        qs = qs.filter(is_read=True)
+    rows = list(qs[:200])
+    unread = EcommerceContactMessage.objects.filter(tenant=tenant, is_read=False).count()
+    return render(request, 'accounting/ecommerce_inbox.html', {
+        'section': 'ecommerce_inbox',
+        'rows': rows,
+        'unread': unread,
+        'filter_mode': filter_mode,
+        'ecommerce_setting': get_ecommerce_setting_safe(tenant),
+    })
+
+
 def ecommerce_settings_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
@@ -12048,6 +12612,16 @@ def ecommerce_settings_view(request):
 
     if request.method == 'POST':
         action = (request.POST.get('action') or '').strip()
+        if action == 'mark_contact_read':
+            from .models import EcommerceContactMessage
+            msg_row = EcommerceContactMessage.objects.filter(
+                tenant=tenant, pk=request.POST.get('message_id'),
+            ).first()
+            if msg_row:
+                msg_row.is_read = True
+                msg_row.save(update_fields=['is_read'])
+                messages.success(request, 'ทำเครื่องหมายอ่านแล้ว')
+            return tenant_redirect(request, 'accounting:ecommerce_inbox')
         if action == 'save_category' and flags['has_ecommerce_category']:
             category_id = (request.POST.get('category_id') or '').strip()
             name = (request.POST.get('name') or '').strip()
@@ -12125,11 +12699,24 @@ def ecommerce_settings_view(request):
                 'products': uncategorized,
             })
 
+    contact_messages = []
+    try:
+        from .models import EcommerceContactMessage
+        contact_messages = list(
+            EcommerceContactMessage.objects.filter(tenant=tenant).order_by('-created_at')[:5]
+        )
+        contact_unread = EcommerceContactMessage.objects.filter(tenant=tenant, is_read=False).count()
+    except Exception:
+        contact_messages = []
+        contact_unread = 0
+
     return render(request, 'accounting/ecommerce_settings.html', {
         'section': 'ecommerce_settings',
         'form': form,
         'category_groups': category_groups,
         'has_ecommerce_category': flags['has_ecommerce_category'],
+        'contact_messages': contact_messages,
+        'contact_unread': contact_unread,
     })
 
 
@@ -12186,6 +12773,8 @@ def ecommerce_products_manage_view(request):
                 product.online_link_url = (request.POST.get('online_link_url') or '').strip()
                 product.online_link_label = (request.POST.get('online_link_label') or '').strip()
                 product.online_link_label_en = (request.POST.get('online_link_label_en') or '').strip()
+            if flags['has_online_show_cart']:
+                product.online_show_cart = request.POST.get('online_show_cart') == 'on'
             if flags['has_online_sort_order']:
                 product.online_sort_order = _parse_positive_int(
                     request.POST.get('online_sort_order'),
@@ -12244,6 +12833,8 @@ def ecommerce_products_manage_view(request):
                 product.online_link_url = (request.POST.get('online_link_url') or '').strip()
                 product.online_link_label = (request.POST.get('online_link_label') or '').strip()
                 product.online_link_label_en = (request.POST.get('online_link_label_en') or '').strip()
+            if flags['has_online_show_cart']:
+                product.online_show_cart = request.POST.get('online_show_cart') == 'on'
             if flags['has_online_sort_order']:
                 product.online_sort_order = _parse_positive_int(
                     request.POST.get('online_sort_order'),
@@ -12279,7 +12870,7 @@ def ecommerce_products_manage_view(request):
         order_fields.append('online_sort_order')
     order_fields.append('id')
     products = list(_online_products_queryset(tenant, include_gallery=True).order_by(*order_fields))
-    stock_products = Product.objects.filter(tenant=tenant, is_active=True, product_type='product').order_by('code')
+    stock_products = Product.objects.filter(tenant=tenant, is_active=True).order_by('code')
     for product in products:
         product.online_display_price = _online_product_unit_price(product)
         product.ordered_images = _online_product_images(product)
@@ -12308,6 +12899,7 @@ def ecommerce_products_manage_view(request):
         'has_online_sort_order': flags['has_online_sort_order'],
         'has_image_sort_order': flags['has_image_sort_order'],
         'has_online_link': flags['has_online_link'],
+        'has_online_show_cart': flags['has_online_show_cart'],
         'has_gallery': flags['has_gallery'],
         'stock_products': stock_products,
         'thb': thb,

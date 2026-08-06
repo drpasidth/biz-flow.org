@@ -370,6 +370,7 @@ def _account_period_debits(tenant, account_codes, start_date, end_date):
         return Decimal('0.00')
     totals = JournalLine.objects.filter(
         journal__tenant=tenant,
+        journal__is_posted=True,
         journal__jdate__gte=start_date,
         journal__jdate__lte=end_date,
         account__code__in=account_codes,
