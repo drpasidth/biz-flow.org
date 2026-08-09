@@ -78,6 +78,16 @@
                                 </li>
                                 {% endfor %}
                             </ul>
+                            {% if j.attachments.all %}
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                {% for attachment in j.attachments.all %}
+                                <a href="{{ attachment.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
+                                    {% if attachment.is_image %}🖼️{% elif attachment.is_pdf %}📄{% else %}📎{% endif %}
+                                    {{ attachment.original_name|truncatechars:20 }}
+                                </a>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
                         </td>
                         <td class="text-end">{{ j.total_debit }}</td>
                         <td class="text-end">{{ j.total_credit }}</td>

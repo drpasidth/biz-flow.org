@@ -127,6 +127,8 @@ def package_renew_view(request):
     days_left = tenant.days_until_package_expiry()
     pending_payment = _pending_payment_for_tenant(tenant)
     in_choice = is_in_choice_window(tenant)
+    from .permissions import build_package_compare_matrix
+    compare = build_package_compare_matrix(packages, current_package=current_package)
     return render(request, 'accounting/package_renew.html', {
         'section': 'renew',
         'packages': packages,
@@ -143,4 +145,7 @@ def package_renew_view(request):
         'needs_warning': tenant.needs_expiry_warning(),
         'pending_payment': pending_payment,
         'has_used_starter': tenant.has_used_starter,
+        'compare_heading': 'เปรียบเทียบแพ็กเกจทั้งหมด',
+        'compare_subheading': 'ติ๊กถูก = มีในแพ็กเกจ · คอลัมน์แพ็กเกจปัจจุบันถูกไฮไลต์',
+        **compare,
     })

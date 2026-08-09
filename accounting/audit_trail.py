@@ -165,6 +165,31 @@ def snapshot_wht(cert) -> dict:
     })
 
 
+def snapshot_credit_debit_note(note) -> dict:
+    items = []
+    for item in note.items.all()[:50]:
+        items.append({
+            'description': item.description,
+            'qty': item.qty,
+            'price': item.price,
+            'amount': item.amount,
+        })
+    return _json_safe({
+        'note_no': note.note_no,
+        'note_type': note.note_type,
+        'ndate': note.ndate,
+        'customer_id': note.customer_id,
+        'customer': getattr(note.customer, 'name', ''),
+        'ref_invoice_id': note.ref_invoice_id,
+        'reason': note.reason,
+        'subtotal': note.subtotal,
+        'vat': note.vat,
+        'total': note.total,
+        'journal_id': note.journal_id,
+        'items': items,
+    })
+
+
 def scopes_for_object_type(object_type: str) -> list[str]:
     mapping = {
         'Invoice': [SCOPE_SALES_VAT, SCOPE_GL],
@@ -172,7 +197,9 @@ def scopes_for_object_type(object_type: str) -> list[str]:
         'Purchase': [SCOPE_PURCHASE_VAT, SCOPE_GL],
         'Journal': [SCOPE_GL],
         'WithholdingTaxCertificate': [SCOPE_WHT],
+        'CreditDebitNote': [SCOPE_SALES_VAT, SCOPE_GL],
         'Account': [SCOPE_GL],
+        'ElectricityBill': [SCOPE_PURCHASE_VAT, SCOPE_GL],
     }
     return mapping.get(object_type, [SCOPE_GL])
 

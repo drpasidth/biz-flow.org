@@ -1,0 +1,101 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">📦 สร้างไฟล์ XBRL (DBD)</h1>
+        <small class="text-muted">จัดทำเอกสาร XBRL ตามโครงสร้าง FSLI ของกรมพัฒนาธุรกิจการค้า (แนว TFRS for NPAEs)</small>
+    </div>
+    <a href="{% tenant_url 'accounting:reports' %}" class="btn btn-outline-secondary">กลับงบการเงิน</a>
+</div>
+
+<div class="alert alert-info small">
+    แพ็กเกจนี้สร้างไฟล์ <strong>instance.xbrl</strong> + ตาราง FSLI สำหรับตรวจทาน/คัดลอกไปยังโปรแกรมทางการ
+    <strong>DBD XBRL in Excel</strong> เพื่อแปลงเป็น .zip ก่อนนำส่งที่
+    <a href="https://efiling.dbd.go.th" target="_blank" rel="noopener">efiling.dbd.go.th</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card panel h-100">
+            <div class="card-header fw-semibold">ตั้งค่าการส่งออก</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="small text-muted">ปีงบประมาณปัจจุบัน (จากแถบด้านบน)</div>
+                    {% if current_fy %}
+                    <div class="fw-semibold">{{ current_fy.year_label }}
+                        <span class="text-muted fw-normal">({{ current_fy.start_date|date:"d/m/Y" }} – {{ current_fy.end_date|date:"d/m/Y" }})</span>
+                    </div>
+                    {% else %}
+                    <div class="text-danger">ยังไม่ได้เลือกปีงบประมาณ</div>
+                    {% endif %}
+                </div>
+
+                <form method="post" class="mb-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="set_compare_fy">
+                    <label class="form-label" for="compare_fy_id">ปีเปรียบเทียบ (แนะนำตามงบ DBD)</label>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <select name="compare_fy_id" id="compare_fy_id" class="form-select" style="max-width:280px;">
+                            <option value="">— ไม่เปรียบเทียบ —</option>
+                            {% for fy in compare_fy_choices %}
+                            <option value="{{ fy.id }}" {% if selected_compare_fy_id == fy.id %}selected{% endif %}>
+                                {{ fy.year_label }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-outline-primary">ใช้ปีเปรียบเทียบ</button>
+                    </div>
+                </form>
+
+                <form method="get" action="{% tenant_url 'accounting:export_dbd_xbrl_zip' %}" class="mb-2">
+                    <label class="form-label" for="taxonomy">รูปแบบ Taxonomy</label>
+                    <select name="taxonomy" id="taxonomy" class="form-select mb-3" style="max-width:320px;">
+                        <option value="tfrs-npaes" {% if taxonomy_variant == 'tfrs-npaes' %}selected{% endif %}>TFRS for NPAEs</option>
+                        <option value="tfrs-npaes-ext" {% if taxonomy_variant == 'tfrs-npaes-ext' %}selected{% endif %}>TFRS for NPAEs – Ext</option>
+                        <option value="tfrs" {% if taxonomy_variant == 'tfrs' %}selected{% endif %}>TFRS</option>
+                    </select>
+                    <button type="submit" class="btn btn-success" {% if not current_fy %}disabled{% endif %}>
+                        ⬇️ ดาวน์โหลด XBRL Package (.zip)
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card panel h-100">
+            <div class="card-header fw-semibold">สรุปตัวเลขที่จะส่งออก</div>
+            <div class="card-body">
+                <div class="mb-2"><span class="text-muted">บริษัท:</span>
+                    <strong>{{ company.company_name|default:current_tenant.name }}</strong>
+                </div>
+                <div class="mb-3"><span class="text-muted">เลขผู้เสียภาษี:</span>
+                    <strong>{{ company.tax_id|default:"—" }}</strong>
+                </div>
+                <table class="table table-sm mb-0">
+                    <tr><td>รายได้</td><td class="text-end">{{ revenue|currency }}</td></tr>
+                    <tr><td>กำไรสุทธิ</td><td class="text-end">{{ net_profit|currency }}</td></tr>
+                    <tr><td>รวมสินทรัพย์</td><td class="text-end">{{ total_assets|currency }}</td></tr>
+                    <tr><td>รวมหนี้สิน</td><td class="text-end">{{ total_liabilities|currency }}</td></tr>
+                    <tr><td>รวมส่วนของเจ้าของ</td><td class="text-end">{{ total_equity|currency }}</td></tr>
+                </table>
+                {% if compare_enabled and compare_fy %}
+                <div class="small text-primary mt-2">รวมตัวเลขปีเปรียบเทียบ: {{ compare_fy.year_label }}</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card panel">
+    <div class="card-header fw-semibold">ไฟล์ในแพ็กเกจ</div>
+    <div class="card-body small">
+        <ul class="mb-0">
+            <li><code>instance.xbrl</code> — เอกสาร XBRL 2.1 (ปีปัจจุบัน + ปีเปรียบเทียบถ้ามี)</li>
+            <li><code>fsli_workbook.xlsx</code> — สรุป FSLI + บัญชีที่ถูกจัดกลุ่ม สำหรับตรวจทาน/คัดลอก</li>
+            <li><code>fsli_mapping.csv</code> — ตาราง mapping</li>
+            <li><code>README_TH.txt</code> — คู่มือขั้นตอนนำส่ง DBD e-Filing</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}

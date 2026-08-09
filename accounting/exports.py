@@ -325,7 +325,7 @@ def _draw_vat_sales_row(c, row, y, fn, layout):
             c, table['tax_id_boxes_x'], y, row['tax_id'], fn, 7,
             spacing=table['tax_id_spacing'],
         )
-    c.drawCentredString(table['branch_x'], y, '00000')
+    c.drawCentredString(table['branch_x'], y, _format_rd_prep_branch(row.get('branch_code') or '00000'))
     _draw_right(c, table['taxable_x'], y, _fmt_decimal(row['taxable_amount']), fn, 7)
     _draw_right(c, table['vat_x'], y, _fmt_decimal(row['vat']), fn, 7)
 
@@ -344,7 +344,7 @@ def _draw_vat_purchase_row(c, row, y, index, fn, layout):
             c, table['tax_id_boxes_x'], y, row['tax_id'], fn, 7,
             spacing=table['tax_id_spacing'],
         )
-    c.drawCentredString(table['branch_x'], y, '00000')
+    c.drawCentredString(table['branch_x'], y, _format_rd_prep_branch(row.get('branch_code') or '00000'))
     _draw_right(c, table['taxable_x'], y, _fmt_decimal(row['taxable_amount']), fn, 7)
     _draw_right(c, table['vat_x'], y, _fmt_decimal(row['vat']), fn, 7)
 
@@ -865,13 +865,14 @@ def export_monthly_vat_excel(report):
     def append_section(title, rows):
         ws.append([title])
         header_row = ws.max_row + 1
-        ws.append(['วันที่', 'เลขที่เอกสาร', 'ชื่อคู่ค้า', 'เลขประจำตัวผู้เสียภาษี', 'ยอดก่อนภาษี', 'VAT', 'ยอดรวม', 'สถานะ'])
+        ws.append(['วันที่', 'เลขที่เอกสาร', 'ชื่อคู่ค้า', 'เลขประจำตัวผู้เสียภาษี', 'สาขา', 'ยอดก่อนภาษี', 'VAT', 'ยอดรวม', 'สถานะ'])
         for row in rows:
             ws.append([
                 row['date'].strftime('%d/%m/%Y'),
                 row['doc_no'],
                 row['party_name'],
                 row['tax_id'],
+                row.get('branch_code') or '00000',
                 float(row['taxable_amount']),
                 float(row['vat']),
                 float(row['total']),
@@ -1017,7 +1018,8 @@ def _build_rd_prep_vat_records(report, report_type):
     rows, headers = _rd_prep_vat_dataset(report, report_type)
     records = []
     for seq, row in enumerate(rows, start=1):
-        tax_id, branch = _split_tax_id_and_branch(row.get('tax_id'))
+        tax_id, branch_from_tax = _split_tax_id_and_branch(row.get('tax_id'))
+        branch = _format_rd_prep_branch(row.get('branch_code') or branch_from_tax)
         day, month, year = _rd_prep_date_parts(row['date'])
         records.append([
             str(seq),
@@ -1546,16 +1548,23 @@ WHT_CERTIFICATE_LAYOUT = {
         'pnd53': (402, 587),
     },
     'income_rows': {
-        # Y = PDF points จากล่างขึ้นบน ให้ตรงเส้นจุดของแต่ละแถวบนแบบฟอร์ม
-        '40_1': 536,   # แถว 1 เงินเดือน 40(1)
-        '40_2': 207,   # แถว 6 อื่น ๆ (เดิม 215 ไปทับแถว 5; 200 ต่ำเกินไป)
-        '40_3': 507,   # แถว 3 ค่าแห่งลิขสิทธิ์
-        '40_4a': 492,  # แถว 4 ดอกเบี้ย
-        '40_4b': 478,  # แถว 4 เงินปันผล
-        '40_5': 248,   # แถว 5 มาตรา 3 เตรส (กึ่งกลางแถวสูง)
-        '40_6': 248,
-        '40_7_8': 248,
-        'other': 207,  # แถว 6 อื่น ๆ (ระบุ)
+        # Y = PDF points จากล่างขึ้นบน ให้ตรง 6 แถวบนแบบ 50 ทวิ
+        '1': 536,      # แถว 1 เงินเดือน ค่าจ้าง
+        '2': 522,      # แถว 2 ค่าธรรมเนียม ค่านายหน้า
+        '3': 507,      # แถว 3 ค่าแห่งลิขสิทธิ์
+        '4': 485,      # แถว 4 (ก) ดอกเบี้ย (ข) เงินปันผล
+        '5': 248,      # แถว 5 มาตรา 3 เตรส / รางวัล แข่งขัน ชิงโชค
+        '6': 207,      # แถว 6 อื่น ๆ (ระบุ)
+        '40_1': 536,
+        '40_2': 522,
+        '40_3': 507,
+        '40_4a': 485,
+        '40_4b': 485,
+        '40_4': 485,
+        '40_5': 207,
+        '40_6': 207,
+        '40_7_8': 207,
+        'other': 207,
     },
     'other_description': (118, 207),
     'date_x': 335,
@@ -1620,7 +1629,9 @@ def _split_money_parts(value):
 
 
 def _income_row_y(income_type, layout):
-    return layout['income_rows'].get(income_type, layout['income_rows']['other'])
+    from .models import normalize_wht_income_type
+    key = normalize_wht_income_type(income_type)
+    return layout['income_rows'].get(key, layout['income_rows']['6'])
 
 
 def _wht_pillow_font_paths():
@@ -1766,7 +1777,8 @@ def export_wht_certificate_pdf(certificate, template_path=None):
             text_at(xs[index], pdf_y, digit, size=size, center=True)
 
     pay_date = certificate.payment_date or certificate.certificate_date
-    income_type = certificate.income_type or 'other'
+    from .models import is_wht_income_type_other, normalize_wht_income_type
+    income_type = normalize_wht_income_type(certificate.income_type)
     row_y = _income_row_y(income_type, layout)
 
     text_at(*layout['certificate_no'], certificate.certificate_no or '', size=9)
@@ -1787,10 +1799,8 @@ def export_wht_certificate_pdf(certificate, template_path=None):
     if form_mark:
         check_at(*form_mark, size=7.5)
 
-    if income_type in ('other', '40_2') and certificate.income_description:
+    if is_wht_income_type_other(income_type) and certificate.income_description:
         text_at(*layout['other_description'], _clip_text(certificate.income_description, 40), size=8)
-    elif income_type in ('40_5', '40_6', '40_7_8') and certificate.income_description:
-        text_at(layout['other_description'][0], row_y, _clip_text(certificate.income_description, 28), size=8)
 
     date_text = pay_date.strftime('%d/%m/%Y') if pay_date else ''
     gross_int, gross_sat = _split_money_parts(certificate.gross_amount)

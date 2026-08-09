@@ -7,34 +7,42 @@
         <h1 class="mb-1">📋 จัดการภาษีหัก ณ ที่จ่าย</h1>
         <div class="text-muted small">
             งวด {{ tax_month_label }} ({{ tax_period_start|date:"d/m/Y" }} - {{ tax_period_end|date:"d/m/Y" }})
-            {% if month_close.status == 'closed' %}
+            {% if not tax_month_is_range and month_close.status == 'closed' %}
             · <span class="text-success">ปิดงวดแล้ว</span>
             {% endif %}
         </div>
     </div>
     <div class="d-flex gap-2 align-items-end flex-wrap">
-        <form method="get" class="d-flex gap-2 align-items-end">
+        <form method="get" class="d-flex gap-2 align-items-end flex-wrap">
             <div>
-                <label for="taxMonthInput" class="form-label small mb-1">เลือกเดือน</label>
-                <input type="month" id="taxMonthInput" name="tax_month" class="form-control form-control-sm" value="{{ tax_month_value }}">
+                <label for="taxMonthFromInput" class="form-label small mb-1">จากเดือน</label>
+                <input type="month" id="taxMonthFromInput" name="tax_month_from" class="form-control form-control-sm" value="{{ tax_month_from }}">
+            </div>
+            <div>
+                <label for="taxMonthToInput" class="form-label small mb-1">ถึงเดือน</label>
+                <input type="month" id="taxMonthToInput" name="tax_month_to" class="form-control form-control-sm" value="{{ tax_month_to }}">
             </div>
             <button type="submit" class="btn btn-primary btn-sm">แสดงรายงาน</button>
         </form>
-        <a class="btn btn-outline-danger btn-sm" href="{% tenant_url 'accounting:tax_month_close' %}?tax_month={{ tax_month_value }}">ปิดงวดภาษี</a>
+        {% if not tax_month_is_range %}
+        <a class="btn btn-outline-danger btn-sm" href="{% tenant_url 'accounting:tax_month_close' %}?tax_month={{ tax_month_from }}">ปิดงวดภาษี</a>
+        {% else %}
+        <span class="small text-muted align-self-center">ปิดงวดใช้ได้ทีละเดือน</span>
+        {% endif %}
         <div class="btn-group">
-            <a class="btn btn-success btn-sm" href="{% tenant_url 'accounting:export_rd_prep_wht_zip' %}?month={{ tax_month_value }}">ดาวน์โหลด RD Prep</a>
+            <a class="btn btn-success btn-sm" href="{% tenant_url 'accounting:export_rd_prep_wht_zip' %}?{{ wht_query }}">ดาวน์โหลด RD Prep</a>
             <button type="button" class="btn btn-success btn-sm dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
                 <span class="visually-hidden">ตัวเลือกไฟล์ RD Prep</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_wht_zip' %}?month={{ tax_month_value }}">ดาวน์โหลดทั้งหมด (ZIP)</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_wht_zip' %}?{{ wht_query }}">ดาวน์โหลดทั้งหมด (ZIP)</a></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd1_txt' %}?month={{ tax_month_value }}">ภ.ง.ด.1</a></li>
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd1k_txt' %}?month={{ tax_month_value }}">ภ.ง.ด.1ก</a></li>
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd2_txt' %}?month={{ tax_month_value }}">ภ.ง.ด.2</a></li>
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd3_txt' %}?month={{ tax_month_value }}">ภ.ง.ด.3</a></li>
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd53_txt' %}?month={{ tax_month_value }}">ภ.ง.ด.53</a></li>
-                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd54_txt' %}?month={{ tax_month_value }}">ภ.ง.ด.54</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd1_txt' %}?{{ wht_query }}">ภ.ง.ด.1</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd1k_txt' %}?{{ wht_query }}">ภ.ง.ด.1ก</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd2_txt' %}?{{ wht_query }}">ภ.ง.ด.2</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd3_txt' %}?{{ wht_query }}">ภ.ง.ด.3</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd53_txt' %}?{{ wht_query }}">ภ.ง.ด.53</a></li>
+                <li><a class="dropdown-item" href="{% tenant_url 'accounting:export_rd_prep_pnd54_txt' %}?{{ wht_query }}">ภ.ง.ด.54</a></li>
             </ul>
         </div>
     </div>
@@ -44,7 +52,23 @@
     <div class="alert alert-light border small mb-3">
         รองรับแบบ <strong>ภ.ง.ด.1 / 1ก / 2 / 3 / 53 / 54</strong> · ไฟล์ <code>.txt</code> ตัวคั่น <code>|</code> สำหรับ RD Prep
         · สาขา HQ = <code>000000</code>
+        · จัดตาม <strong>วันที่จ่ายเงิน</strong> (ถ้าไม่ระบุ ใช้วันที่หนังสือรับรอง)
     </div>
+    {% if missing_wht_purchase_count %}
+    <div class="alert alert-warning border small mb-3">
+        <div class="fw-semibold mb-1">พบใบซื้อที่หัก ณ ที่จ่ายแล้วยังไม่ออกหนังสือรับรอง {{ missing_wht_purchase_count }} รายการ</div>
+        <div class="mb-1">ระบบเติมเข้าในรายงาน/RD Prep ชั่วคราวแล้ว — ควรออกใบรับรองให้ครบเพื่อเลขที่และรายละเอียดถูกต้อง</div>
+        <ul class="mb-0 ps-3">
+            {% for item in missing_wht_purchases %}
+            <li>
+                {{ item.pur_no }} · {{ item.payee_name }} · หัก {{ item.withheld_amount|currency }}
+                · {{ item.form_label }}
+                · <a href="{% tenant_url 'accounting:purchase_withholding_tax' item.purchase.id %}">ออกใบรับรอง</a>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
 
     <div class="row g-3 mb-4">
         <div class="col-md-4 col-lg-2">
@@ -56,7 +80,7 @@
         </div>
         <div class="col-md-4 col-lg-2">
             <div class="border rounded p-3 bg-light h-100">
-                <div class="text-muted small">ภ.ง.ด.1ก (ปี {{ tax_year }})</div>
+                <div class="text-muted small">ภ.ง.ด.1ก {% if tax_year_to and tax_year_to != tax_year %}(ปี {{ tax_year }}-{{ tax_year_to }}){% else %}(ปี {{ tax_year }}){% endif %}</div>
                 <div class="fs-6 fw-bold">{{ pnd1k_count }}</div>
                 <div class="small text-muted">{{ pnd1k_withheld_total|currency }}</div>
             </div>
@@ -184,8 +208,11 @@
                     <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th></tr></thead>
                     <tbody>
                         {% for row in pnd3_rows %}
-                        <tr>
-                            <td>{{ row.certificate_no }}</td>
+                        <tr {% if row.is_synthetic %}class="table-warning"{% endif %}>
+                            <td>
+                                {{ row.certificate_no }}
+                                {% if row.is_synthetic %}<span class="badge text-bg-warning ms-1">รอออกใบ</span>{% endif %}
+                            </td>
                             <td>{{ row.payee_name }}</td>
                             <td>{{ row.tax_id|default:"-" }}</td>
                             <td>{{ row.pay_date|date:"d/m/Y" }}</td>
@@ -209,8 +236,11 @@
                     <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th></tr></thead>
                     <tbody>
                         {% for row in pnd53_rows %}
-                        <tr>
-                            <td>{{ row.certificate_no }}</td>
+                        <tr {% if row.is_synthetic %}class="table-warning"{% endif %}>
+                            <td>
+                                {{ row.certificate_no }}
+                                {% if row.is_synthetic %}<span class="badge text-bg-warning ms-1">รอออกใบ</span>{% endif %}
+                            </td>
                             <td>{{ row.payee_name }}</td>
                             <td>{{ row.tax_id|default:"-" }}</td>
                             <td>{{ row.pay_date|date:"d/m/Y" }}</td>

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% if purchase.doc_kind == 'hire' %}ใบสั่งจ้าง{% else %}ใบสั่งซื้อ{% endif %} {{ purchase.pur_no }}</title>
+    <title>{{ purchase.doc_kind_label }} {{ purchase.pur_no }}</title>
     <style>
         body {
             font-family: 'Sarabun', sans-serif;
@@ -162,6 +162,9 @@
         {% if purchase.doc_kind == 'hire' %}
         <h1>ใบสั่งจ้าง</h1>
         <h2>HIRE ORDER</h2>
+        {% elif purchase.doc_kind == 'service' %}
+        <h1>ใบสั่งค่าบริการ</h1>
+        <h2>SERVICE ORDER</h2>
         {% else %}
         <h1>ใบสั่งซื้อ</h1>
         <h2>PURCHASE ORDER</h2>
@@ -290,7 +293,7 @@
     <div class="no-print" style="margin-top: 30px; text-align: center;">
         <form method="get" id="printOptionsForm" style="display:inline-block; text-align:left; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #ccc; border-radius: 8px; background: #fafafa;">
             <div style="font-weight: 600; margin-bottom: 8px;">เอกสารที่จะพิมพ์</div>
-            <div style="margin-bottom: 6px; color: #333;">✓ ใบสั่งซื้อ/ใบสั่งจ้าง (พิมพ์เสมอ)</div>
+            <div style="margin-bottom: 6px; color: #333;">✓ {{ purchase.doc_kind_label }} (พิมพ์เสมอ)</div>
             {% if has_attachment %}
             <label style="display:block; margin-bottom: 6px;">
                 <input type="checkbox" name="attachment" value="1" {% if include_attachment %}checked{% endif %}>

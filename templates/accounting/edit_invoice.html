@@ -31,7 +31,9 @@
             </div>
             <div class="col-md-2 d-flex align-items-end">
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="use_vat" id="useVat" {% if invoice.vat > 0 %}checked{% endif %}>
+                    <input class="form-check-input" type="checkbox" name="use_vat" id="useVat" {% if invoice.vat > 0 or current_company_setting.is_vat_registered %}checked{% endif %}
+                           {% if current_company_setting.is_vat_registered %}disabled{% endif %}>
+                    {% if current_company_setting.is_vat_registered %}<input type="hidden" name="use_vat" value="on">{% endif %}
                     <label class="form-check-label" for="useVat">มี VAT 7%</label>
                 </div>
             </div>

@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biz-Flow — อินโฟกราฟิกฟังก์ชันทั้งหมด + ภาษีสรรพากร</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0f766e;
+            --brand-deep: #0b3d3a;
+            --brand-mid: #14b8a6;
+            --ink: #102a27;
+            --muted: #5b6b73;
+            --paper: #ffffff;
+            --mist: #f3faf8;
+            --line: #d7e5e1;
+            --gold: #c9a227;
+            --tax: #9a3412;
+            --sales: #0e7490;
+            --buy: #b45309;
+            --gl: #115e59;
+            --stock: #166534;
+            --out: #1e3a5f;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            background:
+                radial-gradient(ellipse 70% 40% at 0% 0%, rgba(20,184,166,.22), transparent 50%),
+                #8fa3a0;
+            color: var(--ink);
+            line-height: 1.4;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .toolbar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+            background: rgba(11, 61, 58, .96);
+            color: #fff;
+            padding: .65rem 1.2rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+            font-size: .84rem;
+        }
+        .toolbar a, .toolbar button {
+            font-family: inherit; color: #fff; text-decoration: none;
+            background: var(--brand-mid); border: none; border-radius: 999px;
+            padding: .4rem .95rem; cursor: pointer; font-weight: 600; font-size: .82rem;
+        }
+        .toolbar .links { display: flex; gap: .5rem; flex-wrap: wrap; }
+        .wrap {
+            padding: 4.2rem 1rem 2rem;
+            display: flex; flex-direction: column; align-items: center; gap: 1.5rem;
+        }
+        .sheet {
+            width: 297mm;
+            min-height: 210mm;
+            background: var(--paper);
+            box-shadow: 0 16px 40px rgba(11,61,58,.22);
+            position: relative;
+            overflow: hidden;
+        }
+        .hero {
+            background: linear-gradient(120deg, #062826 0%, #0b3d3a 42%, #0f766e 78%, #1aa89a 100%);
+            color: #fff;
+            padding: 8mm 12mm 7mm;
+            display: grid;
+            grid-template-columns: 1.35fr .65fr;
+            gap: 8mm;
+            align-items: end;
+        }
+        .hero .brand {
+            font-family: 'Syne', sans-serif;
+            font-weight: 800; font-size: 1.05rem; letter-spacing: -.03em;
+            opacity: .9;
+        }
+        .hero h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.72rem; font-weight: 800; letter-spacing: -.03em;
+            line-height: 1.18; margin: 2mm 0 2.5mm;
+        }
+        .hero p { font-size: .78rem; font-weight: 300; opacity: .92; max-width: 48em; }
+        .hero-badges { display: flex; flex-wrap: wrap; gap: 2mm; margin-top: 4mm; }
+        .hero-badges span {
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 999px;
+            padding: 1.2mm 3.2mm;
+            font-size: .58rem; font-weight: 600;
+            background: rgba(255,255,255,.08);
+        }
+        .hero-aside {
+            background: rgba(255,255,255,.1);
+            border: 1px solid rgba(255,255,255,.22);
+            padding: 4mm;
+            min-height: 38mm;
+        }
+        .hero-aside b {
+            display: block; font-size: .72rem; font-weight: 700; margin-bottom: 2mm;
+            color: #fde68a;
+        }
+        .hero-aside ul { list-style: none; font-size: .62rem; line-height: 1.55; opacity: .95; }
+        .hero-aside li { padding-left: 3.5mm; position: relative; }
+        .hero-aside li::before {
+            content: ''; position: absolute; left: 0; top: .55em;
+            width: 1.8mm; height: 1.8mm; background: var(--gold);
+        }
+        .body { padding: 6mm 12mm 8mm; }
+        .kicker {
+            font-size: .62rem; font-weight: 700; letter-spacing: .14em;
+            text-transform: uppercase; color: var(--brand); margin-bottom: 1.5mm;
+        }
+        .section-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.05rem; font-weight: 800; color: var(--brand-deep);
+            letter-spacing: -.02em; margin-bottom: 3mm;
+        }
+        .grid-6 {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 2.4mm;
+        }
+        .card {
+            border: 1px solid var(--line);
+            border-top: 3px solid var(--brand);
+            background: #fff;
+            padding: 2.8mm 2.6mm;
+            min-height: 34mm;
+        }
+        .card.sales { border-top-color: var(--sales); }
+        .card.buy { border-top-color: var(--buy); }
+        .card.gl { border-top-color: var(--gl); }
+        .card.tax { border-top-color: var(--tax); }
+        .card.stock { border-top-color: var(--stock); }
+        .card.out { border-top-color: var(--out); }
+        .card h3 {
+            font-size: .72rem; font-weight: 700; color: var(--brand-deep);
+            margin-bottom: 1.4mm; line-height: 1.25;
+        }
+        .card ul { list-style: none; font-size: .56rem; color: var(--muted); line-height: 1.45; }
+        .card li { padding: .35mm 0 .35mm 2.6mm; position: relative; }
+        .card li::before {
+            content: ''; position: absolute; left: 0; top: .7em;
+            width: 1.4mm; height: 1.4mm; background: var(--brand-mid);
+        }
+        .tax-band {
+            margin-top: 5mm;
+            display: grid;
+            grid-template-columns: 28mm 1fr;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+        }
+        .tax-band-label {
+            background: var(--tax);
+            color: #fff;
+            font-weight: 800; font-size: .68rem;
+            display: flex; align-items: center; justify-content: center;
+            text-align: center; padding: 3mm; line-height: 1.3;
+            font-family: 'Syne', sans-serif;
+        }
+        .tax-band-body { padding: 3.5mm 4mm; }
+        .tax-band-body h2 {
+            font-size: .88rem; font-weight: 800; color: #7c2d12; margin-bottom: 1.5mm;
+        }
+        .tax-pills { display: flex; flex-wrap: wrap; gap: 1.8mm; }
+        .tax-pills span {
+            background: #fff; border: 1px solid #fdba74;
+            padding: 1.4mm 2.6mm; font-size: .58rem; font-weight: 600; color: #7c2d12;
+        }
+        .flow {
+            margin-top: 5mm;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 1.6mm;
+            background: var(--mist); border: 1px solid var(--line); padding: 3.2mm 3.5mm;
+            font-size: .6rem;
+        }
+        .chip {
+            background: #fff; border: 1px solid var(--line);
+            padding: 1.3mm 2.4mm; font-weight: 600;
+        }
+        .chip.core { background: var(--brand-deep); color: #fff; border-color: var(--brand-deep); }
+        .chip.tax { background: #9a3412; color: #fff; border-color: #9a3412; }
+        .arrow { color: var(--brand); font-weight: 800; }
+        .footer {
+            margin-top: 4mm;
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: .56rem; color: var(--muted);
+            border-top: 1px solid var(--line); padding-top: 2.2mm;
+        }
+        /* page 2 */
+        .p2-head {
+            padding: 7mm 12mm 4mm;
+            display: flex; justify-content: space-between; align-items: flex-end;
+            border-bottom: 2px solid var(--brand);
+        }
+        .p2-head h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.35rem; font-weight: 800; color: var(--brand-deep);
+            letter-spacing: -.02em;
+        }
+        .p2-head p { font-size: .68rem; color: var(--muted); max-width: 52em; margin-top: 1mm; }
+        .p2-body { padding: 5mm 12mm 8mm; }
+        .two-col { display: grid; grid-template-columns: 1.15fr .85fr; gap: 4.5mm; }
+        .rd-list { display: grid; gap: 2mm; }
+        .rd-item {
+            display: grid; grid-template-columns: 7mm 1fr; gap: 2.5mm;
+            padding: 2.4mm 0; border-bottom: 1px solid var(--line);
+        }
+        .rd-item:last-child { border-bottom: none; }
+        .rd-n {
+            font-family: 'Syne', sans-serif; font-weight: 800; font-size: .78rem; color: var(--tax);
+        }
+        .rd-item h3 { font-size: .74rem; font-weight: 700; color: var(--brand-deep); margin-bottom: .6mm; }
+        .rd-item p { font-size: .58rem; color: var(--muted); line-height: 1.45; }
+        .aside-dark {
+            background: var(--brand-deep); color: #fff; padding: 4.5mm;
+        }
+        .aside-dark h2 {
+            font-family: 'Syne', sans-serif; font-size: .95rem; font-weight: 800;
+            margin-bottom: 2mm; letter-spacing: -.02em;
+        }
+        .aside-dark p { font-size: .62rem; opacity: .88; margin-bottom: 3mm; line-height: 1.5; }
+        .aside-dark ul { list-style: none; font-size: .6rem; line-height: 1.5; }
+        .aside-dark li {
+            padding: 1.6mm 0 1.6mm 3.5mm; border-top: 1px solid rgba(255,255,255,.14); position: relative;
+        }
+        .aside-dark li::before {
+            content: ''; position: absolute; left: 0; top: 50%;
+            width: 1.8mm; height: 1.8mm; margin-top: -.9mm; background: var(--gold);
+        }
+        .new-grid {
+            margin-top: 5mm;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2.4mm;
+        }
+        .new-card {
+            border: 1px solid var(--line); background: var(--mist); padding: 3mm 2.8mm;
+        }
+        .new-card .tag {
+            font-size: .5rem; font-weight: 800; letter-spacing: .08em;
+            text-transform: uppercase; color: var(--brand); margin-bottom: 1.2mm;
+        }
+        .new-card h3 { font-size: .7rem; font-weight: 700; color: var(--brand-deep); margin-bottom: 1mm; }
+        .new-card p { font-size: .55rem; color: var(--muted); line-height: 1.4; }
+        .note-bar {
+            margin-top: 4mm;
+            font-size: .56rem; color: var(--muted);
+            background: #fffbeb; border: 1px solid #fde68a; padding: 2.6mm 3.2mm;
+        }
+        @media print {
+            body { background: #fff; }
+            .toolbar { display: none !important; }
+            .wrap { padding: 0; gap: 0; }
+            .sheet { box-shadow: none; page-break-after: always; break-after: page; }
+            .sheet:last-child { page-break-after: auto; break-after: auto; }
+        }
+        @page { size: A4 landscape; margin: 0; }
+    </style>
+</head>
+<body>
+
+<div class="toolbar">
+    <span>Biz-Flow · อินโฟกราฟิกฟังก์ชันทั้งหมด · พิมพ์แนวนอน A4</span>
+    <div class="links">
+        <a href="biz-flow-brochure.html">โบรชัวร์</a>
+        <a href="biz-flow-function-map.html">แผนผังฟังก์ชัน</a>
+        <button type="button" onclick="window.print()">พิมพ์ / PDF</button>
+    </div>
+</div>
+
+<div class="wrap">
+
+<!-- ════════ PAGE 1: All features ════════ -->
+<section class="sheet">
+    <div class="hero">
+        <div>
+            <div class="brand">Biz-Flow</div>
+            <h1>โปรแกรมบัญชีออนไลน์ครบวงจร<br>รองรับระบบภาษีกรมสรรพากร</h1>
+            <p>ออกเอกสาร ลงบัญชี จัดการสต็อก ยื่นภาษี เตรียมงบ DBD และเก็บหลักฐานตรวจสอบได้จากระบบเดียวบนคลาวด์</p>
+            <div class="hero-badges">
+                <span>ภาษีมูลค่าเพิ่ม ภ.พ.30</span>
+                <span>หัก ณ ที่จ่าย ภ.ง.ด.1 / 1ก / 2 / 3 / 53 / 54</span>
+                <span>RD Prep</span>
+                <span>ประกาศฯ 89</span>
+                <span>Audit Trail</span>
+                <span>XBRL (DBD)</span>
+            </div>
+        </div>
+        <aside class="hero-aside">
+            <b>จุดขายภาษีไทย</b>
+            <ul>
+                <li>ไฟล์ RD Prep สำหรับ ภ.พ. และ ภ.ง.ด.</li>
+                <li>ปิดงวดภาษีลงบัญชีแยกประเภท</li>
+                <li>ยกเลิกเอกสาร + Reverse แทนการลบ</li>
+                <li>ซื้อต่างชาติปิด VAT ได้แม้จด VAT</li>
+            </ul>
+        </aside>
+    </div>
+
+    <div class="body">
+        <div class="kicker">ภาพรวมฟังก์ชันทั้งหมด</div>
+        <div class="section-title">จากเอกสารธุรกิจ → สมุดรายวัน → ภาษี / งบ / ตรวจสอบ</div>
+
+        <div class="grid-6">
+            <article class="card">
+                <h3>ตั้งค่าหลัก</h3>
+                <ul>
+                    <li>บริษัท · จด VAT · อัตรา VAT</li>
+                    <li>ปีงบประมาณ · ปิดบัญชีปี</li>
+                    <li>ผังบัญชี · ยอดยกมา</li>
+                    <li>ผู้ใช้ · สิทธิ์เมนู · แพ็กเกจ</li>
+                </ul>
+            </article>
+            <article class="card sales">
+                <h3>ขาย / ลูกหนี้</h3>
+                <ul>
+                    <li>ใบเสนอราคา → ใบกำกับ</li>
+                    <li>ใบเสร็จ · รับชำระ · WHT</li>
+                    <li>เครดิต / เดบิตโน้ต</li>
+                    <li>Ecommerce อนุมัติเป็นขาย</li>
+                </ul>
+            </article>
+            <article class="card buy">
+                <h3>ซื้อ / เจ้าหนี้</h3>
+                <ul>
+                    <li>ใบสั่งซื้อ / ใบสั่งจ้าง / ใบสั่งค่าบริการ</li>
+                    <li>รับสินค้า + ใบกำกับซื้อ</li>
+                    <li>จ่ายชำระ · ใบสำคัญจ่าย</li>
+                    <li>ปิด VAT เมื่อซื้อต่างชาติ</li>
+                    <li>เรียงคอลัมน์รายการซื้อ</li>
+                </ul>
+            </article>
+            <article class="card stock">
+                <h3>สต็อก / ต้นทุน</h3>
+                <ul>
+                    <li>หลายคลัง · Lot / Batch</li>
+                    <li>รับเข้า / จ่ายออก / ปรับ</li>
+                    <li>รายงานรับ–จ่าย–คงเหลือ</li>
+                    <li>Job Costing ต่องาน</li>
+                </ul>
+            </article>
+            <article class="card gl">
+                <h3>บัญชีแยกประเภท</h3>
+                <ul>
+                    <li>สมุดเสมือน VJ → Post → JV</li>
+                    <li>บันทึกอัตโนมัติจากเอกสาร</li>
+                    <li>Reverse Entry (RD89)</li>
+                    <li>สินทรัพย์ถาวร · ค่าเสื่อม</li>
+                    <li>เงินเดือน · สปส. · ค่าไฟฟ้า</li>
+                </ul>
+            </article>
+            <article class="card out">
+                <h3>รายงาน / DBD</h3>
+                <ul>
+                    <li>งบทดลอง · P&amp;L · งบดุล · CF</li>
+                    <li>งบเปรียบเทียบปี (% DBD)</li>
+                    <li>XBRL ยื่นงบออนไลน์</li>
+                    <li>Dashboard · Aging · งบประมาณ</li>
+                </ul>
+            </article>
+        </div>
+
+        <div class="tax-band">
+            <div class="tax-band-label">ภาษี<br>สรรพากร</div>
+            <div class="tax-band-body">
+                <h2>ศูนย์การเงินและภาษี — เตรียมยื่นแบบ ไม่ยื่นตรงในแอป</h2>
+                <div class="tax-pills">
+                    <span>ภ.พ.30 ภาษีขาย / ภาษีซื้อ</span>
+                    <span>ภ.ง.ด.1 เงินเดือน</span>
+                    <span>ภ.ง.ด.1ก สรุปปี</span>
+                    <span>ภ.ง.ด.2</span>
+                    <span>ภ.ง.ด.3 บุคคลธรรมดา</span>
+                    <span>ภ.ง.ด.53 นิติบุคคล</span>
+                    <span>ภ.ง.ด.54 ไม่มีถิ่นที่อยู่</span>
+                    <span>หนังสือรับรองหัก ณ ที่จ่าย</span>
+                    <span>RD Prep .txt / ZIP</span>
+                    <span>ปิดงวดภาษีรายเดือน</span>
+                    <span>Audit Trail ลบไม่ได้</span>
+                    <span>รายงานสินค้าตามประกาศฯ 89</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flow">
+            <span class="chip">เอกสารขาย/ซื้อ</span><span class="arrow">→</span>
+            <span class="chip">สต็อก</span><span class="arrow">→</span>
+            <span class="chip core">สมุดรายวัน / GL</span><span class="arrow">→</span>
+            <span class="chip tax">ภาษีสรรพากร / RD Prep</span><span class="arrow">→</span>
+            <span class="chip">งบการเงิน / XBRL</span><span class="arrow">→</span>
+            <span class="chip">Dashboard · Audit Trail</span>
+        </div>
+
+        <div class="footer">
+            <span>อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · สิงหาคม 2026</span>
+            <span>1 / 2</span>
+        </div>
+    </div>
+</section>
+
+<!-- ════════ PAGE 2: RD tax + new features ════════ -->
+<section class="sheet">
+    <div class="p2-head">
+        <div>
+            <div class="brand" style="font-family:'Syne',sans-serif;font-weight:800;color:var(--brand);font-size:1rem;">Biz-Flow</div>
+            <h1>รองรับระบบภาษีกรมสรรพากร + ฟีเจอร์ใหม่</h1>
+            <p>ออกแบบตามแนวทางประกาศอธิบดีกรมสรรพากรเกี่ยวกับภาษีมูลค่าเพิ่ม (ฉบับที่ 89) และเตรียมไฟล์ RD Prep สำหรับ ภ.พ. / ภ.ง.ด. — ยังไม่เคลมว่าเป็นซอฟต์แวร์ที่กรมรับรองชนิด ก</p>
+        </div>
+        <div style="text-align:right;font-size:.62rem;color:var(--muted);">หน้าที่ 2 / 2<br>ภาษีสรรพากร · อัปเดต 2026</div>
+    </div>
+
+    <div class="p2-body">
+        <div class="two-col">
+            <div>
+                <div class="kicker">ประกาศฯ 89 + การยื่นภาษี</div>
+                <div class="section-title">สิ่งที่ระบบทำได้วันนี้</div>
+                <div class="rd-list">
+                    <div class="rd-item">
+                        <div class="rd-n">01</div>
+                        <div>
+                            <h3>ภาษีมูลค่าเพิ่ม (ภ.พ.30)</h3>
+                            <p>รายงานภาษีขาย–ซื้อรายเดือน รวมใบเพิ่ม/ลดหนี้ รหัสสาขา/สำนักงานใหญ่ · บังคับ VAT เมื่อจดทะเบียน · ซื้อต่างชาติ/ไม่มีใบกำกับไทยปิด VAT ได้ · ส่งออก RD Prep ภ.พ.</p>
+                        </div>
+                    </div>
+                    <div class="rd-item">
+                        <div class="rd-n">02</div>
+                        <div>
+                            <h3>หัก ณ ที่จ่าย (ภ.ง.ด.)</h3>
+                            <p>หนังสือรับรองจากซื้อ/รับชำระ · ภ.ง.ด.1 / 1ก จากเงินเดือน · ภ.ง.ด.2 / 3 / 53 / 54 · เลือกช่วงเดือนจาก–ถึง · เติมรายการซื้อที่หักแล้วยังไม่ออกใบ · ดาวน์โหลด RD Prep แยกแบบหรือ ZIP</p>
+                        </div>
+                    </div>
+                    <div class="rd-item">
+                        <div class="rd-n">03</div>
+                        <div>
+                            <h3>ปิดงวดภาษีรายเดือน</h3>
+                            <p>สรุป VAT + WHT เข้าบัญชีแยกประเภท · นำส่งภาษีหัก ณ ที่จ่าย · พิมพ์ใบปิดงวดเป็นหลักฐานประจำเดือน</p>
+                        </div>
+                    </div>
+                    <div class="rd-item">
+                        <div class="rd-n">04</div>
+                        <div>
+                            <h3>ยกเลิกเอกสาร / Reverse Entry</h3>
+                            <p>ไม่ลบเอกสารภาษีออกจากฐานข้อมูล · สร้างรายการกลับสต็อกและสมุดรายวัน · เก็บสถานะ “ยกเลิก” ตามแนว RD89</p>
+                        </div>
+                    </div>
+                    <div class="rd-item">
+                        <div class="rd-n">05</div>
+                        <div>
+                            <h3>Audit Trail + รายงานสินค้า</h3>
+                            <p>บันทึกสร้าง/แก้/ยกเลิกเอกสารภาษีแบบลบไม่ได้ พร้อม snapshot ก่อน–หลัง · รายงานสินค้าและวัตถุดิบรับ–จ่าย–คงเหลือรายงวด</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <aside class="aside-dark">
+                <h2>ไฟล์ที่เตรียมให้ยื่น</h2>
+                <p>ดาวน์โหลดจากศูนย์การเงิน / หน้าภาษีหัก ณ ที่จ่าย แล้วนำเข้า RD Prep ของกรม</p>
+                <ul>
+                    <li>ภ.พ.30 ภาษีขาย · ภาษีซื้อ (.txt / CSV / ZIP)</li>
+                    <li>ภ.ง.ด.1 เงินเดือนรายเดือน</li>
+                    <li>ภ.ง.ด.1ก สรุปทั้งปี</li>
+                    <li>ภ.ง.ด.2 / 3 / 53 / 54</li>
+                    <li>ตัวคั่นฟิลด์ | · สาขา HQ = 000000</li>
+                    <li>XBRL (DBD) สำหรับยื่นงบออนไลน์ — คนละหน่วยงานกับสรรพากร</li>
+                </ul>
+            </aside>
+        </div>
+
+        <div class="kicker" style="margin-top:5mm;">ฟีเจอร์ใหม่ที่เพิ่มในระบบ</div>
+        <div class="section-title">นอกเหนือภาษี — ใช้งานครบทั้งธุรกิจ</div>
+        <div class="new-grid">
+            <article class="new-card">
+                <div class="tag">บัญชี</div>
+                <h3>สมุดรายวันเสมือน</h3>
+                <p>ตรวจทาน VJ ก่อน Post เป็น JV · เลขที่แยก prefix ไม่ชนกัน · เฉพาะ Tenant Admin โพสต์ได้</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">งบ / DBD</div>
+                <h3>งบเปรียบเทียบ + XBRL</h3>
+                <p>% เปลี่ยนแปลงตามหลัก DBD · สร้างแพ็กเกจ instance.xbrl + workbook สำหรับ e-Filing</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ซื้อ</div>
+                <h3>รับสินค้า · หลายคลัง · Lot</h3>
+                <p>รับของพร้อมใบกำกับ · คลังรับ · Lot/Batch · เรียงคอลัมน์รายการซื้อเหมือนประวัติขาย</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ซื้อต่างชาติ</div>
+                <h3>ไม่มี VAT ไทย</h3>
+                <p>ปิดช่อง VAT บนใบซื้อได้แม้จด VAT · ไม่สร้างภาษีซื้อปลอม · ไม่เข้าในรายงาน ภ.พ.</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ขาย</div>
+                <h3>Ecommerce + พิมพ์สองภาษา</h3>
+                <p>ร้านค้าออนไลน์อนุมัติเป็นใบขาย · พิมพ์ใบกำกับ/ใบเสร็จไทย–อังกฤษ · พนักงานขาย · ลายเซ็น/ตรายาง</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ต้นทุน</div>
+                <h3>Job Costing</h3>
+                <p>ผูกใบขาย/ซื้อเข้าใบสั่งงาน · วัตถุดิบ ค่าแรง โสหุ้ย · รายงานกำไรต่องาน</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">แพ็กเกจ</div>
+                <h3>ต่ออายุ / QR / ใบเสนอราคา</h3>
+                <p>Starter ทดลอง 3 เดือน · อัปเกรดส่วนต่าง · PromptPay · ออกใบเสนอราคาแพ็กเกจ</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ความปลอดภัย</div>
+                <h3>สิทธิ์ · Multi-tenant · Log</h3>
+                <p>สิทธิ์ตามเมนู/แพ็กเกจ · หลายบริษัท · Log Book เข้า–ออกระบบ · AI Assistant ช่วยร่างบัญชี</p>
+            </article>
+        </div>
+
+        <div class="note-bar">
+            <strong>หมายเหตุ:</strong> ไฟล์ RD Prep เป็นเครื่องมือช่วยกรอก — ผู้ใช้ต้องตรวจยอด เลขผู้เสียภาษี และรายการให้ตรงเอกสารจริงก่อนยื่นแบบ
+            · ระบบยัง<strong>ไม่ยื่นตรงเข้ากรมสรรพากร</strong> และ<strong>ยังไม่ได้จดรับรองซอฟต์แวร์ชนิด ก</strong>
+            · XBRL เป็นของ <strong>กรมพัฒนาธุรกิจการค้า (DBD)</strong> ไม่ใช่สรรพากร
+        </div>
+
+        <div class="footer">
+            <span>ใช้ประกอบขาย/อบรม · พิมพ์แนวนอน A4 · ดูแผนผังฟังก์ชันและโบรชัวร์ประกอบ</span>
+            <span>2 / 2</span>
+        </div>
+    </div>
+</section>
+
+</div>
+</body>
+</html>

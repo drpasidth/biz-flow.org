@@ -63,7 +63,7 @@
                                     {% endwith %}
                                 </ul>
                             </div>
-                            <button type="button" class="btn btn-sm btn-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')">ลบ</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')">ยกเลิก</button>
                             <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:billing_note_print' invoice.id %}" target="_blank">ใบวางบิล</a>
                             <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}" target="_blank">ใบส่งของ</a>
                             <a class="btn btn-sm btn-outline-teal" href="{% tenant_url 'accounting:warehouse_issue_print' invoice.id %}" target="_blank" style="border-color:#0f766e;color:#0f766e;">ใบเบิกของ</a>
@@ -279,7 +279,7 @@ function fillPaymentModal(invoiceId, totalAmount, withholdingTax, otherFees, sub
 }
 
 function confirmDelete(invoiceId, invoiceNo) {
-    if (confirm(`ต้องการลบใบกำกับภาษี ${invoiceNo} หรือไม่?\n\nการดำเนินการนี้จะลบรายการออกจากระบบและไม่สามารถกู้คืนได้`)) {
+    if (confirm(`ต้องการยกเลิกใบกำกับภาษี ${invoiceNo} หรือไม่?\n\nตามประกาศกรมสรรพากรฉบับที่ 89 ระบบจะไม่ลบเอกสารออกจากฐานข้อมูล\nแต่จะสร้าง Reverse Entry / ย้อนสต็อก และเก็บเอกสารสถานะ "ยกเลิก"`)) {
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = window.location.pathname;  // Use current URL which includes tenant slug

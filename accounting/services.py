@@ -1,9 +1,11 @@
 from decimal import Decimal
+from pathlib import Path
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Max, Q, Sum
 
-from .models import Account, Invoice, Journal, JournalLine, Payment, Product, Purchase, Receipt
+from .models import Account, Invoice, Journal, JournalAttachment, JournalLine, Payment, Product, Purchase, Receipt
 
 
 def thb(value):
@@ -64,16 +66,34 @@ def resolve_labor_expense_account(tenant):
 
 
 def next_no(prefix, model, field_name, tenant=None):
-    qs = model.objects
-    if tenant:
+    """
+    Next document number for a prefix (e.g. JV00001, VJ00001, INV00012).
+
+    Must filter by prefix: Journal stores both JV (real) and VJ (virtual) in the
+    same ``entry_no`` column. Lexicographic Max() would pick VJ* over JV* and
+    collide with existing real JV numbers when posting virtual → real.
+    """
+    qs = model.objects.all()
+    if tenant is not None:
         qs = qs.filter(tenant=tenant)
+    qs = qs.filter(**{f'{field_name}__startswith': prefix})
     current = qs.aggregate(value=Max(field_name))['value']
     if current:
-        digits = ''.join(ch for ch in str(current) if ch.isdigit())
+        text = str(current)
+        suffix = text[len(prefix):] if text.startswith(prefix) else text
+        digits = ''.join(ch for ch in suffix if ch.isdigit())
         seq = int(digits or '0') + 1
     else:
         seq = 1
-    return f'{prefix}{seq:05d}'
+    # Skip any legacy gaps / collisions (e.g. unpadded numbers, races)
+    while True:
+        candidate = f'{prefix}{seq:05d}'
+        exists_qs = model.objects.filter(**{field_name: candidate})
+        if tenant is not None:
+            exists_qs = exists_qs.filter(tenant=tenant)
+        if not exists_qs.exists():
+            return candidate
+        seq += 1
 
 
 def normalize_wht_certificate_no(value):
@@ -188,6 +208,76 @@ def posted_lines(qs):
     return qs.filter(journal__is_posted=True)
 
 
+def _attach_filefield_to_journal(journal, file_field, *, original_name='', content_type=''):
+    """Duplicate a FileField onto JournalAttachment without sharing storage path."""
+    if not journal or not file_field:
+        return 0
+    name = (original_name or '').strip() or Path(getattr(file_field, 'name', '') or 'attachment').name
+    if JournalAttachment.objects.filter(journal=journal, original_name=name).exists():
+        return 0
+    try:
+        file_field.open('rb')
+        data = file_field.read()
+    except Exception:
+        return 0
+    finally:
+        try:
+            file_field.close()
+        except Exception:
+            pass
+    if not data:
+        return 0
+    JournalAttachment.objects.create(
+        journal=journal,
+        file=ContentFile(data, name=name),
+        original_name=name,
+        content_type=content_type or '',
+    )
+    return 1
+
+
+def copy_related_attachments_to_journal(journal):
+    """Copy source document files (PO attachment) onto the journal book."""
+    if not journal:
+        return 0
+    ref_type = (journal.ref_type or '').strip()
+    ref_id = (journal.ref_id or '').strip()
+    copied = 0
+    if ref_type == 'purchase' and ref_id:
+        purchase = Purchase.objects.filter(tenant_id=journal.tenant_id, pur_no=ref_id).first()
+        if purchase and purchase.attachment:
+            copied += _attach_filefield_to_journal(
+                journal,
+                purchase.attachment,
+                original_name=purchase.attachment_name or Path(purchase.attachment.name).name,
+                content_type=purchase.attachment_content_type or '',
+            )
+        if purchase and purchase.payment_proof:
+            copied += _attach_filefield_to_journal(
+                journal,
+                purchase.payment_proof,
+                original_name=purchase.payment_proof_name or Path(purchase.payment_proof.name).name,
+                content_type=purchase.payment_proof_content_type or '',
+            )
+    if ref_type == 'payment' and ref_id:
+        payment = Payment.objects.filter(tenant_id=journal.tenant_id, pay_no=ref_id).first()
+        if payment and payment.attachment:
+            copied += _attach_filefield_to_journal(
+                journal,
+                payment.attachment,
+                original_name=payment.attachment_name or Path(payment.attachment.name).name,
+                content_type=payment.attachment_content_type or '',
+            )
+        elif payment and payment.purchase_id and getattr(payment.purchase, 'payment_proof', None):
+            copied += _attach_filefield_to_journal(
+                journal,
+                payment.purchase.payment_proof,
+                original_name=payment.purchase.payment_proof_name or Path(payment.purchase.payment_proof.name).name,
+                content_type=payment.purchase.payment_proof_content_type or '',
+            )
+    return copied
+
+
 @transaction.atomic
 def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False):
     """
@@ -255,6 +345,7 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
     JournalLine.objects.bulk_create(journal_lines)
     if missing:
         raise ValueError(f'ไม่พบบัญชีรหัส: {", ".join(missing)} ใน Chart of Accounts — กรุณาเพิ่มบัญชีก่อนบันทึก')
+    copy_related_attachments_to_journal(journal)
     return journal
 
 
@@ -281,6 +372,7 @@ def commit_virtual_journal(journal, *, user=None):
         raise ValueError(f'ยอดเดบิต/เครดิตไม่เท่ากัน (Dr {total_debit} / Cr {total_credit})')
 
     # Allocate a real JV number when promoting from VJ
+    # (next_no filters by JV prefix so it does not collide with VJ* sequence)
     if (journal.entry_no or '').startswith('VJ'):
         journal.entry_no = next_no('JV', Journal, 'entry_no', journal.tenant)
 
@@ -290,6 +382,7 @@ def commit_virtual_journal(journal, *, user=None):
     if fy and not journal.fiscal_year_id:
         journal.fiscal_year = fy
     journal.save()
+    copy_related_attachments_to_journal(journal)
     return journal
 
 

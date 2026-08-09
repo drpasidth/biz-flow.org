@@ -401,7 +401,7 @@
                 <h5 class="modal-title">💳 จ่ายชำระ</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="post" id="apPayForm">
+            <form method="post" id="apPayForm" enctype="multipart/form-data">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="create_payment">
                 <input type="hidden" name="purchase_id" id="apPayPurchaseId">
@@ -450,6 +450,11 @@
                         <div class="col-sm-6">
                             <label class="form-label">หมายเหตุ</label>
                             <input type="text" name="note" class="form-control" placeholder="(ถ้ามี)">
+                        </div>
+                        <div class="col-12" id="apPayProofWrap">
+                            <label class="form-label fw-semibold" for="apPayProof">หลักฐานการจ่ายเงิน</label>
+                            <input type="file" name="payment_proof" id="apPayProof" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
+                            <div class="form-text">ใบเสร็จเงินสด / สลิปโอน / รูปเช็ค — PDF, JPG, PNG ไม่เกิน 10 MB (ไม่บังคับ)</div>
                         </div>
                         <div class="col-12">
                             <label class="form-label">บัญชีจ่ายเงิน / เงินฝากธนาคาร (เครดิต)</label>
@@ -599,6 +604,12 @@
                                     </div>
                                 </td>
                                 <td class="text-end">
+                                    <div class="d-inline-flex gap-1 align-items-center">
+                                    {% if payment.attachment %}
+                                    <a href="{{ payment.attachment.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="{{ payment.attachment_name|default:'หลักฐานการจ่ายเงิน' }}">📎</a>
+                                    {% elif payment.purchase and payment.purchase.payment_proof %}
+                                    <a href="{{ payment.purchase.payment_proof.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="{{ payment.purchase.payment_proof_name|default:'หลักฐานการจ่ายเงิน' }}">📎</a>
+                                    {% endif %}
                                     <button type="button"
                                             class="btn btn-sm btn-outline-secondary"
                                             data-bs-toggle="modal"
@@ -608,8 +619,9 @@
                                             data-back="payments"
                                             data-has-attachment="{% if payment.has_attachment %}1{% else %}0{% endif %}"
                                             data-has-wht="{% if payment.has_wht_certificate %}1{% else %}0{% endif %}"
-                                            data-attachment-name="{{ payment.attachment_name|default:'ไฟล์แนบ' }}"
+                                            data-attachment-name="{{ payment.proof_name|default:'ไฟล์แนบ' }}"
                                             title="พิมพ์ใบสำคัญจ่ายเงิน">🖨️</button>
+                                    </div>
                                 </td>
                             </tr>
                         {% endfor %}

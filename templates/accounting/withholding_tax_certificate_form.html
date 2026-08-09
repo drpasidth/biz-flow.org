@@ -206,7 +206,7 @@
     const sel = document.getElementById('id_income_type');
     const wrap = document.getElementById('income_description_wrap');
     function toggle() {
-        const show = sel.value === 'other';
+        const show = sel.value === '6' || sel.value === 'other';
         wrap.style.display = show ? '' : 'none';
         wrap.querySelector('input').required = show;
     }

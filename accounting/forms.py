@@ -267,6 +267,8 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
         # Allow blank; clean() fills mm-xxx automatically
         self.fields['certificate_no'].required = False
         self.fields['form_type'].widget.attrs.update({'class': 'form-select'})
+        if not self.instance or not self.instance.pk:
+            self.fields['form_type'].initial = self.fields['form_type'].initial or 'pnd3'
         labels = {
             'form_type': 'แบบฟอร์ม',
             'certificate_date': 'วันที่หนังสือรับรอง',
@@ -362,8 +364,10 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
 
         income_type = cleaned.get('income_type') or ''
         income_description = (cleaned.get('income_description') or '').strip()
-        if income_type == 'other' and not income_description:
-            self.add_error('income_description', 'กรุณาระบุประเภทเงินได้ เมื่อเลือก "อื่น ๆ"')
+        from .models import is_wht_income_type_other, normalize_wht_income_type
+        cleaned['income_type'] = normalize_wht_income_type(income_type)
+        if is_wht_income_type_other(cleaned['income_type']) and not income_description:
+            self.add_error('income_description', 'กรุณาระบุประเภทเงินได้ เมื่อเลือก "อื่น ๆ (ระบุ)"')
 
         gross = cleaned.get('gross_amount')
         withheld = cleaned.get('withheld_amount')

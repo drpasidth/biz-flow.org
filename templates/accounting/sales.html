@@ -106,8 +106,12 @@
             </div>
             <div class="col-md-4 d-flex align-items-end">
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="use_vat" id="use_vat" checked>
-                    <label class="form-check-label" for="use_vat">มี VAT 7%</label>
+                    <input class="form-check-input" type="checkbox" name="use_vat" id="use_vat" checked
+                           {% if current_company_setting.is_vat_registered %}disabled{% endif %}>
+                    <label class="form-check-label" for="use_vat">มี VAT 7%{% if current_company_setting.is_vat_registered %} (บังคับเมื่อจด VAT){% endif %}</label>
+                    {% if current_company_setting.is_vat_registered %}
+                    <input type="hidden" name="use_vat" value="on">
+                    {% endif %}
                 </div>
             </div>
             <div class="col-md-4 d-flex align-items-end">

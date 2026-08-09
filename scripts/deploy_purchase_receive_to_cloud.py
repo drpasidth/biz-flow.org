@@ -27,6 +27,7 @@ FILES = [
     'accounting/tax_compliance.py',
     'accounting/print_i18n.py',
     'accounting/activity_log.py',
+    'accounting/audit_trail.py',
     'accounting/registration_views.py',
     'accounting/migrations/0121_purchase_receive_warehouse.py',
     'accounting/migrations/0122_purchase_stock_received.py',
@@ -62,6 +63,11 @@ FILES = [
     'templates/accounting/tenants.html',
     'templates/accounting/packages.html',
     'templates/accounting/home.html',
+    'manual_accounting.html',
+    'BizFlow_User_Manual_Detailed.docx',
+    'static/brochure/biz-flow-brochure.html',
+    'static/brochure/biz-flow-function-map.html',
+    'static/brochure/biz-flow-infographic.html',
     'accounting/registration_views.py',
     'accounting/mail_notify.py',
     'accounting/package_payment_views.py',
@@ -73,6 +79,7 @@ FILES = [
     'templates/accounting/payment_print.html',
     'templates/accounting/receipt_voucher_print.html',
     'templates/accounting/package_renew.html',
+    'templates/accounting/partials/package_compare_table.html',
     'templates/accounting/package_quotation_preview.html',
     'templates/accounting/package_payment.html',
     'templates/accounting/purchase_orders.html',
@@ -93,6 +100,7 @@ FILES = [
     'templates/accounting/dashboard.html',
     'templates/accounting/print_purchase.html',
     'templates/accounting/edit_purchase.html',
+    'templates/accounting/wht_reports.html',
     'templates/accounting/base.html',
     'templates/accounting/journals.html',
     'templates/accounting/reports.html',
@@ -116,6 +124,14 @@ FILES = [
     'accounting/migrations/0145_journal_virtual_staging.py',
     'accounting/migrations/0146_companysetting_virtual_journal_enabled.py',
     'accounting/migrations/0147_package_virtual_journals_feature.py',
+    'accounting/migrations/0148_package_dbd_xbrl_feature.py',
+    'accounting/migrations/0149_purchase_doc_kind_service.py',
+    'accounting/migrations/0150_payment_proof_attachments.py',
+    'accounting/migrations/0151_wht_income_type_form_50tavi.py',
+    'accounting/wht_exports.py',
+    'templates/accounting/withholding_tax_certificate_print.html',
+    'accounting/dbd_xbrl.py',
+    'templates/accounting/dbd_xbrl.html',
     'templates/accounting/virtual_journals.html',
     'accounting/context_processors.py',
     'config/urls.py',
@@ -142,7 +158,7 @@ def main():
     print(f'Connecting {HOST}...')
     ssh.connect(HOST, username=USER, password=PASSWORD, timeout=60)
 
-    run(ssh, f'mkdir -p {REMOTE}/accounting/migrations {REMOTE}/templates/accounting {REMOTE}/config {REMOTE}/accounting/management/commands')
+    run(ssh, f'mkdir -p {REMOTE}/accounting/migrations {REMOTE}/templates/accounting/partials {REMOTE}/config {REMOTE}/accounting/management/commands')
     run(ssh, f'touch {REMOTE}/accounting/management/__init__.py {REMOTE}/accounting/management/commands/__init__.py')
 
     with SCPClient(ssh.get_transport(), socket_timeout=300) as scp:
@@ -157,8 +173,9 @@ def main():
 
     cmds = [
         f'cd {REMOTE} && ./venv/bin/python manage.py migrate accounting --noinput',
+        f'cd {REMOTE} && ./venv/bin/python manage.py collectstatic --noinput',
         f'cd {REMOTE} && ./venv/bin/python manage.py shell -c "from accounting.applicant_tracker import refresh_all_applicant_statuses; print(refresh_all_applicant_statuses())"',
-        f'chown -R www-data:www-data {REMOTE}/accounting {REMOTE}/templates {REMOTE}/config',
+        f'chown -R www-data:www-data {REMOTE}/accounting {REMOTE}/templates {REMOTE}/config {REMOTE}/staticfiles',
         f'systemctl restart {SERVICE}',
         f'systemctl is-active {SERVICE}',
         'sleep 2; curl -sI -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:3014/',

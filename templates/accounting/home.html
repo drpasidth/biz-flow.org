@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="th">
 <head>
@@ -910,6 +911,7 @@
         <ul class="nav-links" id="navLinks">
             <li><a href="#features">ฟังก์ชั่น</a></li>
             <li><a href="#pricing">ราคา</a></li>
+            <li><a href="#compare">เปรียบเทียบ</a></li>
             <li><a href="#contact">ติดต่อเรา</a></li>
         </ul>
 
@@ -974,16 +976,16 @@
     <section class="stats">
         <div class="container stats-grid">
             <div>
-                <div class="stat-num">ครบวงจร</div>
-                <div class="stat-label">ขาย ซื้อ สต็อก บัญชี และภาษี</div>
+                <div class="stat-num">บัญชีเสมือน</div>
+                <div class="stat-label">ลดข้อผิดพลาดการลงบัญชีก่อนลงสมุดจริง</div>
             </div>
             <div>
-                <div class="stat-num">เรียลไทม์</div>
-                <div class="stat-label">งบการเงินและรายงานพร้อมใช้</div>
+                <div class="stat-num">XBRL</div>
+                <div class="stat-label">เตรียมไฟล์ยื่นงบออนไลน์ผ่าน DBD</div>
             </div>
             <div>
-                <div class="stat-num">มัลติเทแนนท์</div>
-                <div class="stat-label">รองรับหลายบริษัทในระบบเดียว</div>
+                <div class="stat-num">งบเปรียบเทียบ</div>
+                <div class="stat-label">งบการเงินปีต่อปีตามหลัก DBD</div>
             </div>
         </div>
     </section>
@@ -992,7 +994,7 @@
         <div class="container">
             <div class="section-head">
                 <h2>ฟังก์ชั่นที่ช่วยให้ทำบัญชีได้ง่ายขึ้น</h2>
-                <p>ครบทั้งงานเอกสารรายวัน งานบัญชี และการวิเคราะห์ธุรกิจ</p>
+                <p>ครบทั้งงานเอกสารรายวัน งานบัญชี การตรวจทาน และการยื่นงบ</p>
             </div>
             <div class="feature-list">
                 <article class="feature">
@@ -1002,23 +1004,23 @@
                 </article>
                 <article class="feature">
                     <div class="feature-icon">02</div>
-                    <h3>สมุดบัญชีและงบทดลอง</h3>
-                    <p>บันทึกสมุดรายวัน อัตโนมัติจากเอกสารธุรกิจ และดูบัญชีแยกประเภทได้ชัดเจน</p>
+                    <h3>สมุดรายวันเสมือน</h3>
+                    <p>ตรวจทานรายการก่อนลงสมุดจริง — ลดข้อผิดพลาดการลงบัญชี และควบคุมสิทธิ์การ Post ได้ชัดเจน</p>
                 </article>
                 <article class="feature">
                     <div class="feature-icon">03</div>
-                    <h3>จัดการสต็อก</h3>
-                    <p>ติดตามสินค้า คงเหลือ และการเคลื่อนไหวสต็อก พร้อมรายงานต้นทุน</p>
+                    <h3>งบการเงินเปรียบเทียบ</h3>
+                    <p>เปรียบเทียบงบปีต่อปี พร้อม % เปลี่ยนแปลงตามหลัก DBD เพื่อวิเคราะห์ผลประกอบการได้เร็วขึ้น</p>
                 </article>
                 <article class="feature">
                     <div class="feature-icon">04</div>
-                    <h3>ภาษีและหัก ณ ที่จ่าย</h3>
-                    <p>จัดการ VAT ภ.พ. และเอกสารหัก ณ ที่จ่ายให้ออกง่าย ถูกต้องตามรูปแบบ</p>
+                    <h3>ยื่นงบออนไลน์ XBRL</h3>
+                    <p>สร้างชุดไฟล์ XBRL สำหรับนำส่งงบการเงินผ่านระบบ DBD e-Filing ได้จากในโปรแกรม</p>
                 </article>
                 <article class="feature">
                     <div class="feature-icon">05</div>
-                    <h3>เงินเดือนพนักงาน</h3>
-                    <p>คำนวณเงินเดือน ประกันสังคม และภาษีเงินได้บุคคลธรรมดาได้ในระบบเดียวกัน</p>
+                    <h3>ภาษีและหัก ณ ที่จ่าย</h3>
+                    <p>จัดการ VAT ภ.พ. และเอกสารหัก ณ ที่จ่ายให้ออกง่าย ถูกต้องตามรูปแบบ</p>
                 </article>
                 <article class="feature">
                     <div class="feature-icon">06</div>
@@ -1040,7 +1042,7 @@
                 <article class="price-plan {% if pkg.is_featured %}featured{% endif %}">
                     <span class="plan-tag">{% if pkg.tagline %}{{ pkg.tagline }}{% elif pkg.is_featured %}แนะนำ{% else %}แพ็กเกจ{% endif %}</span>
                     <h3 class="plan-name">{{ pkg.name }}</h3>
-                    <div class="plan-price">{{ pkg.price_label|default:pkg.name }}{% if pkg.trial_days %} <span>/ ทดลองใช้</span>{% endif %}</div>
+                    <div class="plan-price">{{ pkg.display_price_label }}{% if pkg.trial_days and pkg.is_free_tier %} <span>/ ทดลองใช้</span>{% endif %}</div>
                     <p class="plan-desc">{{ pkg.description }}</p>
                     <ul class="plan-features">
                         {% for item in pkg.highlight_features %}
@@ -1094,6 +1096,8 @@
                 </article>
                 {% endfor %}
             </div>
+
+            {% include 'accounting/partials/package_compare_table.html' with compare_heading='เปรียบเทียบแพ็กเกจแบบละเอียด' compare_subheading='ดูราคา จำนวนผู้ใช้ และฟีเจอร์ที่รวมในแต่ละแพ็กเกจ' %}
         </div>
     </section>
 
@@ -1136,6 +1140,7 @@
                 <h4>ช่วยเหลือ</h4>
                 <ul>
                     <li><a href="{% url 'login' %}">เข้าสู่ระบบ</a></li>
+                    <li><a href="{% static 'brochure/biz-flow-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิกฟังก์ชัน + ภาษีสรรพากร</a></li>
                     <li><a href="#pricing">ราคา</a></li>
                     <li><a href="#contact">ติดต่อเรา</a></li>
                 </ul>
@@ -1145,6 +1150,11 @@
             <span>© {% now "Y" %} {{ app_title }}</span>
             <span>ใช้งานง่าย ครบทุกฟังก์ชั่นบัญชี</span>
         </div>
+        {% if rd_software_notice %}
+        <div class="footer-rd-notice" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--line);font-size:0.78rem;color:var(--ink-soft);line-height:1.55;max-width:52rem;">
+            {{ rd_software_notice|linebreaksbr }}
+        </div>
+        {% endif %}
     </div>
 </footer>
 

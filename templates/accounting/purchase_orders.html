@@ -82,6 +82,7 @@
                 <select name="doc_kind" id="poDocKind" class="form-select">
                     <option value="purchase" {% if not po_prefill or po_prefill.doc_kind == 'purchase' %}selected{% endif %}>ใบสั่งซื้อ</option>
                     <option value="hire" {% if po_prefill and po_prefill.doc_kind == 'hire' %}selected{% endif %}>ใบสั่งจ้าง</option>
+                    <option value="service" {% if po_prefill and po_prefill.doc_kind == 'service' %}selected{% endif %}>ใบสั่งค่าบริการ</option>
                 </select>
             </div>
             <div class="col-md-5">
@@ -129,12 +130,13 @@
             <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="use_vat" id="poUseVat" {% if not po_prefill or po_prefill.use_vat %}checked{% endif %}>
-                    <label class="form-check-label" for="poUseVat">มี VAT 7%</label>
+                    <label class="form-check-label" for="poUseVat">มี VAT {{ vat_rate_percent|default:7|floatformat:0 }}%</label>
+                    <div class="form-text small">ปิดได้เมื่อซื้อต่างชาติ / ไม่มีใบกำกับภาษีไทย</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <label class="form-label">ประเภทราคา VAT</label>
-                <select name="vat_type" class="form-select">
+                <select name="vat_type" id="poVatType" class="form-select">
                     <option value="exclusive" {% if not po_prefill or po_prefill.vat_type == 'exclusive' %}selected{% endif %}>Exclusive VAT (ราคาไม่รวม VAT)</option>
                     <option value="inclusive" {% if po_prefill and po_prefill.vat_type == 'inclusive' %}selected{% endif %}>Inclusive VAT (ราคารวม VAT)</option>
                 </select>
@@ -169,7 +171,7 @@
                 <input type="hidden" name="use_wht" id="po_use_wht" value="">
                 <div class="card border-warning bg-light">
                     <div class="card-body py-3">
-                        <div class="fw-semibold mb-2">ภาษีหัก ณ ที่จ่าย (ใบสั่งจ้าง)</div>
+                        <div class="fw-semibold mb-2">ภาษีหัก ณ ที่จ่าย (ใบสั่งจ้าง / ใบสั่งค่าบริการ)</div>
                         <div class="row g-3 align-items-end">
                             <div class="col-md-4">
                                 <label class="form-label" for="po_wht_rate_choice">อัตราหัก ณ ที่จ่าย</label>
@@ -204,6 +206,11 @@
                 <label class="form-label">แนบไฟล์ใบสั่งซื้อ</label>
                 <input type="file" name="attachment" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
                 <div class="form-text">PDF / JPG / PNG ไม่เกิน 10 MB (ไม่บังคับ)</div>
+            </div>
+            <div class="col-md-6 d-none" id="poPaymentProofWrap">
+                <label class="form-label">หลักฐานการจ่ายเงิน</label>
+                <input type="file" name="payment_proof" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
+                <div class="form-text">ใบเสร็จ / สลิป / รูปหลักฐาน — PDF, JPG, PNG ไม่เกิน 10 MB</div>
             </div>
         </div>
 
@@ -297,6 +304,34 @@
                 {% endif %}
                 </tbody>
             </table>
+        </div>
+        <div class="row justify-content-end mt-3 mb-3">
+            <div class="col-md-6 col-lg-5">
+                <table class="table table-sm mb-0 border" id="po-totals">
+                    <tbody>
+                        <tr class="table-light">
+                            <td>จำนวนเงินก่อนภาษีมูลค่าเพิ่ม</td>
+                            <td class="text-end fw-semibold" id="poSubtotalDisplay">0.00</td>
+                        </tr>
+                        <tr class="table-light">
+                            <td>ภาษีมูลค่าเพิ่ม <span id="poVatRateLabel">{{ vat_rate_percent|default:7|floatformat:0 }}%</span></td>
+                            <td class="text-end" id="poVatDisplay">0.00</td>
+                        </tr>
+                        <tr class="table-success">
+                            <td class="fw-bold">จำนวนเงินรวม</td>
+                            <td class="text-end fw-bold fs-5" id="poTotalDisplay">0.00</td>
+                        </tr>
+                        <tr class="table-warning d-none" id="poWhtRow">
+                            <td>หักภาษี ณ ที่จ่าย</td>
+                            <td class="text-end text-danger" id="poWhtDisplay">0.00</td>
+                        </tr>
+                        <tr class="table-info d-none" id="poNetPayRow">
+                            <td class="fw-semibold">ยอดสุทธิที่ต้องจ่าย</td>
+                            <td class="text-end fw-semibold" id="poNetPayDisplay">0.00</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
         <button type="submit" class="btn btn-primary">บันทึกรายการสั่งซื้อ</button>
     </form>
@@ -392,29 +427,118 @@ document.addEventListener('DOMContentLoaded', function () {
             if (costInput) costInput.value = option.dataset.cost || '0';
             if (descInput && !descInput.value) descInput.value = option.dataset.name || '';
         }
+        recalcPoTotals();
+    }
+
+    function round2(n) {
+        return Math.round((Number(n) || 0) * 100) / 100;
+    }
+
+    function fmtMoney(n) {
+        return round2(n).toLocaleString('th-TH', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+    }
+
+    const VAT_RATE = Number('{{ vat_rate_percent|default:7 }}') / 100;
+
+    function isWhtDocKind(value) {
+        return value === 'hire' || value === 'service';
+    }
+
+    function computePoWht(baseSubtotal) {
+        if (!isWhtDocKind(document.getElementById('poDocKind')?.value)) return 0;
+        const choice = (document.getElementById('po_wht_rate_choice') || {}).value || '';
+        if (choice === 'amount') {
+            return round2((document.getElementById('po_wht_amount') || {}).value);
+        }
+        let rate = 0;
+        if (choice === 'custom') {
+            rate = parseFloat((document.getElementById('po_wht_rate') || {}).value) || 0;
+        } else if (choice) {
+            rate = parseFloat(choice) || 0;
+        }
+        return round2(baseSubtotal * rate / 100);
+    }
+
+    function lineAmount(row) {
+        const qty = parseFloat(row.querySelector('input[name="qty"]')?.value) || 0;
+        const cost = parseFloat(row.querySelector('input[name="cost"]')?.value) || 0;
+        return round2(qty * cost);
+    }
+
+    function recalcPoTotals() {
+        if (!tbody) return;
+        let gross = 0;
+        tbody.querySelectorAll('tr').forEach(function (row) {
+            gross = round2(gross + lineAmount(row));
+        });
+        const useVat = !!document.getElementById('poUseVat')?.checked;
+        const vatType = document.getElementById('poVatType')?.value || 'exclusive';
+        let beforeVat = gross;
+        let vat = 0;
+        let total = gross;
+        if (useVat && VAT_RATE > 0) {
+            if (vatType === 'inclusive') {
+                total = gross;
+                vat = round2(total * VAT_RATE / (1 + VAT_RATE));
+                beforeVat = round2(total - vat);
+            } else {
+                beforeVat = gross;
+                vat = round2(gross * VAT_RATE);
+                total = round2(beforeVat + vat);
+            }
+        }
+        const subEl = document.getElementById('poSubtotalDisplay');
+        const vatEl = document.getElementById('poVatDisplay');
+        const totalEl = document.getElementById('poTotalDisplay');
+        if (subEl) subEl.textContent = fmtMoney(beforeVat);
+        if (vatEl) vatEl.textContent = fmtMoney(vat);
+        if (totalEl) totalEl.textContent = fmtMoney(total);
+        const showWht = isWhtDocKind(document.getElementById('poDocKind')?.value);
+        const wht = showWht ? computePoWht(beforeVat) : 0;
+        const whtRow = document.getElementById('poWhtRow');
+        const netPayRow = document.getElementById('poNetPayRow');
+        if (whtRow && netPayRow) {
+            whtRow.classList.toggle('d-none', !showWht);
+            netPayRow.classList.toggle('d-none', !showWht);
+            document.getElementById('poWhtDisplay').textContent = fmtMoney(-wht);
+            document.getElementById('poNetPayDisplay').textContent = fmtMoney(total - wht);
+        }
     }
 
     document.getElementById('add-po-row')?.addEventListener('click', function () {
         tbody.insertAdjacentHTML('beforeend', rowTemplate);
+        recalcPoTotals();
     });
     tbody?.addEventListener('click', function (e) {
         if (e.target.classList.contains('remove-po-row')) {
             const rows = tbody.querySelectorAll('tr');
             if (rows.length > 1) e.target.closest('tr').remove();
+            recalcPoTotals();
         }
     });
     tbody?.addEventListener('change', function (e) {
         if (e.target.classList.contains('po-product-select')) applyProduct(e.target);
+        else recalcPoTotals();
     });
+    tbody?.addEventListener('input', function (e) {
+        if (e.target.matches('input[name="qty"], input[name="cost"]')) recalcPoTotals();
+    });
+    document.getElementById('poUseVat')?.addEventListener('change', recalcPoTotals);
+    document.getElementById('poVatType')?.addEventListener('change', recalcPoTotals);
     tbody?.querySelectorAll('.po-product-select').forEach(applyProduct);
+    recalcPoTotals();
 
     const docKind = document.getElementById('poDocKind');
     const whtSection = document.getElementById('poWhtSection');
     const useWht = document.getElementById('po_use_wht');
     function syncDocKind() {
-        const hire = docKind.value === 'hire';
-        whtSection.style.display = hire ? '' : 'none';
-        useWht.value = hire ? 'on' : '';
+        const showWht = isWhtDocKind(docKind?.value);
+        if (whtSection) whtSection.style.display = showWht ? '' : 'none';
+        if (useWht) useWht.value = showWht ? 'on' : '';
+        recalcPoTotals();
     }
     docKind?.addEventListener('change', syncDocKind);
     syncDocKind();
@@ -424,14 +548,20 @@ document.addEventListener('DOMContentLoaded', function () {
         const v = whtChoice.value;
         document.getElementById('po-wht-rate-custom-wrap').style.display = v === 'custom' ? '' : 'none';
         document.getElementById('po-wht-amount-custom-wrap').style.display = v === 'amount' ? '' : 'none';
+        recalcPoTotals();
     }
     whtChoice?.addEventListener('change', syncWht);
+    document.getElementById('po_wht_rate')?.addEventListener('input', recalcPoTotals);
+    document.getElementById('po_wht_amount')?.addEventListener('input', recalcPoTotals);
     syncWht();
 
     const payType = document.getElementById('poPaymentType');
     const cashWrap = document.getElementById('poCashAccountWrap');
+    const proofWrap = document.getElementById('poPaymentProofWrap');
     function syncPay() {
-        cashWrap.classList.toggle('d-none', payType.value === 'credit');
+        const isCredit = payType.value === 'credit';
+        cashWrap.classList.toggle('d-none', isCredit);
+        if (proofWrap) proofWrap.classList.toggle('d-none', isCredit);
     }
     payType?.addEventListener('change', syncPay);
     syncPay();

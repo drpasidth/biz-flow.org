@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -360,12 +360,35 @@ class JournalLine(models.Model):
     )
 
 
+def _coerce_date_for_upload(value):
+    """FileField upload_to must use a real date; POST/create often leaves strings on the instance."""
+    if value is None or value == '':
+        return date.today()
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    raw = str(value).strip()
+    if not raw:
+        return date.today()
+    try:
+        return date.fromisoformat(raw[:10])
+    except ValueError:
+        pass
+    for fmt in ('%d/%m/%Y', '%d-%m-%Y', '%Y/%m/%d', '%d/%m/%y'):
+        try:
+            return datetime.strptime(raw[:10], fmt).date()
+        except ValueError:
+            continue
+    return date.today()
+
+
 def journal_attachment_upload_to(instance, filename):
     from django.utils.text import get_valid_filename
     tenant_slug = 'default'
     if instance.journal and instance.journal.tenant:
         tenant_slug = instance.journal.tenant.slug
-    jdate = instance.journal.jdate if instance.journal else date.today()
+    jdate = _coerce_date_for_upload(instance.journal.jdate if instance.journal else None)
     safe_name = get_valid_filename(Path(filename).name)
     return f'journals/{tenant_slug}/{jdate:%Y/%m}/{safe_name}'
 
@@ -1350,6 +1373,18 @@ class Package(models.Model):
         """Starter / free trial package — not renewable; must upgrade."""
         return self.code == self.CODE_STARTER
 
+    def display_price_label(self):
+        """Consistent price text for cards / home / compare (e.g. '5,990 บาท/ปี')."""
+        if self.is_free_tier:
+            return (self.price_label or '').strip() or 'ฟรี'
+        amount = self.price_amount
+        if amount is not None and Decimal(str(amount)) > 0:
+            amt = Decimal(str(amount))
+            if amt == amt.to_integral_value():
+                return f'{amt:,.0f} บาท/ปี'
+            return f'{amt:,.2f} บาท/ปี'
+        return (self.price_label or '').strip() or self.name
+
     def billing_period_days(self):
         if self.is_free_tier:
             return self.trial_days or 90
@@ -2165,24 +2200,30 @@ class InvoiceItem(models.Model):
 
 
 def purchase_attachment_upload_to(instance, filename):
-    from datetime import datetime
     from django.utils.text import get_valid_filename
     tenant_slug = instance.tenant.slug if instance.tenant else 'default'
     safe_name = get_valid_filename(Path(filename).name)
-    pdate = instance.pdate
-    if isinstance(pdate, str):
-        pdate = datetime.strptime(pdate, '%Y-%m-%d').date()
-    elif pdate is None:
-        pdate = date.today()
+    pdate = _coerce_date_for_upload(instance.pdate)
     pur_no = instance.pur_no or 'PO'
     return f'purchases/{tenant_slug}/{pdate:%Y/%m}/{pur_no}_{safe_name}'
+
+
+def purchase_payment_proof_upload_to(instance, filename):
+    from django.utils.text import get_valid_filename
+    tenant_slug = instance.tenant.slug if instance.tenant else 'default'
+    safe_name = get_valid_filename(Path(filename).name)
+    pdate = _coerce_date_for_upload(instance.pdate)
+    pur_no = instance.pur_no or 'PO'
+    return f'purchases/{tenant_slug}/{pdate:%Y/%m}/{pur_no}_pay_{safe_name}'
 
 
 class Purchase(models.Model):
     DOC_KIND_CHOICES = [
         ('purchase', 'ใบสั่งซื้อ'),
         ('hire', 'ใบสั่งจ้าง'),
+        ('service', 'ใบสั่งค่าบริการ'),
     ]
+    WHT_DOC_KINDS = frozenset({'hire', 'service'})
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='purchases', verbose_name='Tenant', null=True, blank=True)
     pur_no = models.CharField(max_length=30)
     pdate = models.DateField()
@@ -2233,10 +2274,47 @@ class Purchase(models.Model):
     )
     attachment_name = models.CharField(max_length=255, blank=True)
     attachment_content_type = models.CharField(max_length=100, blank=True)
+    payment_proof = models.FileField(
+        upload_to=purchase_payment_proof_upload_to, blank=True, null=True,
+        verbose_name='หลักฐานการจ่ายเงิน',
+    )
+    payment_proof_name = models.CharField(max_length=255, blank=True)
+    payment_proof_content_type = models.CharField(max_length=100, blank=True)
 
     class Meta:
         ordering = ['-id']
         unique_together = [['tenant', 'pur_no']]
+
+    @classmethod
+    def is_wht_doc_kind(cls, doc_kind):
+        return (doc_kind or '') in cls.WHT_DOC_KINDS
+
+    @classmethod
+    def doc_kind_label_for(cls, doc_kind):
+        return dict(cls.DOC_KIND_CHOICES).get(doc_kind or 'purchase', 'ใบสั่งซื้อ')
+
+    @classmethod
+    def doc_kind_verb_for(cls, doc_kind):
+        return {
+            'hire': 'สั่งจ้าง',
+            'service': 'สั่งค่าบริการ',
+        }.get(doc_kind or '', 'สั่งซื้อ')
+
+    @property
+    def uses_wht(self):
+        return self.is_wht_doc_kind(self.doc_kind)
+
+    @property
+    def is_goods_order(self):
+        return (self.doc_kind or 'purchase') == 'purchase'
+
+    @property
+    def doc_kind_label(self):
+        return self.doc_kind_label_for(self.doc_kind)
+
+    @property
+    def doc_kind_verb(self):
+        return self.doc_kind_verb_for(self.doc_kind)
 
     @property
     def net_payable(self):
@@ -2259,6 +2337,22 @@ class Purchase(models.Model):
         if ct == 'application/pdf':
             return True
         name = self.attachment_name or (self.attachment.name if self.attachment else '')
+        return name.lower().endswith('.pdf')
+
+    @property
+    def payment_proof_is_image(self):
+        ct = (self.payment_proof_content_type or '').lower()
+        if ct.startswith('image/'):
+            return True
+        name = self.payment_proof_name or (self.payment_proof.name if self.payment_proof else '')
+        return Path(name).suffix.lower() in {'.jpg', '.jpeg', '.png'}
+
+    @property
+    def payment_proof_is_pdf(self):
+        ct = (self.payment_proof_content_type or '').lower()
+        if ct == 'application/pdf':
+            return True
+        name = self.payment_proof_name or (self.payment_proof.name if self.payment_proof else '')
         return name.lower().endswith('.pdf')
 
 
@@ -2287,15 +2381,10 @@ class Budget(models.Model):
 
 
 def electricity_bill_upload_to(instance, filename):
-    from datetime import datetime
     from django.utils.text import get_valid_filename
     tenant_slug = instance.tenant.slug if instance.tenant else 'default'
     safe_name = get_valid_filename(Path(filename).name)
-    bill_date = instance.bill_date
-    if isinstance(bill_date, str):
-        bill_date = datetime.strptime(bill_date, '%Y-%m-%d').date()
-    elif bill_date is None:
-        bill_date = date.today()
+    bill_date = _coerce_date_for_upload(instance.bill_date)
     return f'electricity_bills/{tenant_slug}/{bill_date:%Y/%m}/{instance.bill_no}_{safe_name}'
 
 
@@ -2478,17 +2567,41 @@ class Receipt(models.Model):
         unique_together = [['tenant', 'rec_no']]
 
 
+# แบบ 50 ทวิ / หนังสือรับรองหัก ณ ที่จ่าย — 6 ประเภทตามแบบฟอร์ม
 INCOME_TYPE_CHOICES = [
-    ('40_1',   '(1) เงินเดือน ค่าจ้าง ตามมาตรา 40(1)'),
-    ('40_2',   '(2) ค่าจ้างทำของ ค่าบริการ ตามมาตรา 40(2)'),
-    ('40_3',   '(3) ค่าแห่งลิขสิทธิ์ ตามมาตรา 40(3)'),
-    ('40_4a',  '(4) ดอกเบี้ย ตามมาตรา 40(4)ก'),
-    ('40_4b',  '(5) เงินปันผล ตามมาตรา 40(4)ข'),
-    ('40_5',   '(6) ค่าเช่า ตามมาตรา 40(5)'),
-    ('40_6',   '(7) วิชาชีพอิสระ ตามมาตรา 40(6)'),
-    ('40_7_8', '(8) ค่ารับเหมา ตามมาตรา 40(7)(8)'),
-    ('other',  '(9) อื่น ๆ'),
+    ('1', '(1) เงินเดือน ค่าจ้าง'),
+    ('2', '(2) ค่าธรรมเนียม ค่านายหน้า'),
+    ('3', '(3) ค่าแห่งลิขสิทธิ์'),
+    ('4', '(4) (ก) ดอกเบี้ย (ข) เงินปันผล'),
+    ('5', '(5) การจ่ายเงินมาตรา 3 เตรส รางวัล แข่งขัน ชิงโชค'),
+    ('6', '(6) อื่น ๆ (ระบุ)'),
 ]
+INCOME_TYPE_OTHER = '6'
+INCOME_TYPE_LEGACY_MAP = {
+    '40_1': '1',
+    '40_2': '2',
+    '40_3': '3',
+    '40_4a': '4',
+    '40_4b': '4',
+    '40_4': '4',
+    '40_5': '6',
+    '40_6': '6',
+    '40_7_8': '6',
+    'other': '6',
+}
+
+
+def normalize_wht_income_type(value):
+    raw = (str(value or '')).strip()
+    if not raw:
+        return '2'
+    if raw in dict(INCOME_TYPE_CHOICES):
+        return raw
+    return INCOME_TYPE_LEGACY_MAP.get(raw, '6')
+
+
+def is_wht_income_type_other(value):
+    return normalize_wht_income_type(value) == INCOME_TYPE_OTHER
 
 
 class WithholdingTaxCertificate(models.Model):
@@ -2496,7 +2609,7 @@ class WithholdingTaxCertificate(models.Model):
     certificate_no = models.CharField(max_length=30)
     certificate_date = models.DateField()
     form_type = models.CharField(max_length=10, choices=WITHHOLDING_FORM_TYPES)
-    income_type = models.CharField(max_length=20, choices=INCOME_TYPE_CHOICES, blank=True, default='40_2')
+    income_type = models.CharField(max_length=20, choices=INCOME_TYPE_CHOICES, blank=True, default='2')
     income_description = models.CharField(max_length=255, blank=True)
     receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, null=True, blank=True)
     purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, null=True, blank=True)
@@ -2535,6 +2648,14 @@ class WithholdingTaxCertificate(models.Model):
         verbose_name='ประทับตรายาง',
         help_text='แสดงตรายางจากตั้งค่าบริษัทบนหนังสือรับรอง',
     )
+
+    @property
+    def income_type_form(self):
+        return normalize_wht_income_type(self.income_type)
+
+    @property
+    def income_type_label(self):
+        return dict(INCOME_TYPE_CHOICES).get(self.income_type_form, '')
 
     class Meta:
         ordering = ['-id']
@@ -2575,6 +2696,15 @@ class CreditDebitNoteItem(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
 
 
+def payment_attachment_upload_to(instance, filename):
+    from django.utils.text import get_valid_filename
+    tenant_slug = instance.tenant.slug if getattr(instance, 'tenant', None) else 'default'
+    safe_name = get_valid_filename(Path(filename).name)
+    pdate = _coerce_date_for_upload(instance.pdate)
+    pay_no = instance.pay_no or 'PAY'
+    return f'payments/{tenant_slug}/{pdate:%Y/%m}/{pay_no}_{safe_name}'
+
+
 class Payment(models.Model):
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='payments', verbose_name='Tenant', null=True, blank=True)
     pay_no = models.CharField(max_length=30)
@@ -2585,10 +2715,32 @@ class Payment(models.Model):
     method = models.CharField(max_length=50, choices=PAYMENT_METHODS)
     journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL)
     note = models.TextField(blank=True)
+    attachment = models.FileField(
+        upload_to=payment_attachment_upload_to, blank=True, null=True,
+        verbose_name='หลักฐานการจ่ายเงิน',
+    )
+    attachment_name = models.CharField(max_length=255, blank=True)
+    attachment_content_type = models.CharField(max_length=100, blank=True)
 
     class Meta:
         ordering = ['-id']
         unique_together = [['tenant', 'pay_no']]
+
+    @property
+    def attachment_is_image(self):
+        ct = (self.attachment_content_type or '').lower()
+        if ct.startswith('image/'):
+            return True
+        name = self.attachment_name or (self.attachment.name if self.attachment else '')
+        return Path(name).suffix.lower() in {'.jpg', '.jpeg', '.png'}
+
+    @property
+    def attachment_is_pdf(self):
+        ct = (self.attachment_content_type or '').lower()
+        if ct == 'application/pdf':
+            return True
+        name = self.attachment_name or (self.attachment.name if self.attachment else '')
+        return name.lower().endswith('.pdf')
 
 
 DEPOSIT_STATUS_CHOICES = [

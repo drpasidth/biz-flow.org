@@ -6,380 +6,537 @@
     <title>Biz-Flow — โบรชัวร์โปรแกรมบัญชีออนไลน์</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --brand: #0d9488;
-            --brand-deep: #115e59;
-            --brand-light: #ccfbf1;
-            --ink: #134e4a;
-            --muted: #64748b;
+            --brand: #0f766e;
+            --brand-deep: #0b3d3a;
+            --brand-mid: #14b8a6;
+            --ink: #102a27;
+            --muted: #5b6b73;
             --paper: #ffffff;
-            --line: #e2e8f0;
-            --accent-warm: #f59e0b;
+            --mist: #f3faf8;
+            --line: #d7e5e1;
+            --sand: #e8f2ef;
+            --gold: #c9a227;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
             font-family: 'Prompt', sans-serif;
-            background: #cbd5e1;
+            background:
+                radial-gradient(ellipse 80% 50% at 10% 0%, rgba(20, 184, 166, .18), transparent 55%),
+                radial-gradient(ellipse 60% 40% at 90% 100%, rgba(11, 61, 58, .12), transparent 50%),
+                #9db0ad;
             color: var(--ink);
             line-height: 1.5;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
 
-        /* ── Screen preview ── */
         .toolbar {
             position: fixed;
             top: 0; left: 0; right: 0;
             z-index: 100;
-            background: #1e293b;
+            background: rgba(11, 61, 58, .96);
             color: #fff;
-            padding: .65rem 1.25rem;
+            padding: .7rem 1.25rem;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 1rem;
             font-size: .85rem;
+            backdrop-filter: blur(8px);
         }
         .toolbar button {
             font-family: inherit;
-            background: var(--brand);
+            background: var(--brand-mid);
             color: #fff;
             border: none;
-            border-radius: 8px;
-            padding: .45rem 1rem;
+            border-radius: 999px;
+            padding: .5rem 1.15rem;
             cursor: pointer;
-            font-weight: 500;
+            font-weight: 600;
+            transition: transform .2s ease, background .2s ease;
         }
-        .toolbar button:hover { background: var(--brand-deep); }
+        .toolbar button:hover { background: #0d9488; transform: translateY(-1px); }
 
         .preview-wrap {
-            padding: 4rem 1rem 2rem;
+            padding: 4.5rem 1rem 2.5rem;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 1.5rem;
+            gap: 1.75rem;
         }
 
-        /* ── A4 page ── */
         .page {
             width: 210mm;
             min-height: 297mm;
             background: var(--paper);
             overflow: hidden;
             position: relative;
-            box-shadow: 0 8px 32px rgba(0,0,0,.15);
+            box-shadow: 0 18px 50px rgba(11, 61, 58, .22);
+            animation: page-in .7s ease both;
+        }
+        .page:nth-child(2) { animation-delay: .08s; }
+        .page:nth-child(3) { animation-delay: .16s; }
+
+        @keyframes page-in {
+            from { opacity: 0; transform: translateY(18px); }
+            to { opacity: 1; transform: none; }
         }
 
-        /* ══════════════════════════════════════
-           PAGE 1 — ปก (Cover)
-        ══════════════════════════════════════ */
+        /* ═══════════════ PAGE 1 — COVER ═══════════════ */
         .cover {
             height: 297mm;
-            display: grid;
-            grid-template-rows: auto 1fr auto;
-            background: linear-gradient(160deg, var(--brand-deep) 0%, var(--brand) 55%, #14b8a6 100%);
-            color: #fff;
-            padding: 0;
-        }
-
-        .cover-top {
-            padding: 14mm 16mm 0;
+            position: relative;
             display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
+            flex-direction: column;
+            color: #fff;
+            background:
+                linear-gradient(165deg, #062826 0%, #0b3d3a 38%, #0f766e 72%, #1aa89a 100%);
+            overflow: hidden;
         }
 
-        .logo-block {
+        .cover-atmosphere {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 82% 18%, rgba(255,255,255,.16), transparent 32%),
+                radial-gradient(circle at 12% 78%, rgba(201,162,39,.18), transparent 36%),
+                repeating-linear-gradient(
+                    -18deg,
+                    transparent 0,
+                    transparent 14px,
+                    rgba(255,255,255,.03) 14px,
+                    rgba(255,255,255,.03) 15px
+                );
+        }
+
+        .cover-flow {
+            position: absolute;
+            right: -8%;
+            bottom: 8%;
+            width: 78%;
+            height: 52%;
+            opacity: .35;
+            background:
+                linear-gradient(120deg, transparent 20%, rgba(255,255,255,.2) 45%, transparent 70%),
+                linear-gradient(200deg, transparent 30%, rgba(201,162,39,.25) 55%, transparent 80%);
+            clip-path: polygon(8% 100%, 28% 42%, 48% 68%, 72% 18%, 100% 48%, 100% 100%);
+            animation: flow-shift 12s ease-in-out infinite alternate;
+        }
+
+        @keyframes flow-shift {
+            from { transform: translateX(0) scale(1); }
+            to { transform: translateX(-2%) scale(1.03); }
+        }
+
+        .cover-inner {
+            position: relative;
+            z-index: 1;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 16mm 16mm 14mm;
+        }
+
+        .brand-lockup {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
         }
 
-        .logo-mark {
-            width: 48px;
-            height: 48px;
-            border-radius: 14px;
-            background: rgba(255,255,255,.18);
+        .brand-mark {
+            width: 52px;
+            height: 52px;
+            border-radius: 16px;
+            background: rgba(255,255,255,.12);
+            border: 1px solid rgba(255,255,255,.35);
             display: grid;
             place-items: center;
-            font-size: 1.5rem;
-            font-weight: 700;
-            border: 1.5px solid rgba(255,255,255,.35);
+            font-family: 'Syne', 'Prompt', sans-serif;
+            font-weight: 800;
+            font-size: 1.45rem;
+            letter-spacing: -.04em;
         }
 
-        .logo-text {
-            font-size: 1.65rem;
-            font-weight: 700;
-            letter-spacing: -.02em;
+        .brand-name {
+            font-family: 'Syne', 'Prompt', sans-serif;
+            font-size: 2.1rem;
+            font-weight: 800;
+            letter-spacing: -.04em;
+            line-height: 1;
         }
 
-        .cover-badge {
-            background: rgba(255,255,255,.15);
-            border: 1px solid rgba(255,255,255,.3);
-            border-radius: 999px;
-            padding: .35rem .9rem;
+        .brand-tag {
             font-size: .72rem;
-            font-weight: 500;
+            font-weight: 400;
+            opacity: .78;
+            margin-top: 3px;
+            letter-spacing: .04em;
         }
 
-        .cover-main {
-            padding: 8mm 16mm;
+        .cover-hero {
+            flex: 1;
             display: flex;
             flex-direction: column;
             justify-content: center;
+            max-width: 92%;
+            padding: 8mm 0 6mm;
         }
 
-        .cover-eyebrow {
-            font-size: .78rem;
-            font-weight: 500;
-            letter-spacing: .12em;
-            text-transform: uppercase;
-            opacity: .85;
-            margin-bottom: 6mm;
-        }
-
-        .cover-headline {
-            font-size: 2.35rem;
-            font-weight: 700;
-            line-height: 1.2;
-            max-width: 95%;
+        .cover-hero h1 {
+            font-family: 'Syne', 'Prompt', sans-serif;
+            font-size: 2.55rem;
+            font-weight: 800;
+            line-height: 1.18;
+            letter-spacing: -.03em;
             margin-bottom: 5mm;
+            text-wrap: balance;
         }
 
-        .cover-sub {
-            font-size: 1rem;
+        .cover-hero p {
+            font-size: 1.02rem;
             font-weight: 300;
             opacity: .92;
-            max-width: 88%;
+            max-width: 34em;
             line-height: 1.65;
         }
 
-        .cover-stats {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
+        .cover-cta {
+            display: flex;
+            align-items: center;
+            gap: 5mm;
+            margin-top: 8mm;
+            flex-wrap: wrap;
+        }
+
+        .cover-cta-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #fff;
+            color: var(--brand-deep);
+            font-weight: 700;
+            font-size: .88rem;
+            padding: .7rem 1.2rem;
+            border-radius: 999px;
+            text-decoration: none;
+        }
+
+        .cover-cta-note {
+            font-size: .78rem;
+            opacity: .85;
+        }
+
+        .cover-bottom {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
             gap: 4mm;
-            margin-top: 10mm;
+            font-size: .72rem;
+            opacity: .85;
+            border-top: 1px solid rgba(255,255,255,.18);
+            padding-top: 5mm;
+            margin-top: auto;
         }
 
-        .cover-stat {
-            background: rgba(255,255,255,.12);
-            border: 1px solid rgba(255,255,255,.22);
-            border-radius: 12px;
-            padding: 4mm 5mm;
-        }
-
-        .cover-stat strong {
+        .cover-bottom strong {
             display: block;
-            font-size: .95rem;
+            font-size: .9rem;
             font-weight: 600;
+            opacity: 1;
             margin-bottom: 1mm;
         }
 
-        .cover-stat span {
-            font-size: .72rem;
-            opacity: .85;
-            line-height: 1.4;
-        }
-
-        .cover-visual {
-            padding: 0 16mm 14mm;
-        }
-
-        .dash-mock {
-            background: #fff;
-            border-radius: 14px;
-            overflow: hidden;
+        /* Product vignette — not a card cluster; one visual plane */
+        .cover-screen {
+            position: absolute;
+            right: 10mm;
+            bottom: 42mm;
+            width: 78mm;
+            height: 52mm;
+            border-radius: 10px 10px 0 0;
+            background: rgba(255,255,255,.96);
             color: var(--ink);
+            box-shadow: 0 20px 40px rgba(0,0,0,.28);
+            overflow: hidden;
+            transform: rotate(-2deg);
+            z-index: 2;
+            animation: float-screen 5s ease-in-out infinite alternate;
         }
 
-        .dash-bar {
-            background: #f1f5f9;
-            padding: 3mm 4mm;
+        @keyframes float-screen {
+            from { transform: rotate(-2deg) translateY(0); }
+            to { transform: rotate(-1deg) translateY(-4px); }
+        }
+
+        .cover-screen-bar {
+            height: 6mm;
+            background: #e8f2ef;
             display: flex;
-            gap: 4px;
+            align-items: center;
+            gap: 3px;
+            padding: 0 3mm;
         }
-
-        .dash-bar i {
-            width: 8px; height: 8px;
-            border-radius: 50%;
-            background: #cbd5e1;
-            display: block;
+        .cover-screen-bar i {
+            width: 5px; height: 5px; border-radius: 50%; background: #b7cbc6;
         }
-
-        .dash-body {
-            padding: 5mm;
+        .cover-screen-body {
+            padding: 3.5mm;
             display: grid;
-            grid-template-columns: repeat(3, 1fr) 1.4fr;
-            gap: 3mm;
+            grid-template-columns: 1fr 1fr;
+            gap: 2.5mm;
         }
-
-        .dash-kpi {
-            background: var(--brand-light);
-            border-radius: 8px;
-            padding: 3mm;
+        .cover-screen-kpi {
+            background: var(--mist);
+            border-radius: 6px;
+            padding: 2.5mm;
         }
-
-        .dash-kpi small { font-size: .58rem; color: var(--muted); display: block; }
-        .dash-kpi b { font-size: .85rem; color: var(--brand-deep); }
-
-        .dash-chart {
-            grid-column: span 1;
-            background: #f8fafc;
-            border-radius: 8px;
-            padding: 3mm;
+        .cover-screen-kpi small {
+            display: block;
+            font-size: .5rem;
+            color: var(--muted);
         }
-
-        .dash-chart h5 { font-size: .58rem; color: var(--muted); margin-bottom: 2mm; font-weight: 500; }
-
-        .bars {
+        .cover-screen-kpi b {
+            font-size: .72rem;
+            color: var(--brand-deep);
+        }
+        .cover-screen-chart {
+            grid-column: 1 / -1;
+            height: 16mm;
             display: flex;
             align-items: flex-end;
             gap: 3px;
-            height: 18mm;
+            padding-top: 1mm;
         }
-
-        .bars span {
+        .cover-screen-chart span {
             flex: 1;
-            background: var(--brand);
+            background: linear-gradient(180deg, var(--brand-mid), var(--brand));
             border-radius: 2px 2px 0 0;
-            opacity: .75;
+            opacity: .85;
         }
+        .cover-screen-chart span:nth-child(1) { height: 40%; }
+        .cover-screen-chart span:nth-child(2) { height: 62%; }
+        .cover-screen-chart span:nth-child(3) { height: 48%; }
+        .cover-screen-chart span:nth-child(4) { height: 78%; }
+        .cover-screen-chart span:nth-child(5) { height: 55%; }
+        .cover-screen-chart span:nth-child(6) { height: 88%; }
 
-        .bars span:nth-child(2) { height: 55%; }
-        .bars span:nth-child(3) { height: 80%; }
-        .bars span:nth-child(4) { height: 45%; }
-        .bars span:nth-child(5) { height: 90%; }
-        .bars span:nth-child(6) { height: 65%; }
-        .bars span:nth-child(1) { height: 40%; }
-
-        .cover-footer {
-            padding: 0 16mm 10mm;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: .72rem;
-            opacity: .8;
-        }
-
-        /* ══════════════════════════════════════
-           PAGE 2 — เนื้อหาหลัก
-        ══════════════════════════════════════ */
-        .content-page {
-            padding: 12mm 14mm;
+        /* ═══════════════ INNER PAGES ═══════════════ */
+        .inner {
             min-height: 297mm;
+            padding: 12mm 14mm 14mm;
             display: flex;
             flex-direction: column;
-            gap: 7mm;
+            gap: 6.5mm;
+            background:
+                linear-gradient(180deg, #f7fcfb 0%, #ffffff 18%, #ffffff 100%);
         }
 
-        .section-label {
+        .page-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 4mm;
+            padding-bottom: 4mm;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .page-head .mini-brand {
+            font-family: 'Syne', 'Prompt', sans-serif;
+            font-weight: 800;
+            font-size: 1rem;
+            color: var(--brand-deep);
+            letter-spacing: -.03em;
+        }
+
+        .page-head .mini-meta {
+            font-size: .65rem;
+            color: var(--muted);
+            text-align: right;
+        }
+
+        .kicker {
             font-size: .68rem;
-            font-weight: 600;
-            letter-spacing: .1em;
+            font-weight: 700;
+            letter-spacing: .14em;
             text-transform: uppercase;
             color: var(--brand);
             margin-bottom: 2mm;
         }
 
-        .section-title {
-            font-size: 1.25rem;
-            font-weight: 700;
+        .h2 {
+            font-family: 'Syne', 'Prompt', sans-serif;
+            font-size: 1.45rem;
+            font-weight: 800;
             color: var(--brand-deep);
-            margin-bottom: 1mm;
+            letter-spacing: -.02em;
+            margin-bottom: 1.5mm;
+            line-height: 1.25;
         }
 
-        .section-desc {
-            font-size: .78rem;
+        .lede {
+            font-size: .8rem;
             color: var(--muted);
-            margin-bottom: 4mm;
+            max-width: 48em;
         }
 
-        /* Features grid */
-        .features-grid {
+        .pillar-row {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 3.5mm;
         }
 
-        .feat {
-            border: 1px solid var(--line);
-            border-radius: 10px;
-            padding: 4mm;
-            position: relative;
+        .pillar {
+            padding: 4.5mm 4mm;
+            border-radius: 0;
+            border-top: 3px solid var(--brand);
+            background: var(--mist);
         }
 
-        .feat-num {
-            width: 22px; height: 22px;
-            border-radius: 6px;
-            background: var(--brand-light);
-            color: var(--brand-deep);
-            font-size: .65rem;
+        .pillar h3 {
+            font-size: .82rem;
             font-weight: 700;
-            display: grid;
-            place-items: center;
-            margin-bottom: 2mm;
-        }
-
-        .feat h4 {
-            font-size: .78rem;
-            font-weight: 600;
             color: var(--brand-deep);
             margin-bottom: 1.5mm;
         }
 
-        .feat p {
-            font-size: .65rem;
+        .pillar p {
+            font-size: .66rem;
             color: var(--muted);
             line-height: 1.45;
         }
 
-        /* Why section */
-        .why-row {
+        .split {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 4mm;
+            grid-template-columns: 1.15fr .85fr;
+            gap: 5mm;
+            align-items: stretch;
         }
 
-        .why-card {
-            background: #f0fdfa;
-            border: 1px solid #99f6e4;
-            border-radius: 10px;
-            padding: 4mm 5mm;
+        .feature-stack {
+            display: grid;
+            gap: 2.8mm;
         }
 
-        .why-card h4 {
+        .feature-line {
+            display: grid;
+            grid-template-columns: 8mm 1fr;
+            gap: 3mm;
+            align-items: start;
+            padding-bottom: 2.5mm;
+            border-bottom: 1px solid var(--line);
+        }
+        .feature-line:last-child { border-bottom: none; padding-bottom: 0; }
+
+        .feature-idx {
+            font-family: 'Syne', sans-serif;
+            font-weight: 800;
             font-size: .78rem;
-            font-weight: 600;
+            color: var(--brand);
+            letter-spacing: -.02em;
+        }
+
+        .feature-line h4 {
+            font-size: .78rem;
+            font-weight: 700;
             color: var(--brand-deep);
+            margin-bottom: .8mm;
+        }
+
+        .feature-line p {
+            font-size: .66rem;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+
+        .compliance {
+            background: var(--brand-deep);
+            color: #fff;
+            padding: 5mm;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 100%;
+        }
+
+        .compliance h3 {
+            font-family: 'Syne', sans-serif;
+            font-size: .95rem;
+            font-weight: 800;
             margin-bottom: 2mm;
+            letter-spacing: -.02em;
         }
 
-        .why-card ul {
-            list-style: none;
+        .compliance p {
             font-size: .68rem;
-            color: var(--ink);
+            opacity: .88;
+            line-height: 1.5;
+            margin-bottom: 3mm;
         }
 
-        .why-card li {
-            padding: 1mm 0 1mm 4mm;
+        .compliance ul {
+            list-style: none;
+            font-size: .66rem;
+            line-height: 1.55;
+        }
+
+        .compliance li {
+            padding: 1.4mm 0 1.4mm 4.5mm;
             position: relative;
+            border-top: 1px solid rgba(255,255,255,.12);
         }
 
-        .why-card li::before {
-            content: '✓';
+        .compliance li::before {
+            content: '';
             position: absolute;
             left: 0;
+            top: 50%;
+            width: 2.2mm;
+            height: 2.2mm;
+            margin-top: -1.1mm;
+            background: var(--gold);
+            border-radius: 1px;
+        }
+
+        .journey {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 2mm;
+            background: var(--sand);
+            padding: 4mm;
+        }
+
+        .journey-step {
+            text-align: left;
+            padding-right: 2mm;
+            border-right: 1px solid rgba(15, 118, 110, .2);
+        }
+        .journey-step:last-child { border-right: none; }
+
+        .journey-step b {
+            display: block;
+            font-family: 'Syne', sans-serif;
+            font-size: .9rem;
             color: var(--brand);
-            font-weight: 700;
+            margin-bottom: 1mm;
+        }
+
+        .journey-step span {
             font-size: .6rem;
+            color: var(--ink);
+            line-height: 1.35;
+            display: block;
         }
 
         /* Pricing */
-        .pricing-grid {
+        .plans {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 3.5mm;
@@ -387,350 +544,217 @@
 
         .plan {
             border: 1px solid var(--line);
-            border-radius: 10px;
-            padding: 4mm;
+            padding: 4.5mm 4mm;
+            background: #fff;
             display: flex;
             flex-direction: column;
+            min-height: 68mm;
         }
 
         .plan.featured {
             border-color: var(--brand);
-            background: linear-gradient(180deg, #f0fdfa 0%, #fff 40%);
-            position: relative;
+            background: linear-gradient(180deg, #ecfaf7 0%, #fff 45%);
+            box-shadow: inset 0 3px 0 var(--brand);
         }
 
-        .plan-tag {
+        .plan .tag {
             font-size: .58rem;
-            font-weight: 600;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
             color: var(--brand);
-            background: var(--brand-light);
-            display: inline-block;
-            padding: 1px 6px;
-            border-radius: 999px;
             margin-bottom: 2mm;
-            align-self: flex-start;
         }
 
-        .plan.featured .plan-tag {
-            background: var(--brand);
-            color: #fff;
-        }
+        .plan.featured .tag { color: var(--brand-deep); }
 
-        .plan h4 {
-            font-size: .85rem;
-            font-weight: 700;
+        .plan h3 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 800;
             color: var(--brand-deep);
+            margin-bottom: 1mm;
         }
 
-        .plan-price {
-            font-size: .95rem;
+        .plan .price {
+            font-size: .88rem;
             font-weight: 700;
             color: var(--brand);
-            margin: 1mm 0 2mm;
+            margin-bottom: 2mm;
         }
 
-        .plan-price small {
-            font-size: .62rem;
+        .plan .price small {
+            font-size: .6rem;
             font-weight: 400;
             color: var(--muted);
         }
 
-        .plan-desc {
+        .plan .desc {
             font-size: .62rem;
             color: var(--muted);
-            margin-bottom: 2mm;
-            flex: 1;
+            margin-bottom: 3mm;
         }
 
         .plan ul {
             list-style: none;
             font-size: .62rem;
+            margin-top: auto;
         }
 
         .plan li {
-            padding: .8mm 0 .8mm 3.5mm;
+            padding: 1mm 0 1mm 3.5mm;
             position: relative;
             color: var(--ink);
         }
 
         .plan li::before {
-            content: '•';
+            content: '';
             position: absolute;
             left: 0;
-            color: var(--brand);
-        }
-
-        /* Steps */
-        .steps {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 2mm;
-        }
-
-        .step {
-            text-align: center;
-            position: relative;
-        }
-
-        .step-num {
-            width: 26px; height: 26px;
-            border-radius: 50%;
+            top: 3.2mm;
+            width: 1.6mm;
+            height: 1.6mm;
             background: var(--brand);
-            color: #fff;
-            font-size: .72rem;
-            font-weight: 700;
-            display: grid;
-            place-items: center;
-            margin: 0 auto 2mm;
+            border-radius: 50%;
         }
 
-        .step p {
-            font-size: .6rem;
-            color: var(--ink);
-            line-height: 1.35;
+        .compare {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: .62rem;
         }
 
-        .step-arrow {
-            position: absolute;
-            top: 10px;
-            right: -6px;
-            color: var(--brand);
-            font-size: .7rem;
-            opacity: .5;
+        .compare th,
+        .compare td {
+            border-bottom: 1px solid var(--line);
+            padding: 2.2mm 2.5mm;
+            text-align: center;
         }
 
-        .step:last-child .step-arrow { display: none; }
-
-        /* Footer band */
-        .cta-band {
-            margin-top: auto;
+        .compare th {
             background: var(--brand-deep);
             color: #fff;
-            border-radius: 12px;
-            padding: 5mm 6mm;
-            display: grid;
-            grid-template-columns: 1fr auto;
-            gap: 4mm;
-            align-items: center;
+            font-weight: 600;
         }
 
-        .cta-band h3 {
-            font-size: .95rem;
+        .compare th:first-child,
+        .compare td:first-child {
+            text-align: left;
+            font-weight: 500;
+        }
+
+        .compare td.yes {
+            color: var(--brand);
             font-weight: 700;
-            margin-bottom: 1mm;
         }
 
-        .cta-band p {
+        .compare tr:nth-child(even) td { background: var(--mist); }
+
+        .module-bands {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4mm;
+        }
+
+        .band h4 {
+            font-size: .72rem;
+            font-weight: 700;
+            color: var(--brand-deep);
+            margin-bottom: 2mm;
+            padding-bottom: 1.5mm;
+            border-bottom: 2px solid var(--brand);
+            display: inline-block;
+        }
+
+        .chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.6mm;
+        }
+
+        .chips span {
+            font-size: .58rem;
+            color: var(--ink);
+            background: var(--mist);
+            border: 1px solid var(--line);
+            padding: 1.2mm 2.8mm;
+        }
+
+        .cta-footer {
+            margin-top: auto;
+            display: grid;
+            grid-template-columns: 1.4fr auto;
+            gap: 5mm;
+            align-items: center;
+            background: var(--brand-deep);
+            color: #fff;
+            padding: 5.5mm 6mm;
+        }
+
+        .cta-footer h3 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 800;
+            margin-bottom: 1.5mm;
+            letter-spacing: -.02em;
+        }
+
+        .cta-footer p {
             font-size: .68rem;
             opacity: .88;
         }
 
-        .cta-contact {
+        .cta-side {
             text-align: right;
-            font-size: .68rem;
         }
 
-        .cta-contact strong {
+        .cta-side strong {
             display: block;
-            font-size: 1.1rem;
+            font-size: 1.05rem;
             font-weight: 700;
             margin-bottom: 1mm;
         }
 
-        .cta-contact a {
+        .cta-side a {
             color: #fff;
+            font-size: .68rem;
             text-decoration: none;
+            opacity: .9;
         }
 
-        .qr-block {
+        .qr {
             width: 18mm;
             height: 18mm;
             background: #fff;
-            border-radius: 6px;
-            margin-left: auto;
-            margin-top: 2mm;
-            overflow: hidden;
-            padding: 1mm;
+            padding: 1.2mm;
+            margin: 2mm 0 0 auto;
         }
 
-        .qr-block img {
+        .qr img {
             width: 100%;
             height: 100%;
-            object-fit: contain;
             display: block;
+            object-fit: contain;
         }
 
         .page-num {
             position: absolute;
             bottom: 6mm;
             right: 10mm;
-            font-size: .6rem;
-            color: var(--muted);
-        }
-
-        /* ══════════════════════════════════════
-           PAGE 3 — รายละเอียดฟีเจอร์ + เอกสาร
-        ══════════════════════════════════════ */
-        .detail-page {
-            padding: 12mm 14mm;
-            min-height: 297mm;
-        }
-
-        .two-col {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 6mm;
-            margin-bottom: 6mm;
-        }
-
-        .module-list {
-            border: 1px solid var(--line);
-            border-radius: 10px;
-            overflow: hidden;
-        }
-
-        .module-list h4 {
-            background: var(--brand-deep);
-            color: #fff;
-            font-size: .75rem;
-            font-weight: 600;
-            padding: 3mm 4mm;
-        }
-
-        .module-group {
-            padding: 3mm 4mm;
-            border-bottom: 1px solid var(--line);
-        }
-
-        .module-group:last-child { border-bottom: none; }
-
-        .module-group-title {
-            font-size: .65rem;
-            font-weight: 600;
-            color: var(--brand);
-            margin-bottom: 1.5mm;
-        }
-
-        .module-items {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 1.5mm;
-        }
-
-        .module-items span {
             font-size: .58rem;
-            background: #f8fafc;
-            border: 1px solid var(--line);
-            border-radius: 4px;
-            padding: 1px 5px;
-            color: var(--ink);
-        }
-
-        .doc-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 3mm;
-        }
-
-        .doc-item {
-            text-align: center;
-            padding: 4mm 2mm;
-            border: 1px solid var(--line);
-            border-radius: 10px;
-        }
-
-        .doc-icon {
-            width: 32px; height: 32px;
-            margin: 0 auto 2mm;
-            background: var(--brand-light);
-            border-radius: 8px;
-            display: grid;
-            place-items: center;
-            font-size: .85rem;
-        }
-
-        .doc-item h5 {
-            font-size: .68rem;
-            font-weight: 600;
-            color: var(--brand-deep);
-        }
-
-        .compare-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: .62rem;
-            margin-top: 3mm;
-        }
-
-        .compare-table th,
-        .compare-table td {
-            border: 1px solid var(--line);
-            padding: 2mm 3mm;
-            text-align: center;
-        }
-
-        .compare-table th {
-            background: var(--brand-deep);
-            color: #fff;
-            font-weight: 600;
-        }
-
-        .compare-table th:first-child,
-        .compare-table td:first-child {
-            text-align: left;
+            color: var(--muted);
             font-weight: 500;
         }
 
-        .compare-table td.yes { color: var(--brand); font-weight: 700; }
-        .compare-table tr:nth-child(even) td { background: #f8fafc; }
+        .cover .page-num { color: rgba(255,255,255,.55); }
 
-        .back-cover {
-            margin-top: 6mm;
-            background: linear-gradient(135deg, var(--brand-deep), var(--brand));
-            border-radius: 12px;
-            color: #fff;
-            padding: 8mm;
-            display: grid;
-            grid-template-columns: 1.2fr 1fr;
-            gap: 6mm;
-            align-items: center;
-        }
-
-        .back-cover h2 {
-            font-size: 1.4rem;
-            font-weight: 700;
-            margin-bottom: 3mm;
-        }
-
-        .back-cover p {
-            font-size: .75rem;
-            opacity: .9;
-            line-height: 1.6;
-        }
-
-        .back-info {
-            font-size: .72rem;
-            line-height: 1.8;
-        }
-
-        .back-info dt {
-            font-weight: 600;
-            opacity: .75;
-            font-size: .62rem;
-            margin-top: 2mm;
-        }
-
-        .back-info dd {
-            margin: 0;
-        }
-
-        /* ── Print ── */
         @media print {
             body { background: #fff; }
             .toolbar { display: none !important; }
             .preview-wrap { padding: 0; gap: 0; }
             .page {
                 box-shadow: none;
+                animation: none;
                 page-break-after: always;
                 break-after: page;
             }
@@ -738,6 +762,8 @@
                 page-break-after: auto;
                 break-after: auto;
             }
+            .cover-flow,
+            .cover-screen { animation: none; }
         }
 
         @page {
@@ -749,8 +775,12 @@
 <body>
 
 <div class="toolbar">
-    <span>Biz-Flow Brochure · พิมพ์ A4 แนวตั้ง · 3 หน้า</span>
-    <button type="button" onclick="window.print()">🖨 พิมพ์ / บันทึก PDF</button>
+    <span>Biz-Flow Brochure · A4 แนวตั้ง · 3 หน้า · พิมพ์ / บันทึกเป็น PDF</span>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+        <a href="biz-flow-function-map.html" style="color:#fff;text-decoration:none;font-size:.82rem;opacity:.92;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:.4rem .9rem;">แผนผังฟังก์ชัน</a>
+        <a href="biz-flow-infographic.html" style="color:#fff;text-decoration:none;font-size:.82rem;opacity:.92;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:.4rem .9rem;">อินโฟกราฟิก</a>
+        <button type="button" onclick="window.print()">พิมพ์ / บันทึก PDF</button>
+    </div>
 </div>
 
 <div class="preview-wrap">
@@ -758,296 +788,207 @@
     <!-- ═══ หน้า 1: ปก ═══ -->
     <div class="page">
         <div class="cover">
-            <div class="cover-top">
-                <div class="logo-block">
-                    <div class="logo-mark">B</div>
-                    <div class="logo-text">Biz-Flow</div>
-                </div>
-                <div class="cover-badge">โปรแกรมบัญชีออนไลน์ · SaaS</div>
-            </div>
+            <div class="cover-atmosphere" aria-hidden="true"></div>
+            <div class="cover-flow" aria-hidden="true"></div>
 
-            <div class="cover-main">
-                <div class="cover-eyebrow">Accounting &amp; Business Platform</div>
-                <h1 class="cover-headline">โปรแกรมบัญชีออนไลน์<br>สำหรับนักธุรกิจยุคใหม่</h1>
-                <p class="cover-sub">ออกบิล บันทึกค่าใช้จ่าย จัดการบัญชี ภาษี และรายงานการเงินได้ครบในที่เดียว — ใช้งานผ่านเว็บเบราว์เซอร์ ไม่ต้องติดตั้ง</p>
-
-                <div class="cover-stats">
-                    <div class="cover-stat">
-                        <strong>ครบวงจร</strong>
-                        <span>ขาย · ซื้อ · สต็อก · บัญชี · ภาษี</span>
-                    </div>
-                    <div class="cover-stat">
-                        <strong>เรียลไทม์</strong>
-                        <span>งบการเงินและรายงานพร้อมใช้ทันที</span>
-                    </div>
-                    <div class="cover-stat">
-                        <strong>มัลติเทแนนท์</strong>
-                        <span>รองรับหลายบริษัทในระบบเดียว</span>
+            <div class="cover-inner">
+                <div class="brand-lockup">
+                    <div class="brand-mark">B</div>
+                    <div>
+                        <div class="brand-name">Biz-Flow</div>
+                        <div class="brand-tag">โปรแกรมบัญชีออนไลน์สำหรับธุรกิจไทย</div>
                     </div>
                 </div>
-            </div>
 
-            <div class="cover-visual">
-                <div class="dash-mock">
-                    <div class="dash-bar"><i></i><i></i><i></i></div>
-                    <div class="dash-body">
-                        <div class="dash-kpi"><small>เงินสด</small><b>฿248,500</b></div>
-                        <div class="dash-kpi"><small>รายได้</small><b>฿1.2M</b></div>
-                        <div class="dash-kpi"><small>ลูกหนี้</small><b>฿86,200</b></div>
-                        <div class="dash-chart">
-                            <h5>สรุปยอดขายรายเดือน</h5>
-                            <div class="bars"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-                        </div>
+                <div class="cover-hero">
+                    <h1>บัญชี ภาษี และงบการเงิน<br>ครบในโฟลว์เดียว</h1>
+                    <p>ออกเอกสาร ลงบัญชี ยื่นภาษี และเตรียมงบ DBD ได้จากระบบเดียวบนคลาวด์ — ไม่ต้องติดตั้งซอฟต์แวร์</p>
+                    <div class="cover-cta">
+                        <a class="cover-cta-primary" href="https://biz-flow.org">เริ่มที่ biz-flow.org</a>
+                        <span class="cover-cta-note">ทดลองใช้แพ็กเกจ Starter ฟรี 3 เดือน</span>
+                    </div>
+                </div>
+
+                <div class="cover-bottom">
+                    <div>
+                        <strong>จุดเด่น</strong>
+                        สมุดรายวันเสมือน · งบเปรียบเทียบ DBD · XBRL · Audit Trail
+                    </div>
+                    <div style="text-align:right;">
+                        <strong>biz-flow.org</strong>
+                        Cloud SaaS · ใช้งานผ่านเบราว์เซอร์
                     </div>
                 </div>
             </div>
 
-            <div class="cover-footer">
-                <span>biz-flow.org</span>
-                <span>ทดลองใช้ฟรี 3 เดือน · แพ็กเกจ Starter</span>
+            <div class="cover-screen" aria-hidden="true">
+                <div class="cover-screen-bar"><i></i><i></i><i></i></div>
+                <div class="cover-screen-body">
+                    <div class="cover-screen-kpi"><small>เงินสด</small><b>฿248,500</b></div>
+                    <div class="cover-screen-kpi"><small>รายได้ YTD</small><b>฿1.24M</b></div>
+                    <div class="cover-screen-chart">
+                        <span></span><span></span><span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
             </div>
         </div>
         <span class="page-num">1 / 3</span>
     </div>
 
-    <!-- ═══ หน้า 2: ฟีเจอร์ + แพ็กเกจ ═══ -->
+    <!-- ═══ หน้า 2: ความสามารถ + การปฏิบัติตามมาตรฐาน ═══ -->
     <div class="page">
-        <div class="content-page">
-            <div>
-                <div class="section-label">ฟังก์ชั่นหลัก</div>
-                <h2 class="section-title">ทำบัญชีได้ง่ายขึ้น ครบทุกงานในระบบเดียว</h2>
-                <p class="section-desc">ครบทั้งงานเอกสารรายวัน งานบัญชี และการวิเคราะห์ธุรกิจ</p>
-
-                <div class="features-grid">
-                    <div class="feat">
-                        <div class="feat-num">01</div>
-                        <h4>เอกสารขายและซื้อ</h4>
-                        <p>ใบเสนอราคา ใบแจ้งหนี้ ใบเสร็จรับเงิน และการจัดซื้อ พร้อมพิมพ์และส่งต่อได้ทันที</p>
-                    </div>
-                    <div class="feat">
-                        <div class="feat-num">02</div>
-                        <h4>สมุดบัญชีและงบทดลอง</h4>
-                        <p>บันทึกสมุดรายวัน อัตโนมัติจากเอกสารธุรกิจ และดูบัญชีแยกประเภทได้ชัดเจน</p>
-                    </div>
-                    <div class="feat">
-                        <div class="feat-num">03</div>
-                        <h4>จัดการสต็อก</h4>
-                        <p>ติดตามสินค้า คงเหลือ และการเคลื่อนไหวสต็อก พร้อมรายงานต้นทุน</p>
-                    </div>
-                    <div class="feat">
-                        <div class="feat-num">04</div>
-                        <h4>ภาษีและหัก ณ ที่จ่าย</h4>
-                        <p>จัดการ VAT ภ.พ. และเอกสารหัก ณ ที่จ่ายให้ออกง่าย ถูกต้องตามรูปแบบ</p>
-                    </div>
-                    <div class="feat">
-                        <div class="feat-num">05</div>
-                        <h4>เงินเดือนพนักงาน</h4>
-                        <p>คำนวณเงินเดือน ประกันสังคม และภาษีเงินได้บุคคลธรรมดาได้ในระบบเดียวกัน</p>
-                    </div>
-                    <div class="feat">
-                        <div class="feat-num">06</div>
-                        <h4>วิเคราะห์ธุรกิจ</h4>
-                        <p>ดูแดชบอร์ด กำไรขาดทุน กระแสเงินสด และอายุลูกหนี้–เจ้าหนี้แบบเรียลไทม์</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="why-row">
-                <div class="why-card">
-                    <h4>ทำไมต้อง Biz-Flow?</h4>
-                    <ul>
-                        <li>Cloud SaaS — เข้าใช้ได้ทุกที่ ทุกอุปกรณ์</li>
-                        <li>บันทึกบัญชีอัตโนมัติจากเอกสารขาย-ซื้อ</li>
-                        <li>รองรับใบกำกับภาษีและรายงานภาษีครบ</li>
-                        <li>AI Assistant ช่วยงานบัญชี (แพ็กเกจ Business+)</li>
-                        <li>Audit Trail ตามมาตรฐานกรมสรรพากร</li>
-                    </ul>
-                </div>
-                <div class="why-card">
-                    <h4>เอกสารที่รองรับ</h4>
-                    <ul>
-                        <li>ใบเสนอราคา · ใบสั่งขาย · ใบแจ้งหนี้</li>
-                        <li>ใบเสร็จรับเงิน · ใบกำกับภาษี</li>
-                        <li>ใบสั่งซื้อ · ใบรับสินค้า · ใบแจ้งหนี้ซื้อ</li>
-                        <li>ใบสำคัญจ่าย · หัก ณ ที่จ่าย</li>
-                        <li>ใบแจ้งหนี้ค่าบริการแพ็กเกจ (Tax Invoice)</li>
-                    </ul>
-                </div>
+        <div class="inner">
+            <div class="page-head">
+                <div class="mini-brand">Biz-Flow</div>
+                <div class="mini-meta">โปรแกรมบัญชีออนไลน์<br>หน้าที่ 2 · ความสามารถหลัก</div>
             </div>
 
             <div>
-                <div class="section-label">แพ็กเกจ</div>
-                <h2 class="section-title">เลือกแพ็กเกจที่เหมาะกับธุรกิจของคุณ</h2>
+                <div class="kicker">ทำไมต้อง Biz-Flow</div>
+                <h2 class="h2">ลดข้อผิดพลาด ยื่นงบได้ พร้อมหลักฐานภาษี</h2>
+                <p class="lede">ออกแบบสำหรับ SME ไทย — จากเอกสารขาย-ซื้อจนถึงงบการเงินและไฟล์ภาษีในระบบเดียว</p>
+            </div>
 
-                <div class="pricing-grid">
-                    <div class="plan">
-                        <span class="plan-tag">เริ่มต้น</span>
-                        <h4>Starter</h4>
-                        <div class="plan-price">ฟรี <small>/ ทดลอง 3 เดือน</small></div>
-                        <p class="plan-desc">เหมาะกับธุรกิจเริ่มต้นและฟรีแลนซ์</p>
-                        <ul>
-                            <li>ออกเอกสารขายพื้นฐาน</li>
-                            <li>ผังบัญชีมาตรฐาน</li>
-                            <li>บันทึกรายการและงบการเงิน</li>
-                            <li>ลูกค้า/คู่ค้า · การซื้อ</li>
-                            <li>ผู้ใช้สูงสุด 3 คน</li>
-                        </ul>
-                    </div>
-                    <div class="plan featured">
-                        <span class="plan-tag">แนะนำ</span>
-                        <h4>Business</h4>
-                        <div class="plan-price">Business</div>
-                        <p class="plan-desc">ครบทั้งขาย ซื้อ สต็อก บัญชี และภาษี</p>
-                        <ul>
-                            <li>ทุกฟังก์ชันใน Starter</li>
-                            <li>ใบกำกับภาษี / หัก ณ ที่จ่าย</li>
-                            <li>สต็อก · เงินเดือน · ประกันสังคม</li>
-                            <li>ศูนย์การเงินและภาษี</li>
-                            <li>AI Assistant · Ecommerce</li>
-                        </ul>
-                    </div>
-                    <div class="plan">
-                        <span class="plan-tag">องค์กร</span>
-                        <h4>Enterprise</h4>
-                        <div class="plan-price">Enterprise</div>
-                        <p class="plan-desc">ครบทุกฟีเจอร์ รวมต้นทุนการผลิต</p>
-                        <ul>
-                            <li>ทุกฟังก์ชันใน Business</li>
-                            <li>Job Costing ต้นทุนการผลิต</li>
-                            <li>ควบคุมสิทธิ์ขั้นสูง</li>
-                            <li>ฟีเจอร์ครบทุกโมดูล</li>
-                            <li>เหมาะกับโรงงานและ SME ขยายตัว</li>
-                        </ul>
-                    </div>
+            <div class="pillar-row">
+                <div class="pillar">
+                    <h3>สมุดรายวันเสมือน</h3>
+                    <p>ตรวจทานรายการก่อน Post ลงสมุดจริง ลดการลงบัญชีผิด และควบคุมสิทธิ์ผู้โพสต์ได้ชัดเจน</p>
+                </div>
+                <div class="pillar">
+                    <h3>งบเปรียบเทียบ &amp; XBRL</h3>
+                    <p>เปรียบเทียบงบปีต่อปีตามหลัก DBD และสร้างชุดไฟล์ XBRL สำหรับเตรียมยื่นงบออนไลน์</p>
+                </div>
+                <div class="pillar">
+                    <h3>Audit Trail</h3>
+                    <p>บันทึกสร้าง แก้ไข ยกเลิกเอกสารภาษี/บัญชีแบบ append-only ตามแนวทางประกาศกรมสรรพากรฯ 89</p>
                 </div>
             </div>
 
-            <div>
-                <div class="section-label">เริ่มต้นใช้งาน</div>
-                <h2 class="section-title" style="font-size:1rem;margin-bottom:3mm;">5 ขั้นตอนง่าย ๆ</h2>
-                <div class="steps">
-                    <div class="step">
-                        <div class="step-num">1</div>
-                        <p>สมัครใช้งาน<br>ที่ biz-flow.org</p>
-                        <span class="step-arrow">›</span>
-                    </div>
-                    <div class="step">
-                        <div class="step-num">2</div>
-                        <p>รอแอดมิน<br>อนุมัติบัญชี</p>
-                        <span class="step-arrow">›</span>
-                    </div>
-                    <div class="step">
-                        <div class="step-num">3</div>
-                        <p>ทดลองใช้<br>Starter ฟรี</p>
-                        <span class="step-arrow">›</span>
-                    </div>
-                    <div class="step">
-                        <div class="step-num">4</div>
-                        <p>อัปเกรดแพ็กเกจ<br>ชำระผ่าน QR</p>
-                        <span class="step-arrow">›</span>
-                    </div>
-                    <div class="step">
-                        <div class="step-num">5</div>
-                        <p>ใช้งานต่อเนื่อง<br>พร้อมใบกำกับภาษี</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="cta-band">
+            <div class="split">
                 <div>
-                    <h3>พร้อมเริ่มทำบัญชีออนไลน์แล้วหรือยัง?</h3>
-                    <p>สมัครใช้งานฟรีวันนี้ · ทดลอง Starter 3 เดือน · อัปเกรดได้ทุกเมื่อ</p>
-                </div>
-                <div class="cta-contact">
-                    <strong>biz-flow.org</strong>
-                    <a href="https://biz-flow.org">https://biz-flow.org</a>
-                    <div class="qr-block">
-                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&amp;data=https://biz-flow.org" alt="QR Code biz-flow.org" width="120" height="120">
+                    <div class="kicker">โฟลว์งาน</div>
+                    <h2 class="h2" style="font-size:1.15rem;">ครบตั้งแต่เอกสารถึงรายงาน</h2>
+                    <div class="feature-stack" style="margin-top:3mm;">
+                        <div class="feature-line">
+                            <div class="feature-idx">01</div>
+                            <div>
+                                <h4>เอกสารขาย · ซื้อ · สต็อก</h4>
+                                <p>ใบเสนอราคา ใบแจ้งหนี้ ใบเสร็จ ใบสั่งซื้อ รับสินค้า Ecommerce และความเคลื่อนไหวสต็อก</p>
+                            </div>
+                        </div>
+                        <div class="feature-line">
+                            <div class="feature-idx">02</div>
+                            <div>
+                                <h4>บัญชีคู่ · รับจ่าย · เงินเดือน</h4>
+                                <p>สมุดรายวันอัตโนมัติจากเอกสาร รับ-จ่ายชำระ ค่าจ้าง ประกันสังคม และสินทรัพย์ถาวร</p>
+                            </div>
+                        </div>
+                        <div class="feature-line">
+                            <div class="feature-idx">03</div>
+                            <div>
+                                <h4>ภาษีมูลค่าเพิ่ม · หัก ณ ที่จ่าย</h4>
+                                <p>ภ.พ.30 ภ.ง.ด. และส่งออกไฟล์ RD Prep พร้อมรหัสสาขา/สำนักงานใหญ่</p>
+                            </div>
+                        </div>
+                        <div class="feature-line">
+                            <div class="feature-idx">04</div>
+                            <div>
+                                <h4>วิเคราะห์ธุรกิจแบบเรียลไทม์</h4>
+                                <p>Dashboard อายุหนี้ งบประมาณ vs จริง งบการเงิน และรายงานสินค้า/วัตถุดิบ</p>
+                            </div>
+                        </div>
                     </div>
+                </div>
+
+                <aside class="compliance">
+                    <div>
+                        <h3>มาตรฐานภาษี &amp; บัญชี</h3>
+                        <p>รองรับแนวทางเก็บหลักฐานตามประกาศอธิบดีกรมสรรพากรเกี่ยวกับภาษีมูลค่าเพิ่ม (ฉบับที่ 89)</p>
+                        <ul>
+                            <li>ยกเลิกเอกสาร / Reverse Entry แทนการลบรายการที่โพสต์แล้ว</li>
+                            <li>บังคับ VAT เมื่อบริษัทจดทะเบียนภาษีมูลค่าเพิ่ม</li>
+                            <li>Tax Audit Trail พร้อม snapshot ก่อน–หลังเมื่อแก้ไข</li>
+                            <li>รายงานสินค้าและวัตถุดิบ รับ–จ่าย–คงเหลือ</li>
+                            <li>เครดิต/เดบิตโน้ตรวมในรายงานภาษีขาย</li>
+                        </ul>
+                    </div>
+                </aside>
+            </div>
+
+            <div>
+                <div class="kicker">เริ่มต้นใช้งาน</div>
+                <div class="journey">
+                    <div class="journey-step"><b>1</b><span>สมัครที่ biz-flow.org</span></div>
+                    <div class="journey-step"><b>2</b><span>รอแอดมินอนุมัติ</span></div>
+                    <div class="journey-step"><b>3</b><span>ทดลอง Starter ฟรี 3 เดือน</span></div>
+                    <div class="journey-step"><b>4</b><span>อัปเกรดชำระผ่าน QR</span></div>
+                    <div class="journey-step"><b>5</b><span>ใช้งานต่อเนื่องพร้อมใบกำกับ</span></div>
                 </div>
             </div>
         </div>
         <span class="page-num">2 / 3</span>
     </div>
 
-    <!-- ═══ หน้า 3: รายละเอียดโมดูล + ตารางเปรียบเทียบ ═══ -->
+    <!-- ═══ หน้า 3: แพ็กเกจ + ติดต่อ ═══ -->
     <div class="page">
-        <div class="detail-page">
-            <div class="section-label">โมดูลในระบบ</div>
-            <h2 class="section-title">ครบทุกงานบัญชีและธุรกิจ</h2>
-            <p class="section-desc">Biz-Flow ออกแบบมาเพื่อ SME ไทย ครอบคลุมตั้งแต่งานเอกสารจนถึงงบการเงิน</p>
+        <div class="inner">
+            <div class="page-head">
+                <div class="mini-brand">Biz-Flow</div>
+                <div class="mini-meta">โปรแกรมบัญชีออนไลน์<br>หน้าที่ 3 · แพ็กเกจและติดต่อ</div>
+            </div>
 
-            <div class="two-col">
-                <div class="module-list">
-                    <h4>งานขาย · ซื้อ · สินค้า</h4>
-                    <div class="module-group">
-                        <div class="module-group-title">การขาย</div>
-                        <div class="module-items">
-                            <span>ใบเสนอราคา</span>
-                            <span>ใบแจ้งหนี้</span>
-                            <span>ใบเสร็จ</span>
-                            <span>ใบกำกับภาษี</span>
-                            <span>Ecommerce</span>
-                        </div>
-                    </div>
-                    <div class="module-group">
-                        <div class="module-group-title">การซื้อ</div>
-                        <div class="module-items">
-                            <span>ใบสั่งซื้อ</span>
-                            <span>รับสินค้า</span>
-                            <span>ใบแจ้งหนี้ซื้อ</span>
-                            <span>ค่าไฟฟ้า</span>
-                        </div>
-                    </div>
-                    <div class="module-group">
-                        <div class="module-group-title">สต็อก</div>
-                        <div class="module-items">
-                            <span>คงเหลือสินค้า</span>
-                            <span>เคลื่อนไหวสต็อก</span>
-                            <span>รายงานสินค้า</span>
-                        </div>
-                    </div>
+            <div>
+                <div class="kicker">แพ็กเกจ</div>
+                <h2 class="h2">เลือกระดับที่เหมาะกับธุรกิจ</h2>
+                <p class="lede">อัปเกรดได้ทุกเมื่อ · ชำระผ่าน QR · ออกใบกำกับภาษีแพ็กเกจได้จากระบบ</p>
+            </div>
+
+            <div class="plans">
+                <div class="plan">
+                    <div class="tag">เริ่มต้น</div>
+                    <h3>Starter</h3>
+                    <div class="price">ฟรี <small>/ ทดลอง 3 เดือน</small></div>
+                    <p class="desc">ธุรกิจเริ่มต้นและฟรีแลนซ์</p>
+                    <ul>
+                        <li>เอกสารขายพื้นฐาน</li>
+                        <li>ผังบัญชีมาตรฐาน</li>
+                        <li>สมุดรายวัน · งบการเงิน</li>
+                        <li>ลูกค้า / คู่ค้า · การซื้อ</li>
+                        <li>ผู้ใช้สูงสุด 3 คน</li>
+                    </ul>
                 </div>
-
-                <div class="module-list">
-                    <h4>งานบัญชี · การเงิน · ภาษี</h4>
-                    <div class="module-group">
-                        <div class="module-group-title">บันทึกบัญชี</div>
-                        <div class="module-items">
-                            <span>สมุดรายวัน</span>
-                            <span>บันทึกอัตโนมัติ</span>
-                            <span>ผังบัญชี</span>
-                            <span>ทะเบียนสินทรัพย์</span>
-                            <span>AI Assistant</span>
-                        </div>
-                    </div>
-                    <div class="module-group">
-                        <div class="module-group-title">การเงิน</div>
-                        <div class="module-items">
-                            <span>รับ-จ่ายชำระ</span>
-                            <span>เงินมัดจำ</span>
-                            <span>เงินเดือน</span>
-                            <span>ประกันสังคม</span>
-                        </div>
-                    </div>
-                    <div class="module-group">
-                        <div class="module-group-title">ภาษี &amp; รายงาน</div>
-                        <div class="module-items">
-                            <span>VAT ภ.พ.30</span>
-                            <span>หัก ณ ที่จ่าย</span>
-                            <span>Audit Trail</span>
-                            <span>งบการเงิน</span>
-                            <span>วิเคราะห์ธุรกิจ</span>
-                        </div>
-                    </div>
+                <div class="plan featured">
+                    <div class="tag">แนะนำ</div>
+                    <h3>Business</h3>
+                    <div class="price">Business <small>/ รายปี</small></div>
+                    <p class="desc">ครบขาย ซื้อ สต็อก บัญชี ภาษี</p>
+                    <ul>
+                        <li>ทุกอย่างใน Starter</li>
+                        <li>ใบกำกับภาษี · หัก ณ ที่จ่าย</li>
+                        <li>สต็อก · เงินเดือน · Ecommerce</li>
+                        <li>สมุดรายวันเสมือน · XBRL</li>
+                        <li>AI Assistant · Audit Trail</li>
+                    </ul>
+                </div>
+                <div class="plan">
+                    <div class="tag">องค์กร</div>
+                    <h3>Enterprise</h3>
+                    <div class="price">Enterprise <small>/ รายปี</small></div>
+                    <p class="desc">ขยายสู่โรงงานและองค์กร</p>
+                    <ul>
+                        <li>ทุกอย่างใน Business</li>
+                        <li>Job Costing ต้นทุนการผลิต</li>
+                        <li>ฟีเจอร์ครบทุกโมดูล</li>
+                        <li>ควบคุมสิทธิ์ขั้นสูง</li>
+                        <li>เหมาะกับ SME ที่ขยายตัว</li>
+                    </ul>
                 </div>
             </div>
 
-            <div class="section-label">เปรียบเทียบแพ็กเกจ</div>
-            <table class="compare-table">
+            <table class="compare">
                 <thead>
                     <tr>
-                        <th>ฟีเจอร์</th>
+                        <th>ฟีเจอร์หลัก</th>
                         <th>Starter</th>
                         <th>Business</th>
                         <th>Enterprise</th>
@@ -1055,84 +996,75 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td>เอกสารขาย-ซื้อพื้นฐาน</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
+                        <td>เอกสารขาย-ซื้อ · ผังบัญชี · งบการเงิน</td>
+                        <td class="yes">มี</td>
+                        <td class="yes">มี</td>
+                        <td class="yes">มี</td>
                     </tr>
                     <tr>
-                        <td>ผังบัญชี · สมุดรายวัน · งบการเงิน</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
-                    </tr>
-                    <tr>
-                        <td>ใบกำกับภาษี · ภาษีหัก ณ ที่จ่าย</td>
+                        <td>ใบกำกับภาษี · หัก ณ ที่จ่าย · RD Prep</td>
                         <td>—</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
+                        <td class="yes">มี</td>
+                        <td class="yes">มี</td>
                     </tr>
                     <tr>
-                        <td>สต็อก · เงินเดือน · Ecommerce</td>
+                        <td>สมุดรายวันเสมือน · งบเปรียบเทียบ · XBRL</td>
                         <td>—</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
+                        <td class="yes">มี</td>
+                        <td class="yes">มี</td>
                     </tr>
                     <tr>
-                        <td>AI Assistant · Audit Trail</td>
+                        <td>สต็อก · เงินเดือน · Ecommerce · AI</td>
                         <td>—</td>
-                        <td class="yes">✓</td>
-                        <td class="yes">✓</td>
+                        <td class="yes">มี</td>
+                        <td class="yes">มี</td>
                     </tr>
                     <tr>
                         <td>Job Costing ต้นทุนการผลิต</td>
                         <td>—</td>
                         <td>—</td>
-                        <td class="yes">✓</td>
-                    </tr>
-                    <tr>
-                        <td>ทดลองใช้ฟรี</td>
-                        <td class="yes">3 เดือน</td>
-                        <td>—</td>
-                        <td>—</td>
+                        <td class="yes">มี</td>
                     </tr>
                 </tbody>
             </table>
 
-            <div class="doc-grid" style="margin-top:6mm;">
-                <div class="doc-item">
-                    <div class="doc-icon">📊</div>
-                    <h5>แดชบอร์ด</h5>
+            <div class="module-bands">
+                <div class="band">
+                    <h4>งานขาย · ซื้อ · สินค้า</h4>
+                    <div class="chips">
+                        <span>ใบเสนอราคา</span>
+                        <span>ใบแจ้งหนี้ / ใบเสร็จ</span>
+                        <span>เครดิต–เดบิตโน้ต</span>
+                        <span>ใบสั่งซื้อ / รับสินค้า</span>
+                        <span>สต็อก</span>
+                        <span>Ecommerce</span>
+                    </div>
                 </div>
-                <div class="doc-item">
-                    <div class="doc-icon">📋</div>
-                    <h5>งบทดลอง</h5>
-                </div>
-                <div class="doc-item">
-                    <div class="doc-icon">💰</div>
-                    <h5>กระแสเงินสด</h5>
-                </div>
-                <div class="doc-item">
-                    <div class="doc-icon">📈</div>
-                    <h5>กำไรขาดทุน</h5>
+                <div class="band">
+                    <h4>งานบัญชี · ภาษี · รายงาน</h4>
+                    <div class="chips">
+                        <span>สมุดรายวันเสมือน</span>
+                        <span>VAT / WHT</span>
+                        <span>Audit Trail</span>
+                        <span>งบเปรียบเทียบ</span>
+                        <span>XBRL (DBD)</span>
+                        <span>Dashboard</span>
+                    </div>
                 </div>
             </div>
 
-            <div class="back-cover">
+            <div class="cta-footer">
                 <div>
-                    <h2>Biz-Flow</h2>
-                    <p>โปรแกรมบัญชีออนไลน์ที่ช่วยให้ธุรกิจทำงานได้เร็วและถูกต้องมากขึ้น — ใช้งานง่าย ครบทุกฟังก์ชั่นบัญชี รองรับมาตรฐานภาษีไทย และพร้อมขยายตามการเติบโตขององค์กร</p>
+                    <h3>พร้อมเริ่มทำบัญชีออนไลน์แล้วหรือยัง?</h3>
+                    <p>สมัครใช้งานฟรี · ทดลอง Starter 3 เดือน · อัปเกรดได้ทุกเมื่อที่ biz-flow.org</p>
                 </div>
-                <dl class="back-info">
-                    <dt>เว็บไซต์</dt>
-                    <dd><strong>https://biz-flow.org</strong></dd>
-                    <dt>เริ่มต้นใช้งาน</dt>
-                    <dd>สมัครฟรี → อนุมัติ → ทดลอง Starter 3 เดือน</dd>
-                    <dt>ชำระค่าแพ็กเกจ</dt>
-                    <dd>PromptPay QR · ออกใบกำกับภาษีอัตโนมัติ</dd>
-                    <dt>ลิขสิทธิ์</dt>
-                    <dd>© 2026 Biz-Flow · All rights reserved</dd>
-                </dl>
+                <div class="cta-side">
+                    <strong>biz-flow.org</strong>
+                    <a href="https://biz-flow.org">https://biz-flow.org</a>
+                    <div class="qr">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=140x140&amp;data=https://biz-flow.org" alt="QR Code ไปยัง biz-flow.org" width="140" height="140">
+                    </div>
+                </div>
             </div>
         </div>
         <span class="page-num">3 / 3</span>

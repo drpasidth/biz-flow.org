@@ -45,7 +45,9 @@ ACTION_LABELS = {
     'invoice.create': 'สร้างใบกำกับภาษี',
     'invoice.edit': 'แก้ไขใบกำกับภาษี',
     'invoice.delete': 'ลบใบกำกับภาษี',
+    'invoice.cancel': 'ยกเลิกใบกำกับภาษี',
     'receipt.create': 'สร้างใบเสร็จรับเงิน',
+    'receipt.edit': 'แก้ไขใบเสร็จรับเงิน',
     'purchase.create': 'สร้างใบซื้อ',
     'purchase.edit': 'แก้ไขใบซื้อ',
     'purchase.cancel': 'ยกเลิกใบซื้อ',
@@ -53,10 +55,12 @@ ACTION_LABELS = {
     'journal.create': 'บันทึกรายการบัญชี',
     'journal.reverse': 'กลับรายการบัญชี',
     'journal.adjust': 'รายการปรับปรุงบัญชี',
-    'journal.delete': 'ลบรายการบัญชี (superuser)',
+    'journal.delete': 'ลบรายการบัญชีเสมือน',
     'wht.create': 'สร้างหนังสือรับรองหัก ณ ที่จ่าย',
     'wht.edit': 'แก้ไขหนังสือรับรองหัก ณ ที่จ่าย',
     'credit_debit.create': 'สร้างเครดิต/เดบิตโน้ต',
+    'user.login': 'เข้าสู่ระบบ',
+    'user.logout': 'ออกจากระบบ',
 }
 
 # Map activity-log actions → tax audit trail (action, object_type default)
@@ -64,10 +68,12 @@ TAX_AUDIT_ACTION_MAP = {
     'invoice.create': ('create', 'Invoice'),
     'invoice.edit': ('update', 'Invoice'),
     'invoice.delete': ('delete_blocked', 'Invoice'),
+    'invoice.cancel': ('reverse', 'Invoice'),
     'receipt.create': ('create', 'Receipt'),
+    'receipt.edit': ('update', 'Receipt'),
     'purchase.create': ('create', 'Purchase'),
     'purchase.edit': ('update', 'Purchase'),
-    'purchase.cancel': ('update', 'Purchase'),
+    'purchase.cancel': ('reverse', 'Purchase'),
     'purchase.delete': ('delete_blocked', 'Purchase'),
     'journal.create': ('create', 'Journal'),
     'journal.reverse': ('reverse', 'Journal'),
@@ -76,7 +82,7 @@ TAX_AUDIT_ACTION_MAP = {
     'wht.create': ('create', 'WithholdingTaxCertificate'),
     'wht.edit': ('update', 'WithholdingTaxCertificate'),
     'quotation.convert': ('create', 'Invoice'),
-    'credit_debit.create': ('create', 'Invoice'),
+    'credit_debit.create': ('create', 'CreditDebitNote'),
 }
 
 
@@ -165,3 +171,48 @@ def log_activity(
             logger.exception('Failed to mirror tax audit for %s', action)
 
     return row
+
+
+def log_document_tax_audit(
+    *,
+    tenant,
+    user=None,
+    action: str,
+    obj,
+    object_type: str,
+    object_label: str = '',
+    before_data=None,
+    after_data=None,
+    request=None,
+    reason: str = '',
+    summary: str = '',
+    tax_scopes=None,
+):
+    """Convenience wrapper: TenantActivityLog + TaxAuditTrail for tax/GL documents."""
+    label = object_label or str(
+        getattr(obj, 'inv_no', None)
+        or getattr(obj, 'pur_no', None)
+        or getattr(obj, 'rec_no', None)
+        or getattr(obj, 'certificate_no', None)
+        or getattr(obj, 'note_no', None)
+        or getattr(obj, 'entry_no', None)
+        or getattr(obj, 'bill_no', None)
+        or getattr(obj, 'pk', '')
+        or ''
+    )
+    return log_activity(
+        tenant=tenant,
+        user=user,
+        category=CAT_DOCUMENT,
+        action=action,
+        object_type=object_type,
+        object_id=str(getattr(obj, 'pk', '') or ''),
+        object_label=label,
+        summary=summary or '',
+        reason=reason,
+        before_data=before_data,
+        after_data=after_data,
+        request=request,
+        tax_scopes=tax_scopes,
+        write_tax_audit=True,
+    )

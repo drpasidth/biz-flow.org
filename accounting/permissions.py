@@ -30,6 +30,7 @@ FEATURES = [
     ('wht_reports', 'ภาษีหัก ณ ที่จ่าย', 'finance'),
     ('audit_trail', 'Audit Trail (กรมสรรพากร)', 'finance'),
     ('reports', 'งบการเงิน', 'reports'),
+    ('dbd_xbrl', 'สร้างไฟล์ XBRL (DBD)', 'reports'),
     ('business_analysis', 'รายงานวิเคราะห์ธุรกิจ', 'reports'),
     ('job_costing', 'ต้นทุนการผลิต', 'costing'),
 ]
@@ -48,7 +49,7 @@ DEFAULT_PACKAGE_FEATURES = {
         'sales', 'purchases', 'electricity_bills', 'payments', 'customer_deposits',
         'ecommerce',
         'vendor_deposits', 'payroll', 'finance_hub', 'tax_reports', 'wht_reports', 'audit_trail',
-        'reports', 'business_analysis',
+        'reports', 'dbd_xbrl', 'business_analysis',
     ],
     'enterprise': sorted(FEATURE_KEYS),
 }
@@ -164,6 +165,8 @@ URL_FEATURE_MAP = {
     'accounting:export_rd_prep_pnd53_txt': 'wht_reports',
     'accounting:export_rd_prep_pnd54_txt': 'wht_reports',
     'accounting:reports': 'reports',
+    'accounting:dbd_xbrl': 'dbd_xbrl',
+    'accounting:export_dbd_xbrl_zip': 'dbd_xbrl',
     'accounting:export_trial_balance_excel': 'reports',
     'accounting:export_trial_balance_pdf': 'reports',
     'accounting:export_income_statement_excel': 'reports',
@@ -255,6 +258,7 @@ NAV_FEATURE_MAP = {
     'ap_aging': 'business_analysis',
     'budget_analysis': 'business_analysis',
     'reports': 'reports',
+    'dbd_xbrl': 'dbd_xbrl',
     'job_cost_report': 'job_costing',
 }
 
@@ -463,3 +467,87 @@ def features_by_group(lang=None, allowed_keys=None):
             'label': translate(f'feat.{key}', lang),
         })
     return grouped, labels
+
+
+def build_package_compare_matrix(packages, *, current_package=None):
+    """
+    Build comparison table data for Home / renew pages.
+
+    Returns dict with compare_packages, compare_meta_rows, compare_feature_groups.
+    """
+    packages = list(packages or [])
+    current_id = getattr(current_package, 'id', None)
+    columns = []
+    enabled_by_pkg = {}
+    for pkg in packages:
+        keys = pkg.enabled_feature_keys()
+        enabled_by_pkg[pkg.id] = keys
+        period_days = pkg.billing_period_days()
+        if pkg.is_free_tier:
+            period_label = f'ทดลอง {period_days} วัน'
+            price_display = pkg.display_price_label()
+        else:
+            period_label = f'{period_days} วัน / ปี'
+            price_display = pkg.display_price_label()
+        columns.append({
+            'package': pkg,
+            'is_current': current_id is not None and pkg.id == current_id,
+            'is_featured': bool(pkg.is_featured),
+            'price_display': price_display,
+            'users_display': f'{pkg.effective_max_users()} คน',
+            'period_display': period_label,
+            'feature_count': len(keys),
+        })
+
+    def _cells(getter):
+        return [
+            {
+                'text': getter(col),
+                'is_featured': col['is_featured'],
+                'is_current': col['is_current'],
+            }
+            for col in columns
+        ]
+
+    meta_rows = [
+        {'key': 'price', 'label': 'ราคา', 'cells': _cells(lambda c: c['price_display'])},
+        {'key': 'users', 'label': 'ผู้ใช้สูงสุด', 'cells': _cells(lambda c: c['users_display'])},
+        {'key': 'period', 'label': 'ระยะเวลาใช้งาน', 'cells': _cells(lambda c: c['period_display'])},
+        {
+            'key': 'feature_count',
+            'label': 'จำนวนฟีเจอร์',
+            'cells': _cells(lambda c: str(c['feature_count'])),
+        },
+    ]
+
+    feature_groups = []
+    for group_key, group_label in FEATURE_GROUPS:
+        features = []
+        for key, label, group in FEATURES:
+            if group != group_key:
+                continue
+            features.append({
+                'key': key,
+                'label': label,
+                'cells': [
+                    {
+                        'included': key in enabled_by_pkg[pkg.id],
+                        'is_featured': col['is_featured'],
+                        'is_current': col['is_current'],
+                    }
+                    for pkg, col in zip(packages, columns)
+                ],
+            })
+        if features:
+            feature_groups.append({
+                'key': group_key,
+                'label': group_label,
+                'features': features,
+            })
+
+    return {
+        'compare_packages': columns,
+        'compare_meta_rows': meta_rows,
+        'compare_feature_groups': feature_groups,
+        'compare_current_package_id': current_id,
+    }

@@ -528,6 +528,7 @@
                         {% if nav_can.ap_aging %}<a href="{% tenant_url 'accounting:ap_aging' %}" class="nav-link {% if analysis_subsection == 'ap_aging' %}active{% endif %}">{% ui "nav.ap_aging" %}</a>{% endif %}
                         {% if nav_can.budget_analysis %}<a href="{% tenant_url 'accounting:budget_analysis' %}" class="nav-link {% if analysis_subsection == 'budget_analysis' %}active{% endif %}">{% ui "nav.budget_analysis" %}</a>{% endif %}
                         {% if nav_can.reports %}<a href="{% tenant_url 'accounting:reports' %}" class="nav-link {% if section == 'reports' %}active{% endif %}">{% ui "nav.reports" %}</a>{% endif %}
+                        {% if nav_can.dbd_xbrl %}<a href="{% tenant_url 'accounting:dbd_xbrl' %}" class="nav-link {% if section == 'dbd_xbrl' %}active{% endif %}">{% ui "nav.dbd_xbrl" %}</a>{% endif %}
                         {% if nav_can.job_cost_report %}<a href="{% tenant_url 'accounting:job_cost_report' %}" class="nav-link {% if section == 'job_cost_report' %}active{% endif %}">{% ui "nav.job_cost_report" %}</a>{% endif %}
                         <a href="{% tenant_url 'accounting:manual_accounting' %}" class="nav-link" target="_blank" rel="noopener">{% ui "nav.manual" %}</a>
                         <a href="{% tenant_url 'accounting:manual_accounting_docx' %}" class="nav-link">⬇️ คู่มือ Word</a>

@@ -1,0 +1,203 @@
+{# Shared package comparison matrix — expects compare_packages / compare_meta_rows / compare_feature_groups #}
+{% if compare_packages %}
+<style>
+    .pkg-compare {
+        --pc-ink: #0f1f2e;
+        --pc-soft: #4a5d6e;
+        --pc-line: rgba(15, 31, 46, 0.1);
+        --pc-mist: #f0fdfa;
+        --pc-brand: #0d9488;
+        --pc-brand-deep: #115e59;
+        --pc-ok: #0f766e;
+        --pc-no: #94a3b8;
+        margin-top: 2rem;
+    }
+    .pkg-compare-head {
+        text-align: center;
+        margin-bottom: 1.25rem;
+    }
+    .pkg-compare-head h3,
+    .pkg-compare-head .pkg-compare-title {
+        margin: 0 0 0.35rem;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--pc-ink);
+        letter-spacing: -0.02em;
+    }
+    .pkg-compare-head p {
+        margin: 0;
+        color: var(--pc-soft);
+        font-size: 0.95rem;
+    }
+    .pkg-compare-scroll {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border: 1px solid var(--pc-line);
+        border-radius: 1rem;
+        background: #fff;
+        box-shadow: 0 12px 36px rgba(15, 94, 89, 0.08);
+    }
+    .pkg-compare-table {
+        width: 100%;
+        min-width: 560px;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+    }
+    .pkg-compare-table th,
+    .pkg-compare-table td {
+        padding: 0.7rem 0.9rem;
+        border-bottom: 1px solid var(--pc-line);
+        vertical-align: middle;
+    }
+    .pkg-compare-table thead th {
+        background: linear-gradient(180deg, #f8fffd, #eefaf7);
+        font-weight: 600;
+        text-align: center;
+        color: var(--pc-ink);
+    }
+    .pkg-compare-table thead th.pkg-col-feature {
+        text-align: left;
+        min-width: 11rem;
+        position: sticky;
+        left: 0;
+        z-index: 3;
+        background: linear-gradient(180deg, #f8fffd, #eefaf7);
+    }
+    .pkg-compare-table thead th.pkg-col-featured {
+        background: linear-gradient(165deg, #0f766e, #134e4a);
+        color: #fff;
+    }
+    .pkg-compare-table thead th.pkg-col-current {
+        box-shadow: inset 0 -3px 0 #f59e0b;
+    }
+    .pkg-compare-table .pkg-plan-name {
+        display: block;
+        font-size: 1.02rem;
+        font-weight: 700;
+    }
+    .pkg-compare-table .pkg-plan-tag {
+        display: inline-block;
+        margin-top: 0.2rem;
+        font-size: 0.72rem;
+        font-weight: 500;
+        opacity: 0.9;
+    }
+    .pkg-compare-table tbody th.pkg-col-feature {
+        text-align: left;
+        font-weight: 500;
+        color: var(--pc-ink);
+        position: sticky;
+        left: 0;
+        background: #fff;
+        z-index: 1;
+        min-width: 11rem;
+    }
+    .pkg-compare-table tr.pkg-group-row th {
+        background: var(--pc-mist);
+        color: var(--pc-brand-deep);
+        font-weight: 700;
+        font-size: 0.8rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-align: left;
+        padding-top: 0.85rem;
+        padding-bottom: 0.55rem;
+        position: sticky;
+        left: 0;
+        z-index: 1;
+    }
+    .pkg-compare-table td {
+        text-align: center;
+        color: var(--pc-ink);
+    }
+    .pkg-compare-table tr.pkg-meta-row td {
+        font-weight: 600;
+        background: #fafefe;
+    }
+    .pkg-compare-table td.pkg-col-featured {
+        background: rgba(13, 148, 136, 0.06);
+    }
+    .pkg-compare-table tr.pkg-meta-row td.pkg-col-featured {
+        background: rgba(13, 148, 136, 0.1);
+    }
+    .pkg-compare-table td.pkg-col-current,
+    .pkg-compare-table thead th.pkg-col-current:not(.pkg-col-featured) {
+        background: rgba(245, 158, 11, 0.08);
+    }
+    .pkg-yes {
+        color: var(--pc-ok);
+        font-weight: 700;
+        font-size: 1.05rem;
+    }
+    .pkg-no {
+        color: var(--pc-no);
+        font-weight: 500;
+    }
+    .pkg-compare-note {
+        margin-top: 0.75rem;
+        font-size: 0.82rem;
+        color: var(--pc-soft);
+        text-align: center;
+    }
+</style>
+
+<div class="pkg-compare" id="compare">
+    <div class="pkg-compare-head">
+        <h3 class="pkg-compare-title">{% if compare_heading %}{{ compare_heading }}{% else %}ตารางเปรียบเทียบแพ็กเกจ{% endif %}</h3>
+        <p>{% if compare_subheading %}{{ compare_subheading }}{% else %}ดูฟีเจอร์และข้อจำกัดของแต่ละแพ็กเกจแบบชัดเจน{% endif %}</p>
+    </div>
+    <div class="pkg-compare-scroll">
+        <table class="pkg-compare-table">
+            <thead>
+                <tr>
+                    <th class="pkg-col-feature" scope="col">รายการ</th>
+                    {% for col in compare_packages %}
+                    <th scope="col"
+                        class="{% if col.is_featured %}pkg-col-featured{% endif %}{% if col.is_current %} pkg-col-current{% endif %}">
+                        <span class="pkg-plan-name">{{ col.package.name }}</span>
+                        {% if col.is_current %}
+                        <span class="pkg-plan-tag">แพ็กเกจปัจจุบัน</span>
+                        {% elif col.package.tagline %}
+                        <span class="pkg-plan-tag">{{ col.package.tagline }}</span>
+                        {% elif col.is_featured %}
+                        <span class="pkg-plan-tag">แนะนำ</span>
+                        {% endif %}
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in compare_meta_rows %}
+                <tr class="pkg-meta-row">
+                    <th class="pkg-col-feature" scope="row">{{ row.label }}</th>
+                    {% for cell in row.cells %}
+                    <td class="{% if cell.is_featured %}pkg-col-featured{% endif %}{% if cell.is_current %} pkg-col-current{% endif %}">{{ cell.text }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+
+                {% for group in compare_feature_groups %}
+                <tr class="pkg-group-row">
+                    <th class="pkg-col-feature" scope="colgroup" colspan="{{ compare_packages|length|add:1 }}">{{ group.label }}</th>
+                </tr>
+                {% for feat in group.features %}
+                <tr>
+                    <th class="pkg-col-feature" scope="row">{{ feat.label }}</th>
+                    {% for cell in feat.cells %}
+                    <td class="{% if cell.is_featured %}pkg-col-featured{% endif %}{% if cell.is_current %} pkg-col-current{% endif %}">
+                        {% if cell.included %}
+                        <span class="pkg-yes" title="มี">✓</span>
+                        {% else %}
+                        <span class="pkg-no" title="ไม่มี">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="pkg-compare-note">✓ = รวมในแพ็กเกจ · — = ไม่รวม · ฟีเจอร์จริงอิงการตั้งค่าแพ็กเกจในระบบ</p>
+</div>
+{% endif %}

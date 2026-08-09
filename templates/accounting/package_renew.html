@@ -72,15 +72,15 @@
                 <div class="fs-4 fw-bold mb-1">
                     {% if pkg.is_free_tier %}
                     ฟรี
-                    {% elif card.billing %}
-                    {{ card.billing.amount|currency }}
-                    <span class="fs-6 fw-normal text-muted">บาท</span>
                     {% else %}
-                    {{ pkg.price_label|default:pkg.name }}
+                    {{ pkg.display_price_label }}
                     {% endif %}
                 </div>
                 {% if card.billing and card.billing.is_upgrade_diff %}
-                <div class="small text-primary mb-2">{{ card.billing.label }}</div>
+                <div class="small text-primary mb-2">
+                    ชำระส่วนต่าง {{ card.billing.amount|floatformat:0 }} บาท
+                    {% if card.billing.label %} — {{ card.billing.label }}{% endif %}
+                </div>
                 {% elif pkg.price_note %}
                 <div class="small text-muted mb-2">{{ pkg.price_note }}</div>
                 {% endif %}
@@ -151,4 +151,6 @@
     </div>
 {% endfor %}
 </div>
+
+{% include 'accounting/partials/package_compare_table.html' %}
 {% endblock %}

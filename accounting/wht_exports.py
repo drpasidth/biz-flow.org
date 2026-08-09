@@ -78,11 +78,18 @@ RD_PREP_WHT_README = """คำแนะนำการนำเข้า RD Prep
 """
 
 INCOME_TYPE_RD_LABELS = {
+    '1': 'เงินเดือน ค่าจ้าง',
+    '2': 'ค่าธรรมเนียม ค่านายหน้า',
+    '3': 'ค่าแห่งลิขสิทธิ์',
+    '4': '(ก) ดอกเบี้ย (ข) เงินปันผล',
+    '5': 'มาตรา 3 เตรส รางวัล แข่งขัน ชิงโชค',
+    '6': 'อื่น ๆ',
     '40_1': 'เงินเดือน ค่าจ้าง',
-    '40_2': 'ค่าบริการ',
+    '40_2': 'ค่าธรรมเนียม ค่านายหน้า',
     '40_3': 'ค่าแห่งลิขสิทธิ์',
     '40_4a': 'ดอกเบี้ย',
     '40_4b': 'เงินปันผล',
+    '40_4': '(ก) ดอกเบี้ย (ข) เงินปันผล',
     '40_5': 'ค่าเช่า',
     '40_6': 'วิชาชีพอิสระ',
     '40_7_8': 'ค่ารับเหมา',
@@ -167,9 +174,11 @@ def _split_party_name(name, is_company=False):
 
 
 def _income_type_label(cert):
-    if cert.income_type == 'other' and cert.income_description:
+    from .models import is_wht_income_type_other, normalize_wht_income_type
+    if is_wht_income_type_other(cert.income_type) and cert.income_description:
         return _sanitize_field(cert.income_description)
-    return INCOME_TYPE_RD_LABELS.get(cert.income_type, cert.income_description or 'อื่น ๆ')
+    key = normalize_wht_income_type(cert.income_type)
+    return INCOME_TYPE_RD_LABELS.get(key, cert.income_description or 'อื่น ๆ')
 
 
 def _certificate_payment_date(cert):

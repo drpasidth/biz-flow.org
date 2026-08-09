@@ -74,12 +74,6 @@ tbody tr:hover:not(.journal-alt-row) {
             <button type="submit" class="btn btn-outline-danger" form="reverse-journal-form" name="action" value="export_selected_journals_pdf">พิมพ์ PDF (หลายรายการ)</button>
             <button type="submit" class="btn btn-outline-success" form="reverse-journal-form" name="action" value="export_selected_journals_excel">พิมพ์ Excel (หลายรายการ)</button>
             <button type="submit" class="btn btn-warning" form="reverse-journal-form" name="action" value="reverse_journal_preview">Reverse Entry</button>
-            {% if is_superuser %}
-            <button type="submit" class="btn btn-danger" form="reverse-journal-form" name="action" value="delete_journals_preview"
-                    title="ลบรายการที่เลือกถาวร รวม Reverse Entry — เฉพาะ Superuser">
-                🗑️ ลบรายการ
-            </button>
-            {% endif %}
         </div>
     </div>
     <form method="get" class="card bg-light border-0 mb-3 p-3" id="journalDateFilterForm">
@@ -188,7 +182,7 @@ tbody tr:hover:not(.journal-alt-row) {
                             <td rowspan="{{ group.lines|length }}" class="align-top {% if forloop.parentloop.counter|divisibleby:2 %}journal-alt-row{% endif %}">
                                 {% with attachments=attachments_by_journal|dict_get:group.journal.id %}
                                 {% if attachments %}
-                                <div class="journal-attachment-list">
+                                <div class="journal-attachment-list mb-1">
                                     {% for attachment in attachments %}
                                         <a href="{{ attachment.file.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
                                             {% if attachment.is_image %}🖼️{% elif attachment.is_pdf %}📄{% else %}📎{% endif %}
@@ -197,8 +191,17 @@ tbody tr:hover:not(.journal-alt-row) {
                                     {% endfor %}
                                 </div>
                                 {% else %}
-                                <span class="text-muted">—</span>
+                                <div class="text-muted small mb-1">ยังไม่มีไฟล์แนบ</div>
                                 {% endif %}
+                                <button type="button"
+                                        class="btn btn-sm {% if attachments %}btn-outline-warning{% else %}btn-outline-primary{% endif %} journal-attach-btn"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#attachJournalModal"
+                                        data-journal-id="{{ group.journal.id }}"
+                                        data-entry-no="{{ group.journal.entry_no }}"
+                                        data-has-attachments="{% if attachments %}1{% else %}0{% endif %}">
+                                    {% if attachments %}แทนที่ไฟล์{% else %}แนบไฟล์{% endif %}
+                                </button>
                                 {% endwith %}
                             </td>
                         {% endif %}
@@ -270,6 +273,34 @@ tbody tr:hover:not(.journal-alt-row) {
         </div>
     </div>
 </div>
+<div class="modal fade" id="attachJournalModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="attach_journal_files">
+                <input type="hidden" name="journal_id" id="attachJournalId" value="">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="attachJournalTitle">แนบไฟล์ประกอบรายการ</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">เลขที่รายการ: <strong id="attachJournalEntryNo">—</strong></p>
+                    <div class="alert alert-warning small py-2 d-none" id="attachJournalReplaceNote">
+                        รายการนี้มีไฟล์แนบอยู่แล้ว ไฟล์ใหม่จะ<strong>แทนที่ไฟล์เดิมทั้งหมด</strong>
+                    </div>
+                    <label class="form-label fw-semibold" for="attachJournalFiles">เลือกไฟล์ (รูปภาพ หรือ PDF)</label>
+                    <input type="file" name="attachments" id="attachJournalFiles" class="form-control" accept="image/*,.pdf" multiple required>
+                    <div class="form-text">รองรับ JPG, PNG, GIF, WEBP, PDF ขนาดไม่เกิน 10 MB ต่อไฟล์</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary" id="attachJournalSubmit">บันทึกไฟล์แนบ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -291,6 +322,27 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     document.querySelectorAll('.journal-account-select').forEach(initJournalAccountSelect);
+
+    const attachModal = document.getElementById('attachJournalModal');
+    if (attachModal) {
+        attachModal.addEventListener('show.bs.modal', function (event) {
+            const trigger = event.relatedTarget;
+            if (!trigger) return;
+            const journalId = trigger.getAttribute('data-journal-id') || '';
+            const entryNo = trigger.getAttribute('data-entry-no') || '—';
+            const hasAttachments = trigger.getAttribute('data-has-attachments') === '1';
+            document.getElementById('attachJournalId').value = journalId;
+            document.getElementById('attachJournalEntryNo').textContent = entryNo;
+            document.getElementById('attachJournalTitle').textContent = hasAttachments
+                ? 'แทนที่ไฟล์ประกอบรายการ'
+                : 'แนบไฟล์ประกอบรายการ';
+            document.getElementById('attachJournalSubmit').textContent = hasAttachments
+                ? 'แทนที่ไฟล์'
+                : 'แนบไฟล์';
+            document.getElementById('attachJournalReplaceNote').classList.toggle('d-none', !hasAttachments);
+            document.getElementById('attachJournalFiles').value = '';
+        });
+    }
 
     const filterForm = document.getElementById('journalDateFilterForm');
     if (!filterForm) return;
@@ -371,83 +423,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (reverseEntryModalElement) {
             const reverseEntryModal = new bootstrap.Modal(reverseEntryModalElement);
             reverseEntryModal.show();
-        }
-    });
-</script>
-{% endif %}
-{% if delete_preview and is_superuser %}
-<div class="modal fade" id="deleteJournalsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-danger">
-            <div class="modal-header bg-danger text-white">
-                <h5 class="modal-title">ยืนยันลบรายการบัญชี (Superuser)</h5>
-                <a href="{% tenant_url 'accounting:journals' %}" class="btn-close btn-close-white"></a>
-            </div>
-            <div class="modal-body">
-                <div class="alert alert-danger">
-                    จะ<strong>ลบถาวร</strong> {{ delete_preview.count }} รายการ รวมบรรทัดบัญชีและไฟล์แนบ
-                    (ใช้ได้กับรายการปกติและ Reverse Entry) — เอกสารที่อ้างอิง Journal นี้จะถูกตัดลิงก์ออก (SET NULL)
-                    การลบนี้ไม่สามารถกู้คืนได้
-                </div>
-                {% for item in delete_preview.items %}
-                <div class="card mb-3 {% if item.is_reverse %}border-warning{% endif %}">
-                    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div>
-                            <strong>{{ item.journal.entry_no }}</strong>
-                            · {{ item.journal.jdate|date:'d/m/Y' }}
-                            {% if item.is_reverse %}
-                            <span class="badge text-bg-warning">Reverse Entry</span>
-                            {% else %}
-                            <span class="badge text-bg-secondary">{{ item.ref_type }}</span>
-                            {% endif %}
-                        </div>
-                        <div class="small text-muted">
-                            เดบิต {{ item.total_debit|currency }} · เครดิต {{ item.total_credit|currency }}
-                            · บรรทัด {{ item.line_count }} · แนบ {{ item.attachment_count }}
-                        </div>
-                    </div>
-                    <div class="card-body py-2">
-                        <div class="mb-2">{{ item.journal.description }}</div>
-                        <table class="table table-sm table-striped mb-0 align-middle">
-                            <thead><tr><th>บัญชี</th><th>รายละเอียด</th><th class="text-end">เดบิต</th><th class="text-end">เครดิต</th></tr></thead>
-                            <tbody>
-                            {% for line in item.lines %}
-                                <tr>
-                                    <td>{{ line.account.code }} — {{ line.account.name }}</td>
-                                    <td>{{ line.description }}</td>
-                                    <td class="text-end">{{ line.debit|currency }}</td>
-                                    <td class="text-end">{{ line.credit|currency }}</td>
-                                </tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-            <div class="modal-footer">
-                <a href="{% tenant_url 'accounting:journals' %}" class="btn btn-outline-secondary">ยกเลิก</a>
-                <form method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="delete_journals_confirm">
-                    {% for jid in delete_preview.journal_ids %}
-                    <input type="hidden" name="delete_journal_ids" value="{{ jid }}">
-                    {% endfor %}
-                    <button type="submit" class="btn btn-danger"
-                            onclick="return confirm('ยืนยันลบรายการบัญชีถาวร {{ delete_preview.count }} รายการ?');">
-                        🗑️ ยืนยันลบถาวร
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const deleteJournalsModalElement = document.getElementById('deleteJournalsModal');
-        if (deleteJournalsModalElement) {
-            const deleteJournalsModal = new bootstrap.Modal(deleteJournalsModalElement);
-            deleteJournalsModal.show();
         }
     });
 </script>

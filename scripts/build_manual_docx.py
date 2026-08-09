@@ -39,6 +39,11 @@ MUTED = (100, 116, 139)
 GREEN = (22, 163, 74)
 RED = (220, 38, 38)
 
+FONT_NAME = 'TH SarabunPSK'
+FONT_BODY = 16
+FONT_HEADING = 24
+FONT_DIR = BASE_DIR / 'assets' / 'fonts'
+
 
 # ---------------------------------------------------------------------------
 # Fonts / drawing helpers
@@ -48,17 +53,16 @@ def _font(size: int, bold: bool = False):
     candidates = []
     if bold:
         candidates += [
+            str(FONT_DIR / 'THSarabunPSK-Bold.ttf'),
+            r'C:\Users\ADMINSTRATOR\AppData\Local\Microsoft\Windows\Fonts\THSarabunNew Bold.ttf',
             r'C:\Windows\Fonts\tahomabd.ttf',
-            r'C:\Windows\Fonts\cordiaub.ttf',
-            r'C:\Windows\Fonts\angularb.ttf',
             r'C:\Windows\Fonts\arialbd.ttf',
         ]
     candidates += [
+        str(FONT_DIR / 'THSarabunPSK.ttf'),
+        r'C:\Users\ADMINSTRATOR\AppData\Local\Microsoft\Windows\Fonts\THSarabunNew.ttf',
         r'C:\Windows\Fonts\tahoma.ttf',
-        r'C:\Windows\Fonts\cordiau.ttf',
-        r'C:\Windows\Fonts\angular.ttf',
         r'C:\Windows\Fonts\arial.ttf',
-        r'C:\Windows\Fonts\THSarabunNew.ttf',
     ]
     for path in candidates:
         if Path(path).exists():
@@ -99,7 +103,7 @@ def _sidebar(draw, h, active='Dashboard'):
     items = [
         'Dashboard', 'ตั้งค่าบริษัท', 'ผังบัญชี', 'สต็อคสินค้า',
         'ลูกค้า/คู่ค้า', 'ใบเสนอราคา', 'ประวัติการขาย', 'เจ้าหนี้/ซื้อ',
-        'รับ-จ่ายชำระ', 'ค่าจ้าง', 'งบการเงิน', 'Ecommerce', 'คู่มือ',
+        'รับ-จ่ายชำระ', 'เงินมัดจำลูกค้า', 'จ่ายเงินมัดจำ', 'ค่าจ้าง', 'งบการเงิน',
     ]
     y = 100
     _text(draw, (48, y), '📒 Biz-Flow', _font(16, True), CARD)
@@ -132,7 +136,7 @@ def generate_images() -> dict[str, Path]:
     out: dict[str, Path] = {}
     W, H = 1100, 640
 
-    # 1 Login / Tenant
+    # 1 Login
     img = Image.new('RGB', (W, H), LIGHT)
     d = ImageDraw.Draw(img)
     _browser_chrome(d, W, 'เข้าสู่ระบบ — Biz-Flow')
@@ -144,7 +148,7 @@ def generate_images() -> dict[str, Path]:
     _rounded_rect(d, (380, 330, 720, 370), 8, LIGHT, (200, 210, 220), 1)
     _rounded_rect(d, (380, 410, 720, 460), 10, PRIMARY)
     _text(d, (510, 422), 'เข้าสู่ระบบ', _font(18, True), CARD)
-    _text(d, (380, 480), 'หลังเข้าสู่ระบบ ข้อมูลจะกรองตาม Tenant ของคุณ', _font(13), MUTED)
+    _text(d, (380, 480), 'หลังเข้าสู่ระบบ จะเห็นข้อมูลของบริษัทที่ผูกกับบัญชี', _font(13), MUTED)
     out['login'] = _save(img, '01_login.png')
 
     # 2 Sidebar scroll
@@ -472,6 +476,58 @@ def generate_images() -> dict[str, Path]:
         _text(d, (x + 20, y + 70), s, _font(14), MUTED)
     out['reports'] = _save(img, '16_reports.png')
 
+    # 16b Audit Trail (distinct from reports hub)
+    img = Image.new('RGB', (W, H), LIGHT)
+    d = ImageDraw.Draw(img)
+    _browser_chrome(d, W, 'Audit Trail — ประวัติเอกสารภาษี/บัญชี')
+    _rounded_rect(d, (60, 100, W - 60, 200), 12, CARD, PRIMARY, 2)
+    _text(d, (90, 130), 'กรอง: สร้าง / แก้ไข / ยกเลิก · ขอบเขต VAT / WHT / GL', _font(16, True), PRIMARY)
+    _text(d, (90, 165), 'แถวประวัติลบหรือแก้ไม่ได้ (append-only) ตามแนวทางประกาศฯ 89', _font(14), MUTED)
+    rows = [
+        ('14:22', 'invoice.edit', 'INV-0042', 'ก่อน→หลัง: VAT 7%'),
+        ('13:05', 'purchase.cancel', 'PO-0018', 'reverse entry + ย้อนสต็อก'),
+        ('11:40', 'wht.create', '03-012', 'หนังสือรับรองหัก ณ ที่จ่าย'),
+        ('09:15', 'journal.reverse', 'JV-1201', 'กลับรายการสมุดรายวัน'),
+    ]
+    y = 230
+    _rounded_rect(d, (60, y, W - 60, y + 40), 8, PRIMARY)
+    for i, h in enumerate(['เวลา', 'การกระทำ', 'เลขที่เอกสาร', 'สรุป']):
+        _text(d, (90 + i * 240, y + 10), h, _font(14, True), CARD)
+    y += 50
+    for t, a, docno, note in rows:
+        _rounded_rect(d, (60, y, W - 60, y + 48), 8, CARD, (219, 228, 239), 1)
+        _text(d, (90, y + 14), t, _font(13), MUTED)
+        _text(d, (330, y + 14), a, _font(13, True), PRIMARY)
+        _text(d, (570, y + 14), docno, _font(13), PRIMARY)
+        _text(d, (810, y + 14), note, _font(13), MUTED)
+        y += 55
+    out['audit'] = _save(img, '16b_audit_trail.png')
+
+    # 16c RD Prep export (distinct)
+    img = Image.new('RGB', (W, H), LIGHT)
+    d = ImageDraw.Draw(img)
+    _browser_chrome(d, W, 'ศูนย์การเงินและภาษี — ส่งออก RD Prep')
+    _label_box(d, 50, 100, 500, 480, 'ขั้นตอนส่งออก', [
+        '1. เลือกเดือนภาษี',
+        '2. ตรวจยอด ภ.พ.30 / ภ.ง.ด.',
+        '3. ดาวน์โหลด ZIP หรือไฟล์แยก',
+        '4. เปิด RD Prep ตัวคั่น |',
+        '5. นำเข้าแล้วตรวจยอดก่อนยื่น',
+        '',
+        'รวม CN/DN ในภาษีขาย',
+        'แสดงรหัสสาขา / สำนักงานใหญ่',
+    ], accent=True)
+    _label_box(d, 580, 100, 460, 480, 'ไฟล์ที่ได้', [
+        'vat_summary_rd_prep.txt',
+        'rdprep_sales_vat_YYYY-MM.txt',
+        'rdprep_purchase_vat_…',
+        'ไฟล์ ภ.ง.ด.1 / 1ก / 2 / 3 / 53 / 54',
+        '',
+        'ใช้กับโปรแกรม RD Prep',
+        'ของกรมสรรพากร',
+    ])
+    out['rdprep'] = _save(img, '16c_rd_prep.png')
+
     # 17 Job costing
     img = Image.new('RGB', (W, H), LIGHT)
     d = ImageDraw.Draw(img)
@@ -516,8 +572,34 @@ def generate_images() -> dict[str, Path]:
     _text(d, (60, 80), 'Biz-Flow', _font(48, True), ACCENT)
     _text(d, (60, 160), 'คู่มือการใช้งานฉบับละเอียด', _font(36, True), CARD)
     _text(d, (60, 230), 'ทุกขั้นตอน · ไม่จำกัดหน้า · มีรูปประกอบ', _font(22), (200, 220, 240))
-    _text(d, (60, 300), 'อัปเดต 6 สิงหาคม 2026 · Django Multi-Tenant · ภาษีไทย', _font(16), (180, 200, 220))
+    _text(d, (60, 300), 'จัดเรียงตามหัวข้อ · บัญชีธุรกิจไทย · ภาษีสรรพากร', _font(16), (180, 200, 220))
     out['cover'] = _save(img, '00_cover.png')
+
+    # 19 Customer / vendor deposits
+    img = Image.new('RGB', (W, H), LIGHT)
+    d = ImageDraw.Draw(img)
+    _browser_chrome(d, W, 'รับเงินมัดจำ · จ่ายเงินมัดจำ')
+    _label_box(d, 50, 100, 480, 500, '💵 รับเงินมัดจำจากลูกค้า', [
+        'เมนู: เงินมัดจำลูกค้า',
+        '1. กด + รับเงินมัดจำ',
+        '2. เลือกลูกค้า วันที่ วิธีรับเงิน',
+        '3. กรอกจำนวน + บัญชีรับเงิน',
+        '4. บันทึก → Dr เงินสด/ธนาคาร',
+        '         Cr 2205 มัดจำรับ',
+        'ตัดเข้าใบกำกับเมื่อออกบิล',
+        'คืนมัดจำถ้าไม่เกิดการขาย',
+    ], accent=True)
+    _label_box(d, 560, 100, 480, 500, '💸 จ่ายเงินมัดจำให้ผู้ขาย', [
+        'เมนู: จ่ายเงินมัดจำ',
+        '1. กด + จ่ายเงินมัดจำ',
+        '2. เลือกผู้ขาย วันที่ วิธีจ่าย',
+        '3. กรอกจำนวน + บัญชีจ่ายเงิน',
+        '4. บันทึก → Dr 1403 มัดจำจ่าย',
+        '         Cr เงินสด/ธนาคาร',
+        'ตัดเข้าใบซื้อเมื่อรับของ',
+        'รับคืนมัดจำถ้ายกเลิกสั่งซื้อ',
+    ])
+    out['deposits'] = _save(img, '19_deposits.png')
 
     return out
 
@@ -540,9 +622,14 @@ def _cell_text(cell: Tag) -> str:
 # Word helpers
 # ---------------------------------------------------------------------------
 
-def _set_run_font(run, size=11, bold=False, color=None, name='Tahoma', italic=False):
+def _set_run_font(run, size=FONT_BODY, bold=False, color=None, name=FONT_NAME, italic=False):
     run.font.name = name
-    run._element.rPr.rFonts.set(qn('w:eastAsia'), name)
+    rPr = run._element.get_or_add_rPr()
+    rFonts = rPr.get_or_add_rFonts()
+    rFonts.set(qn('w:ascii'), name)
+    rFonts.set(qn('w:hAnsi'), name)
+    rFonts.set(qn('w:eastAsia'), name)
+    rFonts.set(qn('w:cs'), name)
     run.font.size = Pt(size)
     run.bold = bold
     run.italic = italic
@@ -550,14 +637,42 @@ def _set_run_font(run, size=11, bold=False, color=None, name='Tahoma', italic=Fa
         run.font.color.rgb = RGBColor(*color)
 
 
+def _apply_doc_styles(doc: Document):
+    """Default document font: TH SarabunPSK 16 / headings 24 Bold."""
+    normal = doc.styles['Normal']
+    normal.font.name = FONT_NAME
+    normal.font.size = Pt(FONT_BODY)
+    rPr = normal.element.get_or_add_rPr()
+    rFonts = rPr.get_or_add_rFonts()
+    rFonts.set(qn('w:ascii'), FONT_NAME)
+    rFonts.set(qn('w:hAnsi'), FONT_NAME)
+    rFonts.set(qn('w:eastAsia'), FONT_NAME)
+    rFonts.set(qn('w:cs'), FONT_NAME)
+    for i in range(1, 4):
+        try:
+            hs = doc.styles[f'Heading {i}']
+        except KeyError:
+            continue
+        hs.font.name = FONT_NAME
+        hs.font.size = Pt(FONT_HEADING)
+        hs.font.bold = True
+        hs.font.color.rgb = RGBColor(*PRIMARY)
+        hrPr = hs.element.get_or_add_rPr()
+        hrFonts = hrPr.get_or_add_rFonts()
+        hrFonts.set(qn('w:ascii'), FONT_NAME)
+        hrFonts.set(qn('w:hAnsi'), FONT_NAME)
+        hrFonts.set(qn('w:eastAsia'), FONT_NAME)
+        hrFonts.set(qn('w:cs'), FONT_NAME)
+
+
 def _add_heading(doc: Document, text: str, level: int = 1):
     p = doc.add_heading(text, level=level)
     for run in p.runs:
-        _set_run_font(run, size={1: 18, 2: 14, 3: 12}.get(level, 11), bold=True, color=PRIMARY)
+        _set_run_font(run, size=FONT_HEADING, bold=True, color=PRIMARY)
     return p
 
 
-def _add_para(doc: Document, text: str, *, bold=False, size=11, space_after=6, italic=False):
+def _add_para(doc: Document, text: str, *, bold=False, size=FONT_BODY, space_after=6, italic=False):
     p = doc.add_paragraph()
     run = p.add_run(text)
     _set_run_font(run, size=size, bold=bold, color=PRIMARY if bold else None, italic=italic)
@@ -574,7 +689,7 @@ def _add_bullet(doc: Document, text: str, level: int = 0):
         p = doc.add_paragraph()
         p.add_run('• ')
     run = p.add_run(text)
-    _set_run_font(run, size=11)
+    _set_run_font(run, size=FONT_BODY)
     return p
 
 
@@ -584,7 +699,7 @@ def _add_number(doc: Document, text: str):
     except KeyError:
         p = doc.add_paragraph()
     run = p.add_run(text)
-    _set_run_font(run, size=11)
+    _set_run_font(run, size=FONT_BODY)
     return p
 
 
@@ -594,7 +709,7 @@ def _add_notice(doc: Document, text: str):
     p.paragraph_format.space_before = Pt(6)
     p.paragraph_format.space_after = Pt(8)
     run = p.add_run('💡 ' + text)
-    _set_run_font(run, size=10, color=(146, 64, 14))
+    _set_run_font(run, size=FONT_BODY, color=(146, 64, 14))
     # light background via shading
     shd = OxmlElement('w:shd')
     shd.set(qn('w:fill'), 'FFF8E6')
@@ -603,18 +718,50 @@ def _add_notice(doc: Document, text: str):
     return p
 
 
-def _add_image(doc: Document, path: Path | None, caption: str, width_inches: float = 6.2):
+def _add_image(
+    doc: Document,
+    path: Path | None,
+    caption: str,
+    *,
+    meaning: str = '',
+    look_for: str = '',
+    width_inches: float = 6.2,
+):
+    """Insert illustration once with caption + short meaning (not decorative only)."""
     if not path or not Path(path).exists():
         return
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(8)
     run = p.add_run()
     run.add_picture(str(path), width=Inches(width_inches))
-    cap = doc.add_paragraph()
-    cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = cap.add_run(caption)
-    _set_run_font(r, size=9, italic=True, color=MUTED)
-    cap.paragraph_format.space_after = Pt(12)
+
+    if caption:
+        cap = doc.add_paragraph()
+        cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r = cap.add_run(caption)
+        _set_run_font(r, size=14, bold=True, color=PRIMARY)
+        cap.paragraph_format.space_after = Pt(2 if (meaning or look_for) else 10)
+
+    if meaning:
+        m = doc.add_paragraph()
+        m.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        r = m.add_run('ความหมาย: ')
+        _set_run_font(r, size=14, bold=True, color=PRIMARY)
+        r2 = m.add_run(meaning)
+        _set_run_font(r2, size=14, color=MUTED)
+        m.paragraph_format.space_after = Pt(2 if look_for else 10)
+
+    if look_for:
+        lf = doc.add_paragraph()
+        lf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        r = lf.add_run('จุดที่ควรดู: ')
+        _set_run_font(r, size=14, bold=True, color=(22, 163, 74))
+        r2 = lf.add_run(look_for)
+        _set_run_font(r2, size=14, color=MUTED)
+        lf.paragraph_format.space_after = Pt(10)
+    elif not caption and not meaning:
+        p.paragraph_format.space_after = Pt(10)
 
 
 def _add_toc(doc: Document):
@@ -623,7 +770,7 @@ def _add_toc(doc: Document):
         doc,
         'เอกสารนี้ไม่มีจำกัดจำนวนหน้า — เปิด Outline / Navigation Pane เพื่อกระโดดไปยังหัวข้อ',
         italic=True,
-        size=10,
+        size=FONT_BODY,
     )
     paragraph = doc.add_paragraph()
     run = paragraph.add_run()
@@ -640,7 +787,7 @@ def _add_toc(doc: Document):
     run._r.append(instr)
     run._r.append(fld_char_separate)
     run2 = paragraph.add_run('← คลิกขวาที่นี่แล้วเลือก Update Field เพื่อสร้างสารบัญ')
-    _set_run_font(run2, size=10, color=MUTED)
+    _set_run_font(run2, size=FONT_BODY, color=MUTED)
     run._r.append(fld_char_end)
     doc.add_page_break()
 
@@ -663,7 +810,7 @@ def _add_table_from_html(doc: Document, table: Tag):
             p = cell.paragraphs[0]
             run = p.add_run(text)
             is_header = i == 0 or cells[j].name == 'th' if j < len(cells) else False
-            _set_run_font(run, size=9, bold=is_header, color=(255, 255, 255) if is_header and i == 0 else None)
+            _set_run_font(run, size=14, bold=is_header, color=(255, 255, 255) if is_header and i == 0 else None)
             if i == 0:
                 shading = OxmlElement('w:shd')
                 shading.set(qn('w:fill'), '17385D')
@@ -687,7 +834,7 @@ EXTRA_DETAILS: list[tuple[str, list[tuple[str, list[str]]]]] = [
             'ถ้าใช้ E-Shop: เตรียมเบอร์ PromptPay และ SMTP (Gmail App Password ฯลฯ)',
         ]),
         ('A.2 สร้างผู้ใช้และสิทธิ์', [
-            'สร้างผู้ใช้ในระบบและผูก Tenant',
+            'สร้างผู้ใช้ในระบบและกำหนดบริษัท/สิทธิ์เมนู',
             'กำหนดสิทธิ์เมนูตามบทบาท (บัญชี / ขาย / ซื้อ / ดูอย่างเดียว)',
             'ทดสอบเข้าสู่ระบบด้วยผู้ใช้จริงก่อนอบรมทีม',
         ]),
@@ -732,7 +879,7 @@ EXTRA_DETAILS: list[tuple[str, list[tuple[str, list[str]]]]] = [
         ]),
         ('C.2 สร้างใบสั่งซื้อ', [
             'เมนูรายการสั่งซื้อ หรือเจ้าหนี้/ซื้อ → สั่งซื้อ',
-            'เลือกประเภทเอกสาร: ใบสั่งซื้อ หรือใบสั่งจ้าง',
+            'เลือกประเภทเอกสาร: ใบสั่งซื้อ, ใบสั่งจ้าง หรือใบสั่งค่าบริการ (จ้าง/บริการมีหัก ณ ที่จ่าย)',
             'เลือกผู้จำหน่าย คลัง รายการสินค้า/บริการ',
             'เลือกว่าเงินสด/โอน หรือเครดิต',
             'บันทึกแล้วติดตามที่รายการซื้อ',
@@ -746,38 +893,229 @@ EXTRA_DETAILS: list[tuple[str, list[tuple[str, list[str]]]]] = [
             'ยกเลิก: เก็บประวัติ + reverse — ลบ: ลบถาวร',
         ]),
     ]),
+    ('ภาคผนวก E — รับเงินมัดจำและจ่ายเงินมัดจำ (ทีละคลิก)', [
+        ('E.1 รับเงินมัดจำจากลูกค้า', [
+            'เปิดเมนู 💵 เงินมัดจำลูกค้า',
+            'กด + รับเงินมัดจำ',
+            'เลือกลูกค้า วันที่รับ วิธีรับเงิน (โอน/เงินสด/เช็ค/บัตร)',
+            'กรอกจำนวนเงิน และเลือกบัญชีรับเงิน (เดบิต)',
+            'กดบันทึกรับมัดจำ — ตรวจ Journal: Dr เงินสด/ธนาคาร · Cr 2205',
+        ]),
+        ('E.2 ตัดมัดจำลูกค้าเข้าใบกำกับ', [
+            'ออกใบกำกับให้ลูกค้าคนเดียวกันตามปกติ',
+            'ที่รายการมัดจำที่ยังมีคงเหลือ กด ตัดเข้าใบกำกับ',
+            'เลือกใบกำกับ วันที่ตัด และจำนวน (ไม่เกินคงเหลือ)',
+            'ยืนยันตัดมัดจำ — Journal: Dr 2205 · Cr 1200 ลูกหนี้การค้า',
+            'ตรวจยอดค้างชำระบนใบกำกับว่าลดตามจำนวนที่ตัด',
+        ]),
+        ('E.3 คืนมัดจำให้ลูกค้า', [
+            'กด คืนมัดจำ ที่รายการที่ยังมีคงเหลือ',
+            'เลือกบัญชีจ่ายเงิน วันที่ และจำนวนที่คืน',
+            'บันทึก — Journal: Dr 2205 · Cr เงินสด/ธนาคาร',
+        ]),
+        ('E.4 จ่ายเงินมัดจำให้ผู้ขาย', [
+            'เปิดเมนู 💸 จ่ายเงินมัดจำ',
+            'กด + จ่ายเงินมัดจำ',
+            'เลือกผู้ขาย วันที่จ่าย วิธีจ่าย และบัญชีจ่ายเงิน (เครดิต)',
+            'กรอกจำนวนแล้วบันทึก — Journal: Dr 1403 · Cr เงินสด/ธนาคาร',
+        ]),
+        ('E.5 ตัดมัดจำผู้ขายเข้าใบซื้อ / รับคืน', [
+            'บันทึกใบซื้อและรับสินค้าตามปกติ',
+            'กด ตัดเข้าใบซื้อ เลือกใบซื้อ จำนวน วันที่ แล้วยืนยัน',
+            'Journal: Dr 2101 เจ้าหนี้ · Cr 1403',
+            'ถ้าผู้ขายคืนเงิน: กด รับคืนมัดจำ เลือกบัญชีรับเงิน',
+            'Journal: Dr เงินสด/ธนาคาร · Cr 1403',
+        ]),
+    ]),
 ]
 
 
-SECTION_IMAGES = {
-    'overview': [('cover', 'รูปปกคู่มือ Biz-Flow'), ('dashboard', 'ภาพที่ 1: Dashboard และ KPI')],
-    'setup': [('setup', 'ภาพที่ 2: ลำดับตั้งค่าก่อนใช้งาน')],
-    'login-tenant': [('login', 'ภาพที่ 3: หน้าเข้าสู่ระบบ / Tenant')],
-    'first-setup': [('setup', 'ภาพที่ 4: เช็คลิสต์ตั้งค่า'), ('contacts', 'ภาพที่ 5: ข้อมูลลูกค้า/คู่ค้า')],
-    'main-modules': [('sidebar', 'ภาพที่ 6: เมนูด้านซ้ายของระบบ')],
-    'workflows': [('quotation_list', 'ภาพที่ 7: รายการใบเสนอราคา')],
-    'workflow-sales': [('quot_duplicate', 'ภาพที่ 8: สร้างใหม่จากใบเสนอราคา'), ('sales', 'ภาพที่ 9: ใบขาย')],
-    'workflow-purchase': [('purchase_flow', 'ภาพที่ 10: เงินสด vs เครดิต'), ('purchase_list', 'ภาพที่ 11: รายการซื้อ')],
-    'purchase-flow-credit': [('receive', 'ภาพที่ 12: รับสินค้า / ใบกำกับ')],
-    'purchase-flow-compare': [('purchase_list', 'ภาพที่ 13: เมนูจัดการรายการซื้อ')],
-    'workflow-stock': [('stock', 'ภาพที่ 14: สต็อคและความเคลื่อนไหว')],
-    'workflow-payroll': [('payroll', 'ภาพที่ 15: ขั้นตอนเงินเดือน')],
-    'new-features-pay-wht': [('payment', 'ภาพที่ 16: ชำระเงินและใบสำคัญจ่าย')],
-    'new-features-doc-actions': [('quot_duplicate', 'ภาพที่ 17: สร้างใหม่จากใบเดิม'), ('purchase_list', 'ภาพที่ 18: Dropdown จัดการ')],
-    'ecommerce': [('ecommerce', 'ภาพที่ 19: ขั้นตอน Ecommerce')],
-    'job-costing': [('job', 'ภาพที่ 20: Job Costing')],
-    'reports': [('reports', 'ภาพที่ 21: รายงานและ RD Prep')],
-    'rd-prep': [('reports', 'ภาพที่ 22: ส่งออกภาษี RD Prep')],
+# รูปประกอบ: แต่ละ image key ใช้ได้ครั้งเดียวทั้งเอกสาร
+# รูปแบบ: section_id -> [(image_key, caption, meaning, look_for), ...]
+SECTION_IMAGES: dict[str, list[tuple[str, str, str, str]]] = {
+    'overview': [
+        (
+            'dashboard',
+            'ภาพที่ 1 — Dashboard และตัวชี้วัดหลัก',
+            'หน้าแรกหลังเข้าสู่ระบบ ใช้ดูสุขภาพการเงินของบริษัทแบบสรุป ไม่ใช่หน้าบันทึกเอกสาร',
+            'การ์ดเงินสด/รายได้/ลูกหนี้/เจ้าหนี้ และกราฟที่เลือกช่วงเวลา (รวม YTD) ได้',
+        ),
+    ],
+    'login': [
+        (
+            'login',
+            'ภาพที่ 2 — หน้าเข้าสู่ระบบ',
+            'จุดเริ่มต้นใช้งาน: เข้าด้วย username/password แล้วระบบจะเปิดข้อมูลของบริษัทที่ผูกกับบัญชี',
+            'ช่อง Username · Password และปุ่มเข้าสู่ระบบ',
+        ),
+    ],
+    'first-setup': [
+        (
+            'setup',
+            'ภาพที่ 3 — ลำดับตั้งค่าก่อนใช้งานจริง',
+            'เช็คลิสต์งานที่ควรทำก่อนออกบิลครั้งแรก เพื่อไม่ให้ผังบัญชี/ภาษี/คู่ค้าไม่ครบ',
+            'ลำดับ 1→6 และเครื่องหมาย ✓ เมื่อทำครบแต่ละข้อ',
+        ),
+        (
+            'contacts',
+            'ภาพที่ 4 — ข้อมูลลูกค้าและคู่ค้า',
+            'ข้อมูลหลักที่ใช้เติมเอกสารขาย-ซื้อ ภาษี และใบสำคัญจ่ายอัตโนมัติ',
+            'เลขผู้เสียภาษี · รหัสสาขา · บัญชีธนาคารผู้รับเงิน',
+        ),
+    ],
+    'main-modules': [
+        (
+            'sidebar',
+            'ภาพที่ 5 — เมนูด้านซ้ายของระบบ',
+            'โครงสร้างเมนูหลักของ Biz-Flow จัดกลุ่มตามงาน (ขาย ซื้อ บัญชี รายงาน ฯลฯ)',
+            'แถบเลื่อนเมนู (↕) · ช่องค้นหาเมนู · กลุ่มเมนูที่ขยาย/ย่อได้',
+        ),
+    ],
+    'workflow-sales': [
+        (
+            'sales',
+            'ภาพที่ 6 — หน้าสร้าง/บันทึกใบขาย',
+            'จุดสร้างใบกำกับภาษีขาย เลือกลูกค้า รายการสินค้า/บริการ และบัญชีสำหรับลง Journal',
+            'หัวเอกสาร · รายการสินค้า · ส่วนบัญชีสำหรับบันทึกรายการ',
+        ),
+        (
+            'quot_duplicate',
+            'ภาพที่ 7 — สร้างใหม่จากใบเสนอราคาเดิม',
+            'ลดการพิมพ์ซ้ำ: คัดลอกข้อมูลจากใบเดิมไปเปิดฟอร์มใบใหม่ (ยังไม่บันทึกจนกว่าจะกดบันทึก)',
+            'ปุ่มเมนู ⋯ และการกระทำ “สร้างใหม่จากใบนี้”',
+        ),
+    ],
+    'workflow-purchase': [
+        (
+            'purchase_flow',
+            'ภาพที่ 8 — ความต่างเงินสด/โอน กับเครดิต',
+            'อธิบายจังหวะลงบัญชีและรับสินค้าตามประเภทการชำระ — ไม่ใช่หน้าจอเดียวกับรายการซื้อ',
+            'คอลัมน์เงินสด/โอน vs เครดิต ว่าลงบัญชีและรับของเมื่อไหร่',
+        ),
+    ],
+    'purchase-flow-credit': [
+        (
+            'receive',
+            'ภาพที่ 9 — รับสินค้าพร้อมใบกำกับผู้ขาย',
+            'ขั้นตอนที่ทำให้เครดิตซื้อกลายเป็นสต็อก + Journal เจ้าหนี้',
+            'ช่องเลขที่/วันที่ใบกำกับภาษีผู้ขาย และคลังรับเข้า',
+        ),
+    ],
+    'purchase-flow-compare': [
+        (
+            'purchase_list',
+            'ภาพที่ 10 — รายการซื้อและเมนูจัดการ (⋯)',
+            'หน้ารวมเอกสารซื้อ ใช้เมนู ⋯ เพื่อแก้ไข พิมพ์ รับสินค้า ชำระเงิน หรือยกเลิก',
+            'คอลัมน์สถานะ · คอลัมน์จัดการ (⋯) · ความต่างของปุ่มตามสถานะเอกสาร',
+        ),
+    ],
+    'workflow-stock': [
+        (
+            'stock',
+            'ภาพที่ 11 — สต็อกและความเคลื่อนไหว',
+            'ดูคงเหลือและประวัติรับเข้า/จ่ายออก กรองสินค้าและช่วงวันที่ได้',
+            'ติ๊กเลือกสินค้า · ปุ่มดูความเคลื่อนไหว · ตัวกรองเดือน/ช่วงวันที่',
+        ),
+    ],
+    'workflow-payroll': [
+        (
+            'payroll',
+            'ภาพที่ 12 — ขั้นตอนเงินเดือน',
+            'ลำดับงานค่าจ้างตั้งแต่ข้อมูลพนักงานจนพิมพ์สลิป',
+            'ขั้นเพิ่มพนักงาน → คิดเงินเดือน → จ่าย → พิมพ์สลิป',
+        ),
+    ],
+    'new-features-pay-wht': [
+        (
+            'payment',
+            'ภาพที่ 13 — ชำระเจ้าหนี้และใบสำคัญจ่าย',
+            'เมื่อจ่ายเงินซื้อเครดิต ระบบสร้าง Journal จ่ายและพิมพ์ใบสำคัญจ่ายได้',
+            'สรุปยอด · บัญชีจ่าย · ตารางเดบิต/เครดิต · ปุ่มพิมพ์ใบสำคัญ',
+        ),
+    ],
+    'ecommerce': [
+        (
+            'ecommerce',
+            'ภาพที่ 14 — โฟลว์ Ecommerce ถึงใบขาย',
+            'ลูกค้าสั่งออนไลน์ → อัปโหลดสลิป → Admin อนุมัติเป็นเอกสารขายในบัญชี',
+            'ลำดับ Ecommerce Home → Checkout → สลิป → อนุมัติ',
+        ),
+    ],
+    'job-costing': [
+        (
+            'job',
+            'ภาพที่ 15 — Job Costing ต้นทุนการผลิต',
+            'ติดตามต้นทุนต่องาน (วัตถุดิบ ค่าแรง โสหุ้ย) แยกจากการลงบัญชีทั่วไปจนกว่าจะเปิดเชื่อม GL',
+            'ขั้นตอนสร้างงานและประเภทต้นทุน DM / DL / OH',
+        ),
+    ],
+    'audit-log': [
+        (
+            'audit',
+            'ภาพที่ 16 — Audit Trail (ภาษี/บัญชี)',
+            'สมุดประวัติที่พิสูจน์ได้ว่าใครสร้าง แก้ไข หรือยกเลิกเอกสารภาษี/GL — ลบแถวประวัติไม่ได้',
+            'ตัวกรองประเภทการกระทำ · เลขที่เอกสาร · คอลัมน์สรุปก่อน–หลัง',
+        ),
+    ],
+    'reports': [
+        (
+            'reports',
+            'ภาพที่ 17 — ศูนย์รายงานและการวิเคราะห์',
+            'ทางเข้าไปยังงบการเงิน อายุหนี้ ภาษี และเครื่องมือวิเคราะห์ ไม่ใช่หน้าส่งออกไฟล์ RD Prep โดยตรง',
+            'การ์ดภาพรวมวิเคราะห์ · Aging · งบการเงิน · ลิงก์ภาษี',
+        ),
+    ],
+    'rd-prep': [
+        (
+            'rdprep',
+            'ภาพที่ 18 — ส่งออกไฟล์ RD Prep',
+            'เตรียมไฟล์ตัวคั่น | สำหรับนำเข้าโปรแกรม RD Prep ของกรมสรรพากร',
+            'เลือกเดือนภาษี · รายการไฟล์ VAT/WHT · ปุ่มดาวน์โหลด ZIP',
+        ),
+    ],
+    'workflow-deposits': [
+        (
+            'deposits',
+            'ภาพที่ 19 — รับเงินมัดจำและจ่ายเงินมัดจำ',
+            'เงินมัดจำยังไม่ใช่รายได้/ต้นทุน จนกว่าจะตัดเข้าใบกำกับหรือใบซื้อ',
+            'ขั้นตอนรับมัดจำลูกค้า (2205) และจ่ายมัดจำผู้ขาย (1403)',
+        ),
+    ],
 }
+
+
+def _insert_section_images(
+    doc: Document,
+    images: dict[str, Path],
+    section_id: str,
+    used_keys: set[str],
+):
+    """Insert each image key at most once in the whole document."""
+    for item in SECTION_IMAGES.get(section_id, []):
+        key, caption, meaning, look_for = item
+        if key in used_keys:
+            continue
+        if key not in images:
+            continue
+        used_keys.add(key)
+        _add_image(doc, images[key], caption, meaning=meaning, look_for=look_for)
 
 
 # ---------------------------------------------------------------------------
 # Convert one HTML section node tree into Word
 # ---------------------------------------------------------------------------
 
-def _render_element(doc: Document, el: Tag, images: dict[str, Path], section_id: str | None = None):
+def _render_element(
+    doc: Document,
+    el: Tag,
+    images: dict[str, Path],
+    section_id: str | None = None,
+    used_keys: set[str] | None = None,
+):
     if not isinstance(el, Tag):
         return
+    if used_keys is None:
+        used_keys = set()
 
     name = el.name.lower()
     if name in ('script', 'style', 'nav'):
@@ -788,11 +1126,10 @@ def _render_element(doc: Document, el: Tag, images: dict[str, Path], section_id:
         text = _clean(el.get_text(' ', strip=True))
         if text:
             _add_heading(doc, text, level)
-            # insert images keyed by element id or section
-            eid = el.get('id') or section_id
-            if eid and eid in SECTION_IMAGES:
-                for key, caption in SECTION_IMAGES[eid]:
-                    _add_image(doc, images.get(key), caption)
+        # ใส่รูปเมื่อหัวข้อมี id ของตัวเองเท่านั้น (เช่น workflow-sales) — ห้าม fallback เป็น section_id
+        eid = el.get('id')
+        if eid and eid in SECTION_IMAGES:
+            _insert_section_images(doc, images, eid, used_keys)
         return
 
     if name == 'p':
@@ -810,7 +1147,6 @@ def _render_element(doc: Document, el: Tag, images: dict[str, Path], section_id:
     if name in ('ul', 'ol'):
         ordered = name == 'ol'
         for li in el.find_all('li', recursive=False):
-            # nested lists handled lightly
             parts = []
             for child in li.children:
                 if isinstance(child, NavigableString):
@@ -845,7 +1181,7 @@ def _render_element(doc: Document, el: Tag, images: dict[str, Path], section_id:
         if text:
             p = doc.add_paragraph()
             run = p.add_run(text)
-            _set_run_font(run, size=9, name='Consolas')
+            _set_run_font(run, size=12, name='Consolas')
             shd = OxmlElement('w:shd')
             shd.set(qn('w:fill'), '0F172A')
             shd.set(qn('w:val'), 'clear')
@@ -856,37 +1192,60 @@ def _render_element(doc: Document, el: Tag, images: dict[str, Path], section_id:
 
     if name in ('section', 'div', 'main', 'article'):
         sid = el.get('id') or section_id
-        # Insert section illustrations once (before children). Heading-id images still apply.
-        if name == 'section' and sid and sid in SECTION_IMAGES:
-            for key, caption in SECTION_IMAGES[sid]:
-                _add_image(doc, images.get(key), caption)
-        for child in el.children:
-            if isinstance(child, Tag):
-                _render_element(doc, child, images, sid)
+        inserted_after_heading = False
+        for child in list(el.children):
+            if not isinstance(child, Tag):
+                continue
+            _render_element(doc, child, images, sid, used_keys)
+            # แทรกรูปครั้งเดียว หลังหัวข้อหลักของ section (อ่านแล้วเห็นภาพประกอบทันที)
+            if (
+                name == 'section'
+                and sid
+                and sid in SECTION_IMAGES
+                and not inserted_after_heading
+                and child.name in ('h1', 'h2')
+            ):
+                _insert_section_images(doc, images, sid, used_keys)
+                inserted_after_heading = True
+        if name == 'section' and sid and sid in SECTION_IMAGES and not inserted_after_heading:
+            _insert_section_images(doc, images, sid, used_keys)
         return
 
-    # fallback: descend
     for child in el.children:
         if isinstance(child, Tag):
-            _render_element(doc, child, images, section_id)
+            _render_element(doc, child, images, section_id, used_keys)
 
 
-def _add_extras(doc: Document, images: dict[str, Path]):
+def _add_extras(doc: Document, images: dict[str, Path], used_keys: set[str]):
     doc.add_page_break()
     _add_heading(doc, 'ภาคผนวก — ขั้นตอนละเอียดเพิ่มเติม', 1)
     _add_para(
         doc,
-        'ส่วนนี้ขยายจากคู่มือหลักเป็นเช็คลิสต์ทีละคลิก สำหรับอบรมพนักงานหรือทำงานจริงวันต่อวัน',
+        'ส่วนนี้ขยายจากคู่มือหลักเป็นเช็คลิสต์ทีละคลิก สำหรับอบรมพนักงานหรือทำงานจริงวันต่อวัน '
+        '(ไม่ซ้ำรูปจากหมวดหลัก — อ่านคู่กับภาพในหมวดที่เกี่ยวข้องด้านบน)',
     )
-    _add_image(doc, images.get('manual_nav'), 'ภาพ: คู่มือ HTML มีสารบัญเลื่อนอิสระ และมีฉบับ Word นี้คู่กัน')
+    if 'manual_nav' not in used_keys and images.get('manual_nav'):
+        used_keys.add('manual_nav')
+        _add_image(
+            doc,
+            images['manual_nav'],
+            'ภาพภาคผนวก — คู่มือ HTML และสารบัญ',
+            meaning='คู่มือออนไลน์ในระบบมีสารบัญเลื่อนแยกจากเนื้อหา และมีฉบับ Word นี้สำหรับพิมพ์/แจก',
+            look_for='แผงสารบัญด้านซ้ายและพื้นที่เนื้อหาหลัก',
+        )
 
     for title, blocks in EXTRA_DETAILS:
         _add_heading(doc, title, 1)
         for subtitle, steps in blocks:
             _add_heading(doc, subtitle, 2)
-            for i, step in enumerate(steps, 1):
+            for step in steps:
                 _add_number(doc, step)
-            _add_para(doc, f'ผลลัพธ์ที่คาดหวัง: ทำครบ {len(steps)} ขั้นตอนของ “{subtitle}” แล้วตรวจบนหน้าจอว่าข้อมูลถูกต้องก่อนไปขั้นถัดไป', italic=True, size=10)
+            _add_para(
+                doc,
+                f'ผลลัพธ์ที่คาดหวัง: ทำครบ {len(steps)} ขั้นตอนของ “{subtitle}” แล้วตรวจบนหน้าจอว่าข้อมูลถูกต้องก่อนไปขั้นถัดไป',
+                italic=True,
+                size=14,
+            )
 
     _add_heading(doc, 'ภาคผนวก D — จุดตรวจสอบก่อนปิดเดือน', 1)
     checks = [
@@ -896,6 +1255,7 @@ def _add_extras(doc: Document, images: dict[str, Path]):
         'VAT / หัก ณ ที่จ่าย พร้อมไฟล์ RD Prep',
         'Audit Trail ไม่มีช่องว่างของเอกสารสำคัญ',
         'Dashboard YTD สอดคล้องงบการเงิน',
+        'ยอดเงินมัดจำลูกค้า (2205) และมัดจำจ่ายผู้ขาย (1403) ตรงกับหน้ารายการมัดจำ',
     ]
     for c in checks:
         _add_bullet(doc, c)
@@ -908,6 +1268,7 @@ def build_docx(images: dict[str, Path]) -> Path:
         raise SystemExit('ไม่พบ <main> ใน manual_accounting.html')
 
     doc = Document()
+    _apply_doc_styles(doc)
     section = doc.sections[0]
     section.page_width = Cm(21.0)
     section.page_height = Cm(29.7)
@@ -916,39 +1277,52 @@ def build_docx(images: dict[str, Path]) -> Path:
     section.top_margin = Cm(1.8)
     section.bottom_margin = Cm(1.8)
 
-    # Cover
+    used_keys: set[str] = set()
+
+    # Cover (ครั้งเดียว)
+    used_keys.add('cover')
     _add_image(doc, images.get('cover'), '', width_inches=6.5)
     _add_heading(doc, 'คู่มือการใช้งาน Biz-Flow (ฉบับละเอียด)', 1)
-    _add_para(doc, 'ครอบคลุมทุกขั้นตอนการเริ่มต้น งานขาย งานซื้อ สต็อค เงินเดือน Ecommerce Job Costing รายงานภาษี RD Prep และผังบัญชีมาตรฐาน — มีรูปประกอบในแต่ละหมวด')
-    _add_para(doc, 'อัปเดต: 6 สิงหาคม 2026 · ภาษาไทย · ไม่จำกัดจำนวนหน้า', bold=True)
-    _add_para(doc, 'แหล่งอ้างอิงหลัก: manual_accounting.html (คู่มือออนไลน์ในระบบ) + ภาคผนวกขั้นตอนทีละคลิกในเอกสารนี้')
-    _add_notice(doc, 'แนะนำ: เปิด Navigation Pane ใน Microsoft Word เพื่อเลื่อนหัวข้อ และคลิก Update Field ที่สารบัญหลังเปิดไฟล์ครั้งแรก')
+    _add_para(
+        doc,
+        'ครอบคลุมการเริ่มต้น งานขาย งานซื้อ สต็อค เงินเดือน รับ–จ่ายเงินมัดจำ Ecommerce Job Costing '
+        'งบการเงิน XBRL (DBD) รายงานภาษี RD Prep และผังบัญชีมาตรฐาน',
+    )
+    _add_para(doc, 'จัดเรียงตามหัวข้อการใช้งาน · ภาษาไทย · รูปประกอบไม่ซ้ำ พร้อมคำอธิบายความหมาย', bold=True)
+    _add_para(doc, 'แหล่งอ้างอิงหลัก: manual_accounting.html + ภาคผนวกขั้นตอนทีละคลิกในเอกสารนี้')
+    _add_notice(
+        doc,
+        'แนะนำ: เปิด Navigation Pane ใน Microsoft Word เพื่อเลื่อนหัวข้อ '
+        'และคลิก Update Field ที่สารบัญหลังเปิดไฟล์ครั้งแรก',
+    )
     doc.add_page_break()
 
     _add_toc(doc)
 
-    # How to use this document
     _add_heading(doc, 'วิธีใช้คู่มือฉบับนี้', 1)
     for s in [
-        'อ่านหมวด 1–5 เพื่อเข้าใจภาพรวมและตั้งค่าระบบ',
-        'ใช้หมวด 6 เป็นคู่มืองานประจำวัน (ขาย ซื้อ สต็อค เงินเดือน ปิดงวด ภาษี)',
-        'ดูหมวดฟีเจอร์ใหม่เมื่อต้องการรายละเอียดปุ่ม ⋯ / สร้างใหม่จากใบนี้ / ใบสำคัญจ่าย',
-        'ใช้ภาคผนวก A–D เป็นเช็คลิสต์อบรมหรือทำงานจริงทีละคลิก',
-        'รูปประกอบเป็นภาพจำลองหน้าจอเพื่ออธิบายตำแหน่งปุ่มและลำดับงาน — UI จริงอาจต่างเล็กน้อยตามธีม/สิทธิ์',
+        'อ่านหมวดเริ่มต้นใช้งาน (ภาพรวม–เมนูหลัก) เพื่อตั้งค่าระบบ',
+        'ใช้หมวดงานประจำวันเป็นคู่มืองานขาย ซื้อ สต็อค เงินเดือน ปิดงวด ยื่นภาษี และรับ–จ่ายเงินมัดจำ',
+        'ดูหมวดเอกสารขาย–ซื้อ เมื่อต้องการรายละเอียดปุ่ม ⋯ / สร้างใหม่จากใบนี้ / ใบสำคัญจ่าย',
+        'ดูหมวดบัญชีและสมุดรายวัน สำหรับสมุดเสมือน และตัวอย่าง Journal',
+        'ดูหมวดรายงาน สำหรับงบการเงิน เปรียบเทียบปี RD Prep และ XBRL',
+        'ใช้ภาคผนวกเป็นเช็คลิสต์อบรมหรือทำงานจริงทีละคลิก',
+        'แต่ละรูปมีคำว่า “ความหมาย” และ “จุดที่ควรดู” — อ่านคู่กับขั้นตอนด้านล่างรูปนั้น ไม่ต้องเดาจากภาพซ้ำ',
+        'รูปเป็นภาพจำลองเพื่ออธิบายตำแหน่งปุ่มและลำดับงาน — UI จริงอาจต่างเล็กน้อยตามธีม/สิทธิ์',
     ]:
         _add_bullet(doc, s)
-    _add_image(doc, images.get('sidebar'), 'ภาพรวม: เมนูด้านซ้ายของระบบเลื่อนขึ้นลงได้อิสระ')
+    # ไม่แทรกรูป sidebar ที่นี่ — จะแสดงครั้งเดียวในหมวดเมนูหลัก
     doc.add_page_break()
 
     for child in main.children:
         if isinstance(child, Tag):
-            _render_element(doc, child, images, child.get('id'))
+            _render_element(doc, child, images, child.get('id'), used_keys)
 
-    _add_extras(doc, images)
+    _add_extras(doc, images, used_keys)
 
-    # Footer note
     _add_heading(doc, 'ข้อมูลเอกสาร', 1)
     _add_para(doc, f'สร้างอัตโนมัติโดย scripts/build_manual_docx.py จาก {HTML_PATH.name}')
+    _add_para(doc, f'จำนวนรูปที่ใช้ในเอกสารนี้: {len(used_keys)} ไฟล์ (ไม่ซ้ำ)')
     _add_para(doc, 'รูปประกอบอยู่ในโฟลเดอร์ assets/manual_images/')
 
     IMG_DIR.mkdir(parents=True, exist_ok=True)

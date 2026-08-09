@@ -81,6 +81,9 @@
         <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#reportMappingModal">
             🧩 Mapping เลขบัญชี
         </button>
+        {% if nav_can.dbd_xbrl %}
+        <a href="{% tenant_url 'accounting:dbd_xbrl' %}" class="btn btn-outline-success">📦 XBRL (DBD)</a>
+        {% endif %}
     </div>
 </div>
 <div class="alert {% if use_report_mapping %}alert-primary{% else %}alert-success{% endif %} py-2 small">

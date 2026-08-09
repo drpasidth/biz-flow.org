@@ -27,7 +27,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p class="mb-3">ใบสั่งซื้อ/ใบสั่งจ้าง <strong id="printPurchaseNo"></strong> จะพิมพ์เสมอ</p>
+                <p class="mb-3">ใบสั่งซื้อ / ใบสั่งจ้าง / ใบสั่งค่าบริการ <strong id="printPurchaseNo"></strong> จะพิมพ์เสมอ</p>
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" id="printOptAttachment" checked>
                     <label class="form-check-label" for="printOptAttachment" id="printOptAttachmentLabel">พิมพ์ไฟล์แนบ</label>
@@ -47,21 +47,25 @@
 </div>
 
 <div class="card panel p-4">
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" id="editPurchaseForm">
         {% csrf_token %}
         <div class="row g-3 mb-3">
             <div class="col-md-3">
                 <label class="form-label">ประเภทเอกสาร</label>
                 <select name="doc_kind" id="purchaseDocKind" class="form-select">
-                    <option value="purchase" {% if purchase.doc_kind != 'hire' %}selected{% endif %}>ใบสั่งซื้อ</option>
+                    <option value="purchase" {% if purchase.doc_kind == 'purchase' or not purchase.doc_kind %}selected{% endif %}>ใบสั่งซื้อ</option>
                     <option value="hire" {% if purchase.doc_kind == 'hire' %}selected{% endif %}>ใบสั่งจ้าง</option>
+                    <option value="service" {% if purchase.doc_kind == 'service' %}selected{% endif %}>ใบสั่งค่าบริการ</option>
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label">ผู้จำหน่าย <span class="text-danger">*</span></label>
-                <select name="supplier_id" class="form-select" required>
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <label class="form-label mb-0">ผู้จำหน่าย <span class="text-danger">*</span></label>
+                    <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#addSupplierModal">+ เพิ่มผู้จำหน่าย</button>
+                </div>
+                <select name="supplier_id" id="editSupplierSelect" class="form-select" required>
                     {% for s in suppliers %}
-                    <option value="{{ s.id }}" {% if s.id == purchase.supplier_id %}selected{% endif %}>{{ s.name }}</option>
+                    <option value="{{ s.id }}" {% if s.id == selected_supplier_id %}selected{% endif %}>{{ s.code }} — {{ s.name }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -69,21 +73,49 @@
                 <label class="form-label">วันที่สั่งซื้อ</label>
                 <input type="date" name="pdate" class="form-control" value="{{ purchase.pdate|date:'Y-m-d' }}" required>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label">วันครบกำหนด</label>
                 <input type="date" name="due_date" class="form-control" value="{{ purchase.due_date|date:'Y-m-d' }}" required>
             </div>
-            <div class="col-md-1 d-flex align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">การชำระ</label>
+                <select name="payment_type" id="paymentType" class="form-select">
+                    <option value="credit" {% if inferred_payment_type == 'credit' %}selected{% endif %}>เครดิต (เจ้าหนี้)</option>
+                    <option value="เงินสด" {% if inferred_payment_type == 'เงินสด' %}selected{% endif %}>เงินสด</option>
+                    <option value="โอนเงิน" {% if inferred_payment_type == 'โอนเงิน' %}selected{% endif %}>โอนเงิน</option>
+                    <option value="เช็ค" {% if inferred_payment_type == 'เช็ค' %}selected{% endif %}>เช็ค</option>
+                </select>
+            </div>
+            <div class="col-md-3 {% if inferred_payment_type == 'credit' %}d-none{% endif %}" id="cashAccountWrap">
+                <label class="form-label">บัญชีจ่ายเงิน</label>
+                <select name="cash_account_code" class="form-select">
+                    {% for acc in cash_accounts %}
+                    <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="use_vat" id="useVat" {% if purchase.vat > 0 %}checked{% endif %}>
-                    <label class="form-check-label" for="useVat">VAT</label>
+                    <label class="form-check-label" for="useVat">มี VAT {{ vat_rate_percent|default:7|floatformat:0 }}%</label>
+                    <div class="form-text small">ปิดได้เมื่อซื้อต่างชาติ / ไม่มีใบกำกับภาษีไทย</div>
                 </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">ประเภทราคา VAT</label>
+                <select name="vat_type" id="vatType" class="form-select">
+                    <option value="exclusive" {% if purchase.vat_type != 'inclusive' %}selected{% endif %}>Exclusive VAT (ราคาไม่รวม VAT)</option>
+                    <option value="inclusive" {% if purchase.vat_type == 'inclusive' %}selected{% endif %}>Inclusive VAT (ราคารวม VAT)</option>
+                </select>
             </div>
             <div class="col-12">
                 <div class="border rounded p-3 bg-light">
                     <div class="row g-3 align-items-end">
                         <div class="col-md-7">
-                            <label class="form-label fw-semibold">เชื่อมโยงใบสั่งงาน (Job Costing)</label>
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <label class="form-label mb-0 fw-semibold">เชื่อมโยงใบสั่งงาน (Job Costing)</label>
+                                <a href="{% tenant_url 'accounting:job_orders' %}" target="_blank" class="btn btn-sm btn-outline-warning">เปิดหน้าใบสั่งงาน</a>
+                            </div>
                             <select name="job_order_id" id="purchaseJobOrderSelect" class="form-select">
                                 <option value="">— ไม่ระบุงาน —</option>
                                 {% for job in open_job_orders %}
@@ -94,14 +126,27 @@
                             </select>
                             <div class="form-text mb-0">เลือกงานที่เปิดอยู่ เพื่อผูกต้นทุนซื้อเข้าใบสั่งงาน</div>
                         </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold">คลังรับสินค้า / Location <span class="text-danger">*</span></label>
+                            <select name="warehouse_id" id="purchaseWarehouseSelect" class="form-select" required>
+                                {% for wh in warehouses %}
+                                <option value="{{ wh.id }}" {% if purchase.warehouse_id == wh.id or not purchase.warehouse_id and wh.is_default %}selected{% endif %}>
+                                    {{ wh.code }} — {{ wh.name }}{% if wh.is_default %} (หลัก){% endif %}
+                                </option>
+                                {% empty %}
+                                <option value="">ยังไม่มีคลัง — ตั้งค่าที่ Company Settings</option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text mb-0">ระบุคลังที่รับของ / จะใช้เมื่อรับสินค้าเข้าคลัง</div>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="col-12" id="purchaseWhtSection" {% if purchase.doc_kind != 'hire' %}style="display:none;"{% endif %}>
-                <input type="hidden" name="use_wht" id="use_wht" value="{% if purchase.doc_kind == 'hire' %}on{% endif %}">
+            <div class="col-12" id="purchaseWhtSection" {% if not purchase.uses_wht %}style="display:none;"{% endif %}>
+                <input type="hidden" name="use_wht" id="use_wht" value="{% if purchase.uses_wht %}on{% endif %}">
                 <div class="card border-warning bg-light">
                     <div class="card-body py-3">
-                        <div class="fw-semibold mb-2">ภาษีหัก ณ ที่จ่าย (ใบสั่งจ้าง)</div>
+                        <div class="fw-semibold mb-2">ภาษีหัก ณ ที่จ่าย (ใบสั่งจ้าง / ใบสั่งค่าบริการ)</div>
                         <div class="row g-3 align-items-end">
                             <div class="col-md-4">
                                 <label class="form-label" for="wht_rate_choice">อัตราหัก ณ ที่จ่าย</label>
@@ -133,23 +178,45 @@
             <label class="form-label">หมายเหตุ</label>
             <input type="text" name="note" class="form-control" value="{{ purchase.note }}">
         </div>
-        <div class="mb-3">
-            <label class="form-label fw-semibold" for="purchaseAttachment">แนบไฟล์ใบสั่งซื้อ</label>
-            {% if purchase.attachment %}
-            <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
-                <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
-                    {% if purchase.attachment_is_image %}🖼️{% elif purchase.attachment_is_pdf %}📄{% else %}📎{% endif %}
-                    {{ purchase.attachment_name|default:'เปิดไฟล์แนบ' }}
-                </a>
-                <div class="form-check mb-0">
-                    <input class="form-check-input" type="checkbox" name="clear_attachment" id="clearAttachment">
-                    <label class="form-check-label" for="clearAttachment">ลบไฟล์แนบ</label>
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label class="form-label fw-semibold" for="purchaseAttachment">แนบไฟล์ใบสั่งซื้อ</label>
+                {% if purchase.attachment %}
+                <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
+                    <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
+                        {% if purchase.attachment_is_image %}🖼️{% elif purchase.attachment_is_pdf %}📄{% else %}📎{% endif %}
+                        {{ purchase.attachment_name|default:'เปิดไฟล์แนบ' }}
+                    </a>
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" name="clear_attachment" id="clearAttachment">
+                        <label class="form-check-label" for="clearAttachment">ลบไฟล์แนบ</label>
+                    </div>
                 </div>
+                {% endif %}
+                <input type="file" name="attachment" id="purchaseAttachment" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
+                <div class="form-text">รองรับ PDF, JPG, PNG — ขนาดไม่เกิน 10 MB{% if purchase.attachment %} (อัปโหลดใหม่จะแทนที่ไฟล์เดิม){% endif %}</div>
             </div>
-            {% endif %}
-            <input type="file" name="attachment" id="purchaseAttachment" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
-            <div class="form-text">รองรับ PDF, JPG, PNG — ขนาดไม่เกิน 10 MB{% if purchase.attachment %} (อัปโหลดใหม่จะแทนที่ไฟล์เดิม){% endif %}</div>
+            <div class="col-md-6 {% if inferred_payment_type == 'credit' %}d-none{% endif %}" id="paymentProofWrap">
+                <label class="form-label fw-semibold" for="purchasePaymentProof">หลักฐานการจ่ายเงิน</label>
+                {% if purchase.payment_proof %}
+                <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
+                    <a href="{{ purchase.payment_proof.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
+                        📎 {{ purchase.payment_proof_name|default:'เปิดหลักฐานการจ่าย' }}
+                    </a>
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" name="clear_payment_proof" id="clearPaymentProof">
+                        <label class="form-check-label" for="clearPaymentProof">ลบหลักฐาน</label>
+                    </div>
+                </div>
+                {% endif %}
+                <input type="file" name="payment_proof" id="purchasePaymentProof" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
+                <div class="form-text">ใบเสร็จ / สลิป / รูปหลักฐาน — PDF, JPG, PNG ไม่เกิน 10 MB</div>
+            </div>
         </div>
+
+        {% with account_fields=purchase_account_fields account_fields_collapsible=True %}
+        {% include 'accounting/_account_fields.html' %}
+        {% endwith %}
 
         <!-- Items Table -->
         <table class="table table-bordered align-middle" id="itemsTable">
@@ -197,7 +264,10 @@
             <tfoot>
                 <tr>
                     <td colspan="7">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="addRow">+ เพิ่มรายการ</button>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="addRow">+ เพิ่มรายการ</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addProductModal">+ เพิ่มสินค้า</button>
+                        </div>
                     </td>
                 </tr>
                 <tr class="table-light">
@@ -206,8 +276,13 @@
                     <td></td>
                 </tr>
                 <tr class="table-light">
-                    <td colspan="5" class="text-end">VAT 7%</td>
+                    <td colspan="5" class="text-end">VAT <span id="purchaseVatRateLabel">{{ vat_rate_percent|default:7|floatformat:0 }}</span>%</td>
                     <td class="text-end" id="vatDisplay">{{ purchase.vat }}</td>
+                    <td></td>
+                </tr>
+                <tr class="table-light {% if purchase.vat_type != 'inclusive' %}d-none{% endif %}" id="grossPriceRow">
+                    <td colspan="5" class="text-end text-muted">ยอดรวมก่อน VAT</td>
+                    <td class="text-end text-muted" id="grossPriceDisplay">{{ purchase.subtotal }}</td>
                     <td></td>
                 </tr>
                 <tr class="table-success">
@@ -215,12 +290,12 @@
                     <td class="text-end fw-bold" id="totalDisplay">{{ purchase.total }}</td>
                     <td></td>
                 </tr>
-                <tr class="table-warning {% if purchase.doc_kind != 'hire' %}d-none{% endif %}" id="whtRow">
+                <tr class="table-warning {% if not purchase.uses_wht %}d-none{% endif %}" id="whtRow">
                     <td colspan="5" class="text-end">ภาษีหัก ณ ที่จ่าย</td>
                     <td class="text-end text-danger" id="whtDisplay">{{ purchase.withholding_tax|default:'0.00' }}</td>
                     <td></td>
                 </tr>
-                <tr class="table-info {% if purchase.doc_kind != 'hire' %}d-none{% endif %}" id="netPayRow">
+                <tr class="table-info {% if not purchase.uses_wht %}d-none{% endif %}" id="netPayRow">
                     <td colspan="5" class="text-end fw-bold">จ่ายสุทธิ</td>
                     <td class="text-end fw-bold" id="netPayDisplay">{{ purchase.net_payable }}</td>
                     <td></td>
@@ -233,6 +308,98 @@
             <button type="submit" class="btn btn-primary">💾 บันทึกการแก้ไข</button>
         </div>
     </form>
+</div>
+
+<div class="modal fade" id="addSupplierModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold">🏭 เพิ่มผู้จำหน่าย (คู่ค้า)</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body px-4 py-3">
+                <form method="post" id="add-supplier-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_supplier">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">ชื่อผู้จำหน่าย / บริษัท <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">เลขประจำตัวผู้เสียภาษี</label>
+                            <input type="text" name="tax_id" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">เบอร์โทรศัพท์</label>
+                            <input type="text" name="phone" class="form-control">
+                        </div>
+                        {% include 'accounting/_contact_branch_fields.html' %}
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">เครดิต (วัน)</label>
+                            <input type="number" name="credit_days" class="form-control" value="30" min="0">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">ที่อยู่</label>
+                            <textarea name="address" class="form-control" rows="3"></textarea>
+                        </div>
+                        {% include 'accounting/_contact_extra_fields.html' %}
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-success px-4" form="add-supplier-form">✅ เพิ่มผู้จำหน่าย</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addProductModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">➕ เพิ่มสินค้า</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form method="post" id="purchase-add-product-form" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_product">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">ประเภท</label>
+                            {{ product_form.product_type }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">รหัสสินค้า <span class="text-danger">*</span></label>
+                            {{ product_form.code }}
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold">ชื่อสินค้า <span class="text-danger">*</span></label>
+                            {{ product_form.name }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">หน่วย</label>
+                            {{ product_form.unit }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">ต้นทุน (บาท)</label>
+                            {{ product_form.cost }}
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">ราคาขาย (บาท)</label>
+                            {{ product_form.price }}
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-primary px-4" form="purchase-add-product-form">➕ เพิ่มสินค้า</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -248,18 +415,42 @@
         selectEl.value = unitValue;
     }
 
+    function round2(n) {
+        return Math.round((Number(n) || 0) * 100) / 100;
+    }
+
+    function fmtMoney(n) {
+        return round2(n).toLocaleString('th-TH', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        });
+    }
+
+    const PURCHASE_VAT_RATE = Number('{{ vat_rate_percent|default:7 }}') / 100;
+
     function rowTotal(row) {
         const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
         const cost = parseFloat(row.querySelector('.cost-input').value) || 0;
-        return qty * cost;
+        return round2(qty * cost);
+    }
+
+    function syncPaymentUi() {
+        const typeEl = document.getElementById('paymentType');
+        const isCredit = !typeEl || typeEl.value === 'credit';
+        document.getElementById('cashAccountWrap')?.classList.toggle('d-none', isCredit);
+        document.getElementById('paymentProofWrap')?.classList.toggle('d-none', isCredit);
+    }
+
+    function isWhtDocKind(value) {
+        return value === 'hire' || value === 'service';
     }
 
     function computeWht(baseSubtotal) {
         const docKind = document.getElementById('purchaseDocKind');
-        if (!docKind || docKind.value !== 'hire') return 0;
+        if (!docKind || !isWhtDocKind(docKind.value)) return 0;
         const choice = (document.getElementById('wht_rate_choice') || {}).value || '';
         if (choice === 'amount') {
-            return parseFloat((document.getElementById('wht_amount') || {}).value) || 0;
+            return round2((document.getElementById('wht_amount') || {}).value);
         }
         let rate = 0;
         if (choice === 'custom') {
@@ -267,11 +458,11 @@
         } else if (choice) {
             rate = parseFloat(choice) || 0;
         }
-        return baseSubtotal * rate / 100;
+        return round2(baseSubtotal * rate / 100);
     }
 
     function syncDocKindUi() {
-        const isHire = document.getElementById('purchaseDocKind')?.value === 'hire';
+        const isHire = isWhtDocKind(document.getElementById('purchaseDocKind')?.value);
         const whtSection = document.getElementById('purchaseWhtSection');
         const useWht = document.getElementById('use_wht');
         if (whtSection) whtSection.style.display = isHire ? '' : 'none';
@@ -290,24 +481,46 @@
         let subtotal = 0;
         document.querySelectorAll('.item-row').forEach(row => {
             const t = rowTotal(row);
-            row.querySelector('.row-total').textContent = t.toFixed(2);
-            subtotal += t;
+            row.querySelector('.row-total').textContent = fmtMoney(t);
+            subtotal = round2(subtotal + t);
         });
         const useVat = document.getElementById('useVat').checked;
-        const vat = useVat ? subtotal * 0.07 : 0;
-        const total = subtotal + vat;
-        const wht = computeWht(subtotal);
-        const isHire = document.getElementById('purchaseDocKind')?.value === 'hire';
-        document.getElementById('subtotalDisplay').textContent = subtotal.toFixed(2);
-        document.getElementById('vatDisplay').textContent = vat.toFixed(2);
-        document.getElementById('totalDisplay').textContent = total.toFixed(2);
+        const inclusive = (document.getElementById('vatType') || {}).value === 'inclusive';
+        let vat = 0;
+        let total = subtotal;
+        let grossPrice = 0;
+        let baseForWht = subtotal;
+        const grossRow = document.getElementById('grossPriceRow');
+        if (useVat && PURCHASE_VAT_RATE > 0) {
+            if (inclusive) {
+                total = subtotal;
+                vat = round2(total * PURCHASE_VAT_RATE / (1 + PURCHASE_VAT_RATE));
+                grossPrice = round2(total - vat);
+                baseForWht = grossPrice;
+                grossRow?.classList.remove('d-none');
+            } else {
+                vat = round2(subtotal * PURCHASE_VAT_RATE);
+                total = round2(subtotal + vat);
+                grossRow?.classList.add('d-none');
+            }
+        } else {
+            grossRow?.classList.add('d-none');
+        }
+        const wht = computeWht(baseForWht);
+        const isHire = isWhtDocKind(document.getElementById('purchaseDocKind')?.value);
+        document.getElementById('subtotalDisplay').textContent = fmtMoney(inclusive && useVat ? total : subtotal);
+        document.getElementById('vatDisplay').textContent = fmtMoney(vat);
+        document.getElementById('totalDisplay').textContent = fmtMoney(total);
+        if (inclusive && useVat && document.getElementById('grossPriceDisplay')) {
+            document.getElementById('grossPriceDisplay').textContent = fmtMoney(grossPrice);
+        }
         const whtRow = document.getElementById('whtRow');
         const netPayRow = document.getElementById('netPayRow');
         if (whtRow && netPayRow) {
             whtRow.classList.toggle('d-none', !isHire);
             netPayRow.classList.toggle('d-none', !isHire);
-            document.getElementById('whtDisplay').textContent = (-wht).toFixed(2);
-            document.getElementById('netPayDisplay').textContent = (total - wht).toFixed(2);
+            document.getElementById('whtDisplay').textContent = fmtMoney(-wht);
+            document.getElementById('netPayDisplay').textContent = fmtMoney(round2(total - wht));
         }
     }
 
@@ -354,11 +567,20 @@
     });
 
     document.getElementById('useVat').addEventListener('change', recalc);
+    document.getElementById('vatType')?.addEventListener('change', recalc);
+    document.getElementById('paymentType')?.addEventListener('change', syncPaymentUi);
     document.getElementById('purchaseDocKind')?.addEventListener('change', syncDocKindUi);
     document.getElementById('wht_rate_choice')?.addEventListener('change', syncDocKindUi);
     document.getElementById('wht_rate')?.addEventListener('input', recalc);
     document.getElementById('wht_amount')?.addEventListener('input', recalc);
+    syncPaymentUi();
     syncDocKindUi();
+    {% if open_supplier_modal %}
+    new bootstrap.Modal(document.getElementById('addSupplierModal')).show();
+    {% endif %}
+    {% if open_product_modal %}
+    new bootstrap.Modal(document.getElementById('addProductModal')).show();
+    {% endif %}
 })();
 
 (function setupPrintPurchaseModal() {
