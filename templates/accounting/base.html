@@ -40,6 +40,28 @@
             -webkit-overflow-scrolling: touch;
             transition: flex-basis .25s ease, width .25s ease, max-width .25s ease, opacity .2s ease;
         }
+        .sidebar-footer {
+            margin-top: .5rem;
+            padding-top: .75rem;
+            border-top: 1px solid rgba(255,255,255,.22);
+        }
+        .sidebar-support-link {
+            display: block;
+            text-align: center;
+            border-radius: .75rem;
+            padding: .55rem .7rem;
+            margin-bottom: .7rem;
+            background: rgba(255,193,7,.22);
+            color: var(--app-sidebar-text);
+            font-weight: 600;
+            text-decoration: none;
+            border: 1px solid rgba(255,255,255,.28);
+        }
+        .sidebar-support-link:hover,
+        .sidebar-support-link.active {
+            background: rgba(255,193,7,.4);
+            color: var(--app-sidebar-text);
+        }
         html.sidebar-preload-collapsed .app-sidebar,
         .app-shell.sidebar-collapsed .app-sidebar {
             flex-basis: 0;
@@ -549,11 +571,18 @@
                     </div>
                 </div>
             </nav>
-            <hr class="border-secondary my-2">
-            {% if user.is_authenticated %}
-            <div class="mb-2 small text-white-50">{{ user.username }}</div>
-            {% endif %}
-            <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm w-100">{% ui "common.logout" %}</a>
+            <div class="sidebar-footer">
+                {% if current_tenant %}
+                <a href="{% tenant_url 'accounting:support_feedback' %}"
+                   class="sidebar-support-link {% if section == 'support' %}active{% endif %}">
+                    {% ui "nav.support_feedback" %}
+                </a>
+                {% endif %}
+                {% if user.is_authenticated %}
+                <div class="mb-2 small text-white-50">{{ user.username }}</div>
+                {% endif %}
+                <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm w-100">{% ui "common.logout" %}</a>
+            </div>
         </aside>
         <div class="app-main">
             <div class="app-topbar">

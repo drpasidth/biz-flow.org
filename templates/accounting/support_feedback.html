@@ -1,0 +1,35 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-3">
+    <div>
+        <h1 class="mb-0">💬 สอบถามข้อมูล หรือแจ้งปัญหาการใช้งาน</h1>
+        <small class="text-muted">ส่งข้อความถึงผู้พัฒนา (Superuser) — กรุณาระบุชื่อ เบอร์โทร และรายละเอียด</small>
+    </div>
+</div>
+
+<div class="card panel p-4" style="max-width: 720px;">
+    <form method="post">
+        {% csrf_token %}
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="id_support_name">ชื่อ <span class="text-danger">*</span></label>
+            <input type="text" id="id_support_name" name="name" class="form-control"
+                   value="{{ form.name }}" maxlength="120" required autocomplete="name">
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="id_support_phone">เบอร์โทร <span class="text-danger">*</span></label>
+            <input type="tel" id="id_support_phone" name="phone" class="form-control"
+                   value="{{ form.phone }}" maxlength="40" required autocomplete="tel"
+                   placeholder="เช่น 081-234-5678">
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-semibold" for="id_support_message">ปัญหา / ข้อเสนอแนะ <span class="text-danger">*</span></label>
+            <textarea id="id_support_message" name="message" class="form-control" rows="7"
+                      maxlength="4000" required placeholder="อธิบายปัญหาที่พบ หรือข้อเสนอแนะในการใช้งาน">{{ form.message }}</textarea>
+            <div class="form-text">อย่างน้อย 5 ตัวอักษร · ระบบจะแนบชื่อบริษัทและรหัส Tenant ให้ผู้พัฒนาอัตโนมัติ</div>
+        </div>
+        <button type="submit" class="btn btn-primary">ส่งข้อความ</button>
+    </form>
+</div>
+{% endblock %}

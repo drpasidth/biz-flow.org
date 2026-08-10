@@ -103,6 +103,7 @@ FILES = [
     'templates/accounting/wht_reports.html',
     'templates/accounting/base.html',
     'templates/accounting/journals.html',
+    'templates/accounting/auto_journal.html',
     'templates/accounting/reports.html',
     'accounting/templatetags/accounting_extras.py',
     'templates/accounting/_receipt_print_copy.html',

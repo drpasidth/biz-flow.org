@@ -199,6 +199,7 @@ EXEMPT_URL_NAMES = {
     'accounting:set_language',
     'accounting:document_download',
     'accounting:document_file_download',
+    'accounting:support_feedback',
     'accounting:package_renew',
     'accounting:package_payment',
     'accounting:package_payment_slip',

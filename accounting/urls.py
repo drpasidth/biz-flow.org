@@ -8,6 +8,7 @@ from . import activity_log_views
 from . import audit_trail_views
 from . import package_renewal_views
 from . import package_payment_views
+from . import contact_views
 
 app_name = 'accounting'
 
@@ -37,6 +38,7 @@ urlpatterns = [
     path('activity-log/', activity_log_views.activity_log_view, name='activity_log'),
     path('audit-trail/', audit_trail_views.audit_trail_view, name='audit_trail'),
     path('set-language/', views.set_language_view, name='set_language'),
+    path('support/', contact_views.tenant_support_view, name='support_feedback'),
     path('accounts/', views.accounts_view, name='accounts'),
     path('accounts/import-template.xlsx', views.export_chart_of_accounts_template_view, name='export_chart_of_accounts_template'),
     path('accounts/export.xlsx', views.export_chart_of_accounts_view, name='export_chart_of_accounts'),

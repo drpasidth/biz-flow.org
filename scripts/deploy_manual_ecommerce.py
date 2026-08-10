@@ -15,9 +15,12 @@ SERVICE = 'gunicorn-accounting_ecommerce.service'
 FILES = [
     'manual_accounting.html',
     'BizFlow_User_Manual_Detailed.docx',
+    'BizFlow_คู่มือการใช้งาน_ละเอียด.docx',
+    'static/brochure/biz-flow-infographic.html',
     'accounting/views.py',
     'accounting/urls.py',
     'accounting/permissions.py',
+    'accounting/middleware.py',
     'templates/accounting/base.html',
 ]
 
@@ -41,6 +44,7 @@ def main():
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     print(f'Connecting {HOST}...')
     ssh.connect(HOST, username=USER, password=PASSWORD, timeout=60)
+    run(ssh, f'mkdir -p {REMOTE}/static/brochure {REMOTE}/assets')
     with SCPClient(ssh.get_transport(), socket_timeout=300) as scp:
         for rel in FILES:
             local = LOCAL / rel
@@ -50,9 +54,12 @@ def main():
             remote = f'{REMOTE}/{rel.replace(chr(92), "/")}'
             print('Upload', rel, f'({local.stat().st_size} bytes)')
             scp.put(str(local), remote)
-    run(ssh, f'chown -R www-data:www-data {REMOTE}/manual_accounting.html {REMOTE}/BizFlow_User_Manual_Detailed.docx {REMOTE}/accounting {REMOTE}/templates')
+    run(ssh, f'chown -R www-data:www-data {REMOTE}/manual_accounting.html {REMOTE}/BizFlow_User_Manual_Detailed.docx {REMOTE}/accounting {REMOTE}/templates {REMOTE}/static')
+    run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py collectstatic --noinput', timeout=180)
+    run(ssh, f'chown -R www-data:www-data {REMOTE}/staticfiles')
     run(ssh, f'systemctl restart {SERVICE} && systemctl is-active {SERVICE}')
     run(ssh, 'sleep 2; curl -sI -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:3014/')
+    run(ssh, 'curl -sI -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:3014/manual-accounting.html')
     run(ssh, 'curl -sI -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:3014/manual-accounting.docx')
     ssh.close()
     print('\nDONE')

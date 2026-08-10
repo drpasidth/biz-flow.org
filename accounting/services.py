@@ -279,7 +279,7 @@ def copy_related_attachments_to_journal(journal):
 
 
 @transaction.atomic
-def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False):
+def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False, force_virtual=False):
     """
     Create a journal entry.
 
@@ -287,6 +287,8 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
     virtual journal book (is_posted=False) until a tenant admin / superuser Posts
     them. When the setting is off, entries hit the real GL immediately.
     Year-end and reverse entries are always posted immediately.
+    Pass ``force_virtual=True`` to stage in the virtual book even if the setting is off
+    (used by auto journal / quick entry).
     """
     from django.utils import timezone
     from .models import Account, FiscalYear, JobOrder
@@ -297,7 +299,9 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
         raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถบันทึกรายการเพิ่มได้')
 
     immediate = force_posted or (ref_type in IMMEDIATE_JOURNAL_REF_TYPES)
-    if not immediate and not is_virtual_journal_enabled(tenant):
+    if force_virtual and not force_posted and ref_type not in IMMEDIATE_JOURNAL_REF_TYPES:
+        immediate = False
+    elif not immediate and not is_virtual_journal_enabled(tenant):
         immediate = True
     prefix = 'JV' if immediate else 'VJ'
     entry_no = next_no(prefix, Journal, 'entry_no', tenant)

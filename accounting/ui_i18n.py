@@ -88,6 +88,7 @@ MESSAGES = {
     'nav.dbd_xbrl': {'th': '📦 XBRL (DBD)', 'en': '📦 XBRL (DBD)'},
     'nav.job_cost_report': {'th': '🏭 กำไรต่องาน', 'en': '🏭 Job Profitability'},
     'nav.manual': {'th': '📘 คู่มือการใช้งาน', 'en': '📘 User Manual'},
+    'nav.support_feedback': {'th': '💬 สอบถาม / แจ้งปัญหา', 'en': '💬 Ask / Report issue'},
     'nav.doc_download': {'th': '⬇️ Download Document', 'en': '⬇️ Download Document'},
     'nav.doc_upload': {'th': '⬆️ Upload Document', 'en': '⬆️ Upload Document'},
     'nav.app_version': {'th': '🏷️ App Version', 'en': '🏷️ App Version'},

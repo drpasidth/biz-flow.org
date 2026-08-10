@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from .mail_notify import notify_admin_contact_message
@@ -82,6 +83,82 @@ def contact_view(request):
         'section': 'contact',
     })
     return render(request, 'accounting/contact.html', ctx)
+
+
+def _support_reply_email(user, company, tenant):
+    user_email = (getattr(user, 'email', '') or '').strip()
+    if '@' in user_email:
+        return user_email
+    company_email = (getattr(company, 'email', '') or '').strip() if company else ''
+    if '@' in company_email:
+        return company_email
+    return f'noreply@{tenant.slug}.invalid'
+
+
+@require_http_methods(['GET', 'POST'])
+def tenant_support_view(request):
+    """In-app inquiry / issue report → superuser ContactMessage inbox."""
+    tenant = getattr(request, 'tenant', None)
+    if not tenant:
+        return redirect('home')
+    if not getattr(request.user, 'is_authenticated', False):
+        return redirect(f'/login/?next=/{tenant.slug}/support/')
+
+    user = request.user
+    company = getattr(tenant, 'company_setting', None)
+    default_name = (user.get_full_name() or '').strip() or user.username
+    default_phone = (getattr(company, 'phone', '') or '').strip() if company else ''
+    form_data = {
+        'name': default_name,
+        'phone': default_phone,
+        'message': '',
+    }
+
+    if request.method == 'POST':
+        form_data = {
+            'name': (request.POST.get('name') or '').strip()[:120],
+            'phone': (request.POST.get('phone') or '').strip()[:40],
+            'message': (request.POST.get('message') or '').strip()[:4000],
+        }
+        errors = []
+        if not form_data['name']:
+            errors.append('กรุณาระบุชื่อ')
+        if not form_data['phone']:
+            errors.append('กรุณาระบุเบอร์โทร')
+        if not form_data['message'] or len(form_data['message']) < 5:
+            errors.append('กรุณาระบุปัญหาหรือข้อเสนอแนะอย่างน้อย 5 ตัวอักษร')
+
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+        else:
+            company_name = ((getattr(company, 'company_name', '') or '').strip() if company else '') or tenant.name
+            extra = (
+                f'บริษัท: {company_name}\n'
+                f'Tenant: {tenant.slug}\n'
+                f'ผู้ใช้ระบบ: {user.username}\n'
+                f'ชื่อ: {form_data["name"]}\n'
+                f'โทร: {form_data["phone"]}\n\n'
+                f'{form_data["message"]}'
+            )
+            notify_admin_contact_message(
+                name=form_data['name'],
+                email=_support_reply_email(user, company, tenant),
+                phone=form_data['phone'],
+                subject=f'แจ้งปัญหาการใช้งาน — {company_name}',
+                message=extra,
+                request=request,
+            )
+            messages.success(
+                request,
+                'ส่งข้อความถึงผู้พัฒนาเรียบร้อยแล้ว — ทีมงานจะติดต่อกลับทางเบอร์โทรที่ระบุ',
+            )
+            return redirect(f'/{tenant.slug}{reverse("accounting:support_feedback")}')
+
+    return render(request, 'accounting/support_feedback.html', {
+        'section': 'support',
+        'form': form_data,
+    })
 
 
 @login_required

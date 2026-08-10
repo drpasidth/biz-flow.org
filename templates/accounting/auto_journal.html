@@ -18,11 +18,14 @@
                 <h5 class="mb-0">ป้อนรายการข้างเดียว</h5>
             </div>
             <div class="card-body p-4">
-                <form method="post" id="auto-journal-form">
+                <form method="post" id="auto-journal-form" enctype="multipart/form-data">
                     {% csrf_token %}
                     {% if form.errors %}
                     <div class="alert alert-danger alert-dismissible fade show" role="alert">
                         กรุณาตรวจสอบข้อมูลที่กรอก
+                        {% for field, errs in form.errors.items %}
+                            <div class="small">{{ field }}: {{ errs|striptags }}</div>
+                        {% endfor %}
                         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                     </div>
                     {% endif %}
@@ -39,6 +42,7 @@
                                 </button>
                             </div>
                             {{ form.amount }}
+                            <div class="form-text">ถ้ามี VAT กรอกยอดตามรูปแบบแยก/รวม VAT ของบัญชีรายการ (ค่าใช้จ่ายหรือรายได้)</div>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label fw-semibold" for="id_cash_account">📒 บัญชีรายการ</label>
@@ -47,6 +51,7 @@
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="id_entry_side">↕ ด้านที่ลง</label>
                             {{ form.entry_side }}
+                            <div class="form-text">ระบบตั้งให้อัตโนมัติตามประเภทบัญชี</div>
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold" for="id_description">✏️ คำอธิบาย</label>
@@ -55,18 +60,80 @@
                         <div class="col-12">
                             <label class="form-label fw-semibold" for="id_offset_account">🔄 บัญชีคู่ (ออฟเซ็ต)</label>
                             {{ form.offset_account }}
+                            <div class="form-text">เช่น เงินสด / ธนาคาร / เจ้าหนี้ — ระบบตั้งด้านที่ลงให้อัตโนมัติ</div>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                {{ form.use_vat }}
+                                <label class="form-check-label fw-semibold" for="id_use_vat">มีภาษีมูลค่าเพิ่ม (VAT)</label>
+                            </div>
+                        </div>
+                        <div class="col-12" id="vatFieldsWrap" style="display:none;">
+                            <div class="card border-primary-subtle bg-light">
+                                <div class="card-body py-3">
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold" for="id_vat_type">รูปแบบ VAT</label>
+                                            {{ form.vat_type }}
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold" for="id_vat_account">บัญชีคู่ — ภาษีมูลค่าเพิ่ม</label>
+                                            {{ form.vat_account }}
+                                            <div class="form-text">ภาษีซื้อ (เดบิต) หรือ ภาษีขาย (เครดิต) — ระบบตั้งด้านให้อัตโนมัติ · อัตรา {{ vat_rate_percent }}%</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                {{ form.use_wht }}
+                                <label class="form-check-label fw-semibold" for="id_use_wht">มีหักภาษี ณ ที่จ่าย</label>
+                            </div>
+                        </div>
+                        <div class="col-12" id="whtFieldsWrap" style="display:none;">
+                            <div class="card border-warning bg-light">
+                                <div class="card-body py-3">
+                                    <div class="row g-3 align-items-end">
+                                        <div class="col-md-4">
+                                            <label class="form-label fw-semibold" for="id_wht_rate_choice">อัตราหัก ณ ที่จ่าย</label>
+                                            {{ form.wht_rate_choice }}
+                                        </div>
+                                        <div class="col-md-3" id="whtRateCustomWrap" style="display:none;">
+                                            <label class="form-label" for="id_wht_rate">อัตรา (%)</label>
+                                            {{ form.wht_rate }}
+                                        </div>
+                                        <div class="col-md-3" id="whtAmountCustomWrap" style="display:none;">
+                                            <label class="form-label" for="id_wht_amount">จำนวนเงินหัก (บาท)</label>
+                                            {{ form.wht_amount }}
+                                        </div>
+                                        <div class="col-md-5">
+                                            <label class="form-label fw-semibold" for="id_wht_account">บัญชีคู่ — หัก ณ ที่จ่าย</label>
+                                            {{ form.wht_account }}
+                                            <div class="form-text">ค้างจ่าย (เครดิต) หรือ รอเครดิต (เดบิต) — ระบบตั้งด้านให้อัตโนมัติ</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="attachment_1">📎 แนบไฟล์ 1 — ใบเสร็จ / ใบกำกับ</label>
+                            <input type="file" name="attachments" id="attachment_1" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" for="attachment_2">📎 แนบไฟล์ 2 — ใบสั่งซื้อ / ใบแจ้งหนี้</label>
+                            <input type="file" name="attachments" id="attachment_2" class="form-control" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf">
+                            <div class="form-text">สูงสุด 2 ไฟล์ · PDF / JPG / PNG · ไม่เกิน 10 MB ต่อไฟล์</div>
                         </div>
                     </div>
                     <hr class="my-4">
                     <div class="d-flex justify-content-end gap-2">
                         <a href="{% tenant_url 'accounting:auto_journal' %}" class="btn btn-outline-secondary">รีเซ็ต</a>
-                        <button type="submit" class="btn btn-primary px-5">
+                        <button type="button" id="previewAutoJournalBtn" class="btn btn-primary px-5">
                             <span>⚡ ดูตัวอย่าง &amp; ยืนยัน</span>
                         </button>
                     </div>
-                    {% if preview %}
-                        <input type="hidden" name="confirm" value="yes">
-                    {% endif %}
+                    <input type="hidden" name="confirm" id="autoJournalConfirm" value="">
                 </form>
             </div>
         </div>
@@ -81,10 +148,11 @@
             </div>
             <div class="card-body p-3 small text-muted">
                 <ol class="mb-0 ps-3">
-                    <li class="mb-2">เลือก <strong>บัญชีรายการ</strong> และ <strong>บัญชีคู่</strong></li>
-                    <li class="mb-2">ระบบจะตั้งค่า <strong>ด้านที่ลง</strong> ตามประเภทบัญชีให้อัตโนมัติ</li>
-                    <li class="mb-2">กรอก <strong>จำนวนเงิน</strong> และ <strong>คำอธิบาย</strong></li>
-                    <li>ตรวจตัวอย่างรายการเดบิต/เครดิต แล้วกดยืนยัน</li>
+                    <li class="mb-2">เลือก <strong>บัญชีรายการ</strong> และ <strong>บัญชีคู่</strong> — ระบบตั้งด้านเดบิต/เครดิตให้อัตโนมัติ</li>
+                    <li class="mb-2">ถ้ามี <strong>VAT</strong> หรือ <strong>หัก ณ ที่จ่าย</strong> ให้เปิดสวิตช์ แล้วเลือกบัญชีคู่เพิ่ม (ภาษีซื้อ/ขาย, ภาษีหัก ณ ที่จ่าย)</li>
+                    <li class="mb-2">หัก ณ ที่จ่าย: เลือกอัตราจาก dropdown (1 / 2 / 3 / 5 / 15% หรือกำหนดเอง)</li>
+                    <li class="mb-2">แนบไฟล์ได้สูงสุด 2 ไฟล์ เช่น ใบเสร็จ ใบกำกับ ใบสั่งซื้อ ใบแจ้งหนี้</li>
+                    <li>ตรวจตัวอย่างรายการเดบิต/เครดิต แล้วกดยืนยัน — <strong>ลงสมุดรายวันเสมือนก่อน</strong> ค่อย Post เป็นสมุดจริง</li>
                 </ol>
             </div>
         </div>
@@ -188,98 +256,93 @@
     </div>
 </div>
 
-{% if preview %}
 <div class="modal fade" id="confirmAutoJournalModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header" style="background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-bottom:2px solid #16a34a;">
                 <h5 class="modal-title text-success">✅ ยืนยันการลงบัญชี</h5>
-                <a href="{% tenant_url 'accounting:auto_journal' %}" class="btn-close"></a>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <div class="row g-3 mb-4">
+                <div class="row g-3 mb-3">
                     <div class="col-sm-4">
                         <div class="card bg-light text-center p-3">
                             <div class="text-muted small">วันที่</div>
-                            <div class="fw-bold">{{ preview.jdate|date:"d/m/Y" }}</div>
+                            <div class="fw-bold" id="previewJdate">-</div>
                         </div>
                     </div>
                     <div class="col-sm-4">
                         <div class="card bg-light text-center p-3">
-                            <div class="text-muted small">จำนวนเงิน</div>
-                            <div class="fw-bold text-primary fs-5">{{ preview.amount|currency }}</div>
+                            <div class="text-muted small">ยอดสุทธิ / รวม VAT</div>
+                            <div class="fw-bold text-primary fs-5" id="previewNet">-</div>
                         </div>
                     </div>
                     <div class="col-sm-4">
                         <div class="card bg-light text-center p-3">
                             <div class="text-muted small">คำอธิบาย</div>
-                            <div class="fw-bold small">{{ preview.description }}</div>
+                            <div class="fw-bold small" id="previewDescription">-</div>
                         </div>
                     </div>
                 </div>
+                <div class="small text-muted mb-2" id="previewTaxSummary"></div>
                 <h6 class="mb-2">รายการบัญชี</h6>
                 <table class="table table-bordered align-middle mb-0">
                     <thead class="table-light">
                         <tr><th>บัญชี</th><th class="text-end">เดบิต</th><th class="text-end">เครดิต</th></tr>
                     </thead>
-                    <tbody>
-                    {% for line in preview.lines %}
-                        <tr>
-                            <td>{{ line.account.code }} — {{ line.account.name }}</td>
-                            <td class="text-end {% if line.debit > 0 %}text-primary fw-bold{% else %}text-muted{% endif %}">{{ line.debit|currency }}</td>
-                            <td class="text-end {% if line.credit > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ line.credit|currency }}</td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
+                    <tbody id="previewLinesBody"></tbody>
                 </table>
             </div>
             <div class="modal-footer">
-                <a href="{% tenant_url 'accounting:auto_journal' %}" class="btn btn-outline-secondary">ยกเลิก</a>
-                <form method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="jdate" value="{{ preview.jdate|date:'Y-m-d' }}">
-                    <input type="hidden" name="cash_account" value="{{ preview.source_account.pk }}">
-                    <input type="hidden" name="entry_side" value="{{ preview.entry_side }}">
-                    <input type="hidden" name="offset_account" value="{{ preview.offset_account.pk }}">
-                    <input type="hidden" name="amount" value="{{ preview.amount }}">
-                    <input type="hidden" name="description" value="{{ preview.description }}">
-                    <input type="hidden" name="confirm" value="yes">
-                    <button type="submit" class="btn btn-success px-4">✅ ยืนยันการบันทึก</button>
-                </form>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="button" class="btn btn-success px-4" id="confirmAutoJournalBtn">✅ ยืนยันลงสมุดเสมือน</button>
             </div>
         </div>
     </div>
 </div>
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const modalElement = document.getElementById('confirmAutoJournalModal');
-        if (modalElement) { new bootstrap.Modal(modalElement).show(); }
-    });
-</script>
-{% endif %}
 {{ auto_journal_account_rules|json_script:"autoJournalAccountRules" }}
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const form = document.getElementById('auto-journal-form');
         const accountSelect = document.getElementById('id_cash_account');
         const amountInput = document.getElementById('id_amount');
         const entrySideSelect = document.getElementById('id_entry_side');
         const descriptionInput = document.getElementById('id_description');
         const offsetAccountSelect = document.getElementById('id_offset_account');
+        const vatAccountSelect = document.getElementById('id_vat_account');
+        const whtAccountSelect = document.getElementById('id_wht_account');
+        const useVat = document.getElementById('id_use_vat');
+        const useWht = document.getElementById('id_use_wht');
+        const vatWrap = document.getElementById('vatFieldsWrap');
+        const whtWrap = document.getElementById('whtFieldsWrap');
+        const whtChoice = document.getElementById('id_wht_rate_choice');
+        const whtRateWrap = document.getElementById('whtRateCustomWrap');
+        const whtAmountWrap = document.getElementById('whtAmountCustomWrap');
         const assetButton = document.getElementById('assetDepButton');
+        const confirmField = document.getElementById('autoJournalConfirm');
+        const previewBtn = document.getElementById('previewAutoJournalBtn');
+        const confirmBtn = document.getElementById('confirmAutoJournalBtn');
         const accumulatedDepreciationAccountId = "{{ accumulated_depreciation_account.id|default:'' }}";
+        const vatInputId = "{{ vat_input_account_id|default:'' }}";
+        const vatOutputId = "{{ vat_output_account_id|default:'' }}";
+        const whtPayableId = "{{ wht_payable_account_id|default:'' }}";
+        const whtReceivableId = "{{ wht_receivable_account_id|default:'' }}";
         const accountRulesElement = document.getElementById('autoJournalAccountRules');
         const accountRules = accountRulesElement ? JSON.parse(accountRulesElement.textContent) : {};
+        const previewModalEl = document.getElementById('confirmAutoJournalModal');
+        const previewModal = previewModalEl ? new bootstrap.Modal(previewModalEl) : null;
 
         function initAccountSelect(selectEl, placeholderText) {
             if (!selectEl || typeof TomSelect === 'undefined' || selectEl.tomselect) { return; }
             new TomSelect(selectEl, {
                 create: false,
                 maxItems: 1,
-                maxOptions: 60,
+                maxOptions: 80,
                 searchField: ['text'],
                 sortField: { field: 'text', direction: 'asc' },
                 placeholder: placeholderText,
+                allowEmptyOption: true,
                 render: {
                     no_results: function () {
                         return '<div class="no-results">ไม่พบบัญชีที่ตรงกับคำค้น</div>';
@@ -289,6 +352,15 @@
                     selectEl.dispatchEvent(new Event('change', { bubbles: true }));
                 },
             });
+        }
+
+        function setSelectValue(selectEl, value) {
+            if (!selectEl || !value) { return; }
+            if (selectEl.tomselect) {
+                selectEl.tomselect.setValue(String(value), true);
+            } else {
+                selectEl.value = String(value);
+            }
         }
 
         function defaultEntrySide(source, offset) {
@@ -307,11 +379,40 @@
             return source.defaultSide || source.normal || 'debit';
         }
 
+        function isRevenueLike(source) {
+            return !!(source && source.type === 'revenue');
+        }
+
         function updateEntrySideDefault() {
             if (!accountSelect || !entrySideSelect) { return; }
             const source = accountRules[accountSelect.value];
             const offset = offsetAccountSelect ? accountRules[offsetAccountSelect.value] : null;
             entrySideSelect.value = defaultEntrySide(source, offset);
+            suggestTaxAccounts();
+        }
+
+        function suggestTaxAccounts() {
+            const source = accountSelect ? accountRules[accountSelect.value] : null;
+            const revenue = isRevenueLike(source);
+            if (useVat && useVat.checked) {
+                setSelectValue(vatAccountSelect, revenue ? vatOutputId : vatInputId);
+            }
+            if (useWht && useWht.checked) {
+                setSelectValue(whtAccountSelect, revenue ? whtReceivableId : whtPayableId);
+            }
+        }
+
+        function toggleVatWht() {
+            if (vatWrap) vatWrap.style.display = (useVat && useVat.checked) ? '' : 'none';
+            if (whtWrap) whtWrap.style.display = (useWht && useWht.checked) ? '' : 'none';
+            toggleWhtRateInputs();
+            suggestTaxAccounts();
+        }
+
+        function toggleWhtRateInputs() {
+            const choice = (whtChoice && whtChoice.value) || '';
+            if (whtRateWrap) whtRateWrap.style.display = choice === 'custom' ? '' : 'none';
+            if (whtAmountWrap) whtAmountWrap.style.display = choice === 'amount' ? '' : 'none';
         }
 
         function updateAssetButtonVisibility() {
@@ -321,17 +422,33 @@
             assetButton.classList.toggle('d-none', !isDepreciationAccount);
         }
 
+        function formatMoney(value) {
+            const num = Number(value || 0);
+            return num.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function formatDate(iso) {
+            if (!iso) return '-';
+            const parts = String(iso).split('-');
+            if (parts.length !== 3) return iso;
+            return parts[2] + '/' + parts[1] + '/' + parts[0];
+        }
+
+        function countAttachments() {
+            let count = 0;
+            document.querySelectorAll('input[name="attachments"]').forEach(function (input) {
+                if (input.files && input.files.length) count += input.files.length;
+            });
+            return count;
+        }
+
         document.querySelectorAll('.use-asset-depreciation').forEach(function (button) {
             button.addEventListener('click', function () {
                 amountInput.value = button.dataset.amount;
                 descriptionInput.value = button.dataset.description;
                 entrySideSelect.value = 'debit';
                 if (accumulatedDepreciationAccountId && offsetAccountSelect) {
-                    if (offsetAccountSelect.tomselect) {
-                        offsetAccountSelect.tomselect.setValue(accumulatedDepreciationAccountId);
-                    } else {
-                        offsetAccountSelect.value = accumulatedDepreciationAccountId;
-                    }
+                    setSelectValue(offsetAccountSelect, accumulatedDepreciationAccountId);
                 }
                 const modalElement = document.getElementById('assetDepreciationModal');
                 const modal = bootstrap.Modal.getInstance(modalElement);
@@ -341,6 +458,8 @@
 
         initAccountSelect(accountSelect, 'พิมพ์ค้นหาบัญชีรายการ...');
         initAccountSelect(offsetAccountSelect, 'พิมพ์ค้นหาบัญชีคู่...');
+        initAccountSelect(vatAccountSelect, 'พิมพ์ค้นหาบัญชี VAT...');
+        initAccountSelect(whtAccountSelect, 'พิมพ์ค้นหาบัญชีหัก ณ ที่จ่าย...');
 
         if (accountSelect) {
             accountSelect.addEventListener('change', function () {
@@ -352,7 +471,70 @@
         if (offsetAccountSelect) {
             offsetAccountSelect.addEventListener('change', updateEntrySideDefault);
         }
+        if (useVat) useVat.addEventListener('change', toggleVatWht);
+        if (useWht) useWht.addEventListener('change', toggleVatWht);
+        if (whtChoice) whtChoice.addEventListener('change', toggleWhtRateInputs);
+        toggleVatWht();
         updateEntrySideDefault();
+
+        if (previewBtn && form) {
+            previewBtn.addEventListener('click', async function () {
+                if (countAttachments() > 2) {
+                    alert('แนบไฟล์ได้สูงสุด 2 ไฟล์');
+                    return;
+                }
+                confirmField.value = '';
+                const fd = new FormData(form);
+                fd.set('preview_only', '1');
+                fd.delete('confirm');
+                previewBtn.disabled = true;
+                try {
+                    const resp = await fetch(form.action || window.location.href, {
+                        method: 'POST',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        body: fd,
+                    });
+                    const data = await resp.json();
+                    if (!data.ok) {
+                        alert(data.error || 'ไม่สามารถสร้างตัวอย่างรายการได้');
+                        return;
+                    }
+                    document.getElementById('previewJdate').textContent = formatDate(data.jdate);
+                    document.getElementById('previewNet').textContent = formatMoney(data.net);
+                    document.getElementById('previewDescription').textContent = data.description || '-';
+                    const summaryBits = [];
+                    if (Number(data.base)) summaryBits.push('ก่อน VAT ' + formatMoney(data.base));
+                    if (Number(data.vat)) summaryBits.push('VAT ' + formatMoney(data.vat));
+                    if (Number(data.wht)) summaryBits.push('หัก ณ ที่จ่าย ' + formatMoney(data.wht));
+                    summaryBits.push('สุทธิ ' + formatMoney(data.net));
+                    document.getElementById('previewTaxSummary').textContent = summaryBits.join(' · ');
+                    const tbody = document.getElementById('previewLinesBody');
+                    tbody.innerHTML = '';
+                    (data.lines || []).forEach(function (line) {
+                        const tr = document.createElement('tr');
+                        const debit = Number(line.debit) || 0;
+                        const credit = Number(line.credit) || 0;
+                        tr.innerHTML =
+                            '<td>' + line.code + ' — ' + line.name + '</td>' +
+                            '<td class="text-end ' + (debit > 0 ? 'text-primary fw-bold' : 'text-muted') + '">' + formatMoney(line.debit) + '</td>' +
+                            '<td class="text-end ' + (credit > 0 ? 'text-danger fw-bold' : 'text-muted') + '">' + formatMoney(line.credit) + '</td>';
+                        tbody.appendChild(tr);
+                    });
+                    if (previewModal) previewModal.show();
+                } catch (err) {
+                    alert('ไม่สามารถสร้างตัวอย่างรายการได้');
+                } finally {
+                    previewBtn.disabled = false;
+                }
+            });
+        }
+
+        if (confirmBtn && form) {
+            confirmBtn.addEventListener('click', function () {
+                confirmField.value = 'yes';
+                form.submit();
+            });
+        }
     });
 </script>
 {% endblock %}

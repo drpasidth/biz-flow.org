@@ -7032,47 +7032,232 @@ def fixed_assets_view(request):
     return render(request, 'accounting/fixed_assets.html', context)
 
 
+def _auto_journal_wht_amount(cleaned, base_amount):
+    """Return withholding amount from auto-journal form (2dp)."""
+    if not cleaned.get('use_wht'):
+        return Decimal('0.00')
+    choice = (cleaned.get('wht_rate_choice') or '').strip()
+    if choice == 'amount':
+        return _money2(cleaned.get('wht_amount') or 0)
+    if choice == 'custom':
+        rate = cleaned.get('wht_rate')
+        if rate is None:
+            raise ValueError('กรุณาระบุอัตราหัก ณ ที่จ่าย')
+    elif choice:
+        try:
+            rate = Decimal(str(choice))
+        except (InvalidOperation, ValueError, TypeError):
+            raise ValueError('อัตราหัก ณ ที่จ่ายไม่ถูกต้อง')
+    else:
+        raise ValueError('กรุณาเลือกอัตราหัก ณ ที่จ่าย')
+    if rate <= 0:
+        raise ValueError('อัตราหัก ณ ที่จ่ายต้องมากกว่า 0')
+    return _money2(base_amount * rate / Decimal('100'))
+
+
+def _build_auto_journal_lines(tenant, cleaned):
+    """Build balanced journal lines for quick auto entry (VAT / WHT / offsets)."""
+    source = cleaned['cash_account']
+    offset = cleaned['offset_account']
+    vat_account = cleaned.get('vat_account') if cleaned.get('use_vat') else None
+    wht_account = cleaned.get('wht_account') if cleaned.get('use_wht') else None
+    entry_side = cleaned.get('entry_side') or auto_journal_account_side(source)
+    amount = _money2(cleaned['amount'])
+    vat_rate = get_tenant_vat_rate(tenant)
+    vat_type = (cleaned.get('vat_type') or 'exclusive').strip() or 'exclusive'
+    use_vat = bool(cleaned.get('use_vat') and vat_account)
+    use_wht = bool(cleaned.get('use_wht') and wht_account)
+
+    if use_vat and vat_rate > 0 and vat_type == 'inclusive':
+        base = _money2(amount / (Decimal('1') + vat_rate))
+        vat = _money2(amount - base)
+    elif use_vat and vat_rate > 0:
+        base = amount
+        vat = _money2(base * vat_rate)
+    else:
+        base = amount
+        vat = Decimal('0.00')
+
+    wht = _auto_journal_wht_amount(cleaned, base) if use_wht else Decimal('0.00')
+    if wht > (base + vat):
+        raise ValueError('ยอดหัก ณ ที่จ่ายเกินยอดรายการ')
+
+    description = cleaned['description']
+    lines = []
+
+    def add_line(account, debit=Decimal('0.00'), credit=Decimal('0.00')):
+        debit = _money2(debit)
+        credit = _money2(credit)
+        if debit <= 0 and credit <= 0:
+            return
+        lines.append({
+            'account': account,
+            'code': account.code,
+            'name': account.name,
+            'debit': debit,
+            'credit': credit,
+        })
+
+    if entry_side == 'credit':
+        add_line(source, credit=base)
+    else:
+        add_line(source, debit=base)
+
+    if vat > 0 and vat_account:
+        vat_side = auto_journal_account_side(vat_account)
+        if vat_side == 'credit':
+            add_line(vat_account, credit=vat)
+        else:
+            add_line(vat_account, debit=vat)
+
+    if wht > 0 and wht_account:
+        wht_side = auto_journal_account_side(wht_account)
+        if wht_side == 'credit':
+            add_line(wht_account, credit=wht)
+        else:
+            add_line(wht_account, debit=wht)
+
+    total_dr = sum((line['debit'] for line in lines), Decimal('0.00'))
+    total_cr = sum((line['credit'] for line in lines), Decimal('0.00'))
+    residual = _money2(total_dr - total_cr)
+    if residual > 0:
+        add_line(offset, credit=residual)
+    elif residual < 0:
+        add_line(offset, debit=abs(residual))
+
+    total_dr = sum((line['debit'] for line in lines), Decimal('0.00'))
+    total_cr = sum((line['credit'] for line in lines), Decimal('0.00'))
+    if abs(total_dr - total_cr) > Decimal('0.01'):
+        raise ValueError(f'รายการไม่สมดุล เดบิต {total_dr:,.2f} / เครดิต {total_cr:,.2f}')
+    if len(lines) < 2:
+        raise ValueError('กรุณาเลือกบัญชีให้ครบเพื่อลงรายการ')
+
+    meta = {
+        'base': base,
+        'vat': vat,
+        'wht': wht,
+        'gross': _money2(base + vat),
+        'net': _money2(base + vat - wht),
+        'entry_side': entry_side,
+        'vat_type': vat_type if use_vat else '',
+        'use_vat': use_vat,
+        'use_wht': use_wht,
+        'description': description,
+        'total_debit': total_dr,
+        'total_credit': total_cr,
+    }
+    return lines, meta
+
+
+def _auto_journal_attachment_files(request):
+    files = []
+    for uploaded in list(request.FILES.getlist('attachments')) + [
+        request.FILES.get('attachment_1'),
+        request.FILES.get('attachment_2'),
+    ]:
+        if uploaded and uploaded not in files:
+            files.append(uploaded)
+    if len(files) > 2:
+        raise ValueError('แนบไฟล์ได้สูงสุด 2 ไฟล์ (ใบเสร็จ/ใบกำกับ และใบสั่งซื้อ/ใบแจ้งหนี้)')
+    return files
+
+
 def auto_journal_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
     auto_form = QuickCashEntryForm(
         request.POST or None,
-        initial={'jdate': date.today(), 'entry_side': 'debit'},
+        initial={'jdate': date.today(), 'entry_side': 'debit', 'vat_type': 'exclusive', 'wht_rate_choice': '3'},
         tenant=tenant,
     )
     preview = None
+    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest' or request.POST.get('preview_only') == '1'
     if request.method == 'POST' and auto_form.is_valid():
-        source_account = auto_form.cleaned_data['cash_account']
-        offset_account = auto_form.cleaned_data['offset_account']
-        entry_side = auto_form.cleaned_data['entry_side']
-        amount = auto_form.cleaned_data['amount']
-        description = auto_form.cleaned_data['description']
-        jdate = auto_form.cleaned_data['jdate']
-        if entry_side == 'credit':
-            lines = [
-                {'account': source_account, 'debit': Decimal('0.00'), 'credit': amount},
-                {'account': offset_account, 'debit': amount, 'credit': Decimal('0.00')},
-            ]
+        try:
+            lines, meta = _build_auto_journal_lines(tenant, auto_form.cleaned_data)
+        except ValueError as exc:
+            if is_ajax:
+                return JsonResponse({'ok': False, 'error': str(exc)}, status=400)
+            messages.error(request, str(exc))
         else:
-            lines = [
-                {'account': source_account, 'debit': amount, 'credit': Decimal('0.00')},
-                {'account': offset_account, 'debit': Decimal('0.00'), 'credit': amount},
-            ]
-        preview = {
-            'jdate': jdate,
-            'description': description,
-            'source_account': source_account,
-            'offset_account': offset_account,
-            'entry_side': entry_side,
-            'amount': amount,
-            'lines': lines,
-        }
-        if request.POST.get('confirm') == 'yes':
-            post_lines = [(line['account'].code, description, line['debit'], line['credit']) for line in lines]
-            post_journal(jdate, description, post_lines, 'quick_cash', entry_side, tenant=tenant)
-            messages.success(request, 'บันทึกรายการสำเร็จ')
-            return tenant_redirect(request, 'accounting:auto_journal')
+            if is_ajax:
+                return JsonResponse({
+                    'ok': True,
+                    'jdate': auto_form.cleaned_data['jdate'].isoformat(),
+                    'description': meta['description'],
+                    'base': f"{meta['base']:.2f}",
+                    'vat': f"{meta['vat']:.2f}",
+                    'wht': f"{meta['wht']:.2f}",
+                    'gross': f"{meta['gross']:.2f}",
+                    'net': f"{meta['net']:.2f}",
+                    'total_debit': f"{meta['total_debit']:.2f}",
+                    'total_credit': f"{meta['total_credit']:.2f}",
+                    'lines': [
+                        {
+                            'code': line['code'],
+                            'name': line['name'],
+                            'debit': f"{line['debit']:.2f}",
+                            'credit': f"{line['credit']:.2f}",
+                        }
+                        for line in lines
+                    ],
+                })
+            if request.POST.get('confirm') == 'yes':
+                try:
+                    attachments = _auto_journal_attachment_files(request)
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    invalid = []
+                    valid_files = []
+                    for uploaded in attachments:
+                        ok, error_message = _validate_journal_attachment(uploaded)
+                        if ok:
+                            valid_files.append(uploaded)
+                        else:
+                            invalid.append(f'{uploaded.name}: {error_message}')
+                    if invalid and not valid_files and attachments:
+                        messages.error(request, 'ไฟล์แนบไม่ถูกต้อง: ' + ' · '.join(invalid))
+                    else:
+                        description = meta['description']
+                        jdate = auto_form.cleaned_data['jdate']
+                        post_lines = [
+                            (line['code'], description, line['debit'], line['credit'])
+                            for line in lines
+                        ]
+                        journal = post_journal(
+                            jdate, description, post_lines, 'quick_cash',
+                            auto_form.cleaned_data.get('entry_side') or '',
+                            tenant=tenant, user=request.user, force_virtual=True,
+                        )
+                        saved_count = 0
+                        attach_errors = list(invalid)
+                        if valid_files:
+                            saved_count, save_errors = _save_journal_attachments(journal, valid_files)
+                            attach_errors.extend(save_errors)
+                        msg = f'บันทึกลงสมุดรายวันเสมือน {journal.entry_no} แล้ว — กด Post เพื่อลงสมุดจริง'
+                        if saved_count:
+                            msg = f'{msg} (แนบไฟล์ {saved_count} ไฟล์)'
+                        messages.success(request, msg)
+                        for error_message in attach_errors:
+                            messages.warning(request, error_message)
+                        return tenant_redirect(request, 'accounting:virtual_journals')
+            preview = {
+                'jdate': auto_form.cleaned_data['jdate'],
+                'description': meta['description'],
+                'amount': auto_form.cleaned_data['amount'],
+                'base': meta['base'],
+                'vat': meta['vat'],
+                'wht': meta['wht'],
+                'net': meta['net'],
+                'lines': lines,
+            }
+    elif request.method == 'POST' and is_ajax:
+        errors = []
+        for field, field_errors in auto_form.errors.items():
+            errors.extend([str(err) for err in field_errors])
+        return JsonResponse({'ok': False, 'error': ' · '.join(errors) or 'กรุณาตรวจสอบข้อมูลที่กรอก'}, status=400)
     try:
         fixed_assets = list(FixedAsset.objects.filter(tenant=tenant, is_active=True).order_by('asset_code'))
     except ProgrammingError:
@@ -7084,6 +7269,52 @@ def auto_journal_view(request):
         Q(code='1502') | Q(name__icontains='ค่าเสื่อมราคาสะสม')
     ).order_by('code').first()
     auto_journal_accounts = list(auto_form.fields['cash_account'].queryset)
+
+    def _existing_account_id(*, codes=None, keywords=None, account_types=None, exclude_keywords=None):
+        qs = [a for a in auto_journal_accounts]
+        if account_types:
+            qs = [a for a in qs if a.type in account_types]
+        if exclude_keywords:
+            lowered = tuple(k.lower() for k in exclude_keywords)
+            qs = [a for a in qs if not any(k in (a.name or '').lower() for k in lowered)]
+        if keywords:
+            for keyword in keywords:
+                key = keyword.lower()
+                for acc in qs:
+                    if key in (acc.name or '').lower():
+                        return str(acc.id)
+        if codes:
+            code_set = set(codes)
+            for acc in qs:
+                if acc.code in code_set:
+                    return str(acc.id)
+        return ''
+
+    vat_input_id = _existing_account_id(
+        codes=['1401', '1133', '1600'],
+        keywords=['ภาษีมูลค่าเพิ่มซื้อ', 'ภาษีซื้อ', 'vat input'],
+        account_types=['asset'],
+        exclude_keywords=['หัก ณ ที่จ่าย'],
+    )
+    vat_output_id = _existing_account_id(
+        codes=['2201', '2200'],
+        keywords=['ภาษีมูลค่าเพิ่มขาย', 'ภาษีขายรอนำส่ง', 'ภาษีขาย'],
+        account_types=['liability'],
+        exclude_keywords=['ซื้อ', 'รอเครดิต'],
+    )
+    wht_payable_id = _existing_account_id(
+        codes=['2202', '2210', '2105'],
+        keywords=['ภาษีหัก ณ ที่จ่าย', 'หัก ณ ที่จ่ายค้าง', 'ภงด'],
+        account_types=['liability'],
+        exclude_keywords=['รอเครดิต', 'ถูกหัก'],
+    )
+    wht_receivable_id = _existing_account_id(
+        codes=['1402'],
+        keywords=['หัก', 'รอเครดิต'],
+        account_types=['asset'],
+    )
+    company_setting = get_company_setting_safe(tenant)
+    vat_rate_percent = Decimal(str(getattr(company_setting, 'vat_rate', None) or '7'))
     auto_journal_account_rules = {
         str(account.id): {
             'type': account.type,
@@ -7100,6 +7331,11 @@ def auto_journal_view(request):
         'fixed_assets': fixed_assets,
         'accumulated_depreciation_account': accumulated_depreciation_account,
         'auto_journal_account_rules': auto_journal_account_rules,
+        'vat_input_account_id': vat_input_id,
+        'vat_output_account_id': vat_output_id,
+        'wht_payable_account_id': wht_payable_id,
+        'wht_receivable_account_id': wht_receivable_id,
+        'vat_rate_percent': vat_rate_percent,
         'thb': thb,
     }
     return render(request, 'accounting/auto_journal.html', context)

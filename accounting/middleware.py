@@ -23,6 +23,8 @@ class TenantMiddleware:
             or request.path.startswith('/contact/')
             or request.path.startswith('/contact-messages/')
             or request.path.startswith('/media/')
+            or request.path == '/manual-accounting.html'
+            or request.path == '/manual-accounting.docx'
         ):
             request.tenant = None
         else:
@@ -56,6 +58,7 @@ class PackageLockMiddleware:
         '/logout/',
         '/login/',
         '/set-language/',
+        '/support/',
     )
 
     def __init__(self, get_response):

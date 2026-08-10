@@ -172,6 +172,20 @@ class QuickCashEntryForm(forms.Form):
         ('debit', 'เดบิต'),
         ('credit', 'เครดิต'),
     ]
+    VAT_TYPES = [
+        ('exclusive', 'แยก VAT (ยอดที่กรอกยังไม่รวม VAT)'),
+        ('inclusive', 'รวม VAT (ยอดที่กรอกรวม VAT แล้ว)'),
+    ]
+    WHT_RATE_CHOICES = [
+        ('', '-- เลือกอัตรา --'),
+        ('1', '1%'),
+        ('2', '2%'),
+        ('3', '3% (บริการ/ค่าจ้างทั่วไป)'),
+        ('5', '5% (ค่าเช่า)'),
+        ('15', '15%'),
+        ('custom', 'กำหนดอัตราเอง (%)'),
+        ('amount', 'กำหนดจำนวนเงินเอง (บาท)'),
+    ]
 
     jdate = forms.DateField(widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}))
     cash_account = forms.ModelChoiceField(queryset=Account.objects.none(), widget=forms.Select(attrs={'class': 'form-select'}))
@@ -179,6 +193,26 @@ class QuickCashEntryForm(forms.Form):
     offset_account = forms.ModelChoiceField(queryset=Account.objects.none(), widget=forms.Select(attrs={'class': 'form-select'}))
     amount = forms.DecimalField(min_value=0.01, decimal_places=2, widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'placeholder': '0.00'}))
     description = forms.CharField(max_length=255, widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'คำอธิบายรายการ'}))
+    use_vat = forms.BooleanField(required=False, widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}))
+    vat_type = forms.ChoiceField(choices=VAT_TYPES, required=False, initial='exclusive', widget=forms.Select(attrs={'class': 'form-select'}))
+    vat_account = forms.ModelChoiceField(
+        queryset=Account.objects.none(), required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    use_wht = forms.BooleanField(required=False, widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}))
+    wht_rate_choice = forms.ChoiceField(choices=WHT_RATE_CHOICES, required=False, widget=forms.Select(attrs={'class': 'form-select'}))
+    wht_rate = forms.DecimalField(
+        required=False, min_value=0, decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'placeholder': 'เช่น 3'}),
+    )
+    wht_amount = forms.DecimalField(
+        required=False, min_value=0, decimal_places=2,
+        widget=forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'placeholder': '0.00'}),
+    )
+    wht_account = forms.ModelChoiceField(
+        queryset=Account.objects.none(), required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
 
     def __init__(self, *args, **kwargs):
         tenant = kwargs.pop('tenant', None)
@@ -190,6 +224,25 @@ class QuickCashEntryForm(forms.Form):
         active_accounts = active_accounts.exclude(code__in=parent_codes)
         self.fields['cash_account'].queryset = active_accounts
         self.fields['offset_account'].queryset = active_accounts
+        for field_name in ('vat_account', 'wht_account'):
+            self.fields[field_name].queryset = active_accounts
+            self.fields[field_name].empty_label = '-- เลือกบัญชี --'
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('use_vat') and not cleaned.get('vat_account'):
+            self.add_error('vat_account', 'กรุณาเลือกบัญชีภาษีมูลค่าเพิ่ม')
+        if cleaned.get('use_wht'):
+            if not cleaned.get('wht_account'):
+                self.add_error('wht_account', 'กรุณาเลือกบัญชีหัก ณ ที่จ่าย')
+            choice = (cleaned.get('wht_rate_choice') or '').strip()
+            if not choice:
+                self.add_error('wht_rate_choice', 'กรุณาเลือกอัตราหัก ณ ที่จ่าย')
+            elif choice == 'custom' and not cleaned.get('wht_rate'):
+                self.add_error('wht_rate', 'กรุณาระบุอัตราหัก ณ ที่จ่าย')
+            elif choice == 'amount' and cleaned.get('wht_amount') is None:
+                self.add_error('wht_amount', 'กรุณาระบุจำนวนเงินหัก ณ ที่จ่าย')
+        return cleaned
 
 
 class ReceiptForm(forms.Form):
