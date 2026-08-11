@@ -8,7 +8,13 @@
     .deposit-open-card { border-left: 4px solid #f59e0b; }
     .deposit-history-card { border-left: 4px solid #0ea5e9; }
     .deposit-search-select + .ts-wrapper { width: 100%; }
-    .ts-dropdown { z-index: 2000; }
+    /* Modal must sit above sticky sidebar + Bootstrap backdrop */
+    #createDepositModal,
+    #applyDepositModal,
+    #refundDepositModal,
+    #cancelDepositModal { z-index: 1080; }
+    .modal-backdrop.show { z-index: 1070; }
+    .ts-dropdown { z-index: 1090; }
 </style>
 {% endblock %}
 
@@ -27,7 +33,8 @@
     <strong>การลงบัญชี:</strong>
     รับมัดจำ Dr เงินสด/ธนาคาร Cr เงินมัดจำจากลูกค้า (2205) |
     ตัดเข้าใบกำกับ Dr เงินมัดจำ Cr ลูกหนี้การค้า (1200) |
-    คืนเงิน Dr เงินมัดจำ Cr เงินสด/ธนาคาร
+    คืนเงิน Dr เงินมัดจำ Cr เงินสด/ธนาคาร |
+    ยกเลิกรับมัดจำ (ยังไม่ตัดใบกำกับ) → รายการกลับเข้าสมุดเสมือนก่อน
 </div>
 
 <div class="row g-4 mb-4">
@@ -77,6 +84,15 @@
                                         data-balance="{{ deposit.balance }}">
                                     คืนเงิน
                                 </button>
+                                {% if deposit.can_cancel %}
+                                <button type="button" class="btn btn-sm btn-outline-dark cancel-deposit-btn mt-1"
+                                        data-id="{{ deposit.id }}"
+                                        data-depno="{{ deposit.dep_no }}"
+                                        data-customer="{{ deposit.customer.name }}"
+                                        data-amount="{{ deposit.amount }}">
+                                    ยกเลิกรายการ
+                                </button>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}
@@ -173,6 +189,7 @@
                             {% if deposit.status == 'open' %}<span class="badge bg-warning text-dark">คงเหลือ</span>
                             {% elif deposit.status == 'partial' %}<span class="badge bg-info text-dark">ใช้บางส่วน</span>
                             {% elif deposit.status == 'applied' %}<span class="badge bg-success">ใช้ครบแล้ว</span>
+                            {% elif deposit.status == 'cancelled' %}<span class="badge bg-dark">ยกเลิก</span>
                             {% else %}<span class="badge bg-secondary">คืนเงินแล้ว</span>{% endif %}
                         </td>
                         <td class="text-center">
@@ -194,51 +211,85 @@
                 <h5 class="modal-title">+ รับเงินมัดจำ</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="post">
+            <form method="post" id="createDepositForm">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="create_deposit">
                 <div class="modal-body">
+                    {% if not customers %}
+                    <div class="alert alert-warning">
+                        ยังไม่มีลูกค้าในระบบ —
+                        <a href="{% tenant_url 'accounting:contacts' %}" class="alert-link">ไปเพิ่มลูกค้าก่อน</a>
+                    </div>
+                    {% endif %}
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">ลูกค้า</label>
+                            <label class="form-label">ลูกค้า <span class="text-danger">*</span></label>
                             <select name="customer_id" id="createCustomerSelect" class="form-select deposit-search-select" required>
                                 <option value="">— เลือกลูกค้า —</option>
                                 {% for customer in customers %}
-                                <option value="{{ customer.id }}">{{ customer.code }} — {{ customer.name }}</option>
+                                <option value="{{ customer.id }}" {% if create_form_data.customer_id == customer.id|stringformat:'s' %}selected{% endif %}>{{ customer.code }} — {{ customer.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">วันที่รับ</label>
-                            <input type="date" name="ddate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                            <label class="form-label">วันที่รับ <span class="text-danger">*</span></label>
+                            <input type="date" name="ddate" id="createDepositDate" class="form-control" value="{% if create_form_data.ddate %}{{ create_form_data.ddate }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}" required>
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">วิธีรับเงิน</label>
-                            <select name="method" class="form-select">
-                                <option>โอนเงิน</option><option>เงินสด</option><option>เช็ค</option><option>บัตรเครดิต</option>
+                            <select name="method" id="createDepositMethod" class="form-select">
+                                <option value="โอนเงิน" {% if create_form_data.method == 'โอนเงิน' or not create_form_data.method %}selected{% endif %}>โอนเงิน</option>
+                                <option value="เงินสด" {% if create_form_data.method == 'เงินสด' %}selected{% endif %}>เงินสด</option>
+                                <option value="เช็ค" {% if create_form_data.method == 'เช็ค' %}selected{% endif %}>เช็ค</option>
+                                <option value="บัตรเครดิต" {% if create_form_data.method == 'บัตรเครดิต' %}selected{% endif %}>บัตรเครดิต</option>
                             </select>
                         </div>
                         <div class="col-sm-6">
-                            <label class="form-label">จำนวน (บาท)</label>
-                            <input type="number" step="0.01" name="amount" class="form-control fw-bold" required>
+                            <label class="form-label">จำนวน (บาท) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="createDepositAmount" class="form-control fw-bold" value="{{ create_form_data.amount|default:'' }}" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">ชื่อเอกสาร (หัวใบรับเงิน)</label>
+                            <input type="text" name="document_title" id="createDepositTitle" class="form-control"
+                                   list="customerDepositTitleSuggestions"
+                                   placeholder="เช่น ใบรับเงินมัดจำ, ใบรับเงินค้ำประกันสัญญาจ้าง"
+                                   value="{{ create_form_data.document_title|default:'ใบรับเงินมัดจำ' }}">
+                            <datalist id="customerDepositTitleSuggestions">
+                                <option value="ใบรับเงินมัดจำ"></option>
+                                <option value="ใบรับเงินค้ำประกันสัญญาจ้าง"></option>
+                                <option value="ใบรับเงินค้ำประกันสัญญา"></option>
+                                <option value="ใบรับเงินค้ำประกันการเสนอราคา"></option>
+                            </datalist>
+                            <div class="form-text">แสดงบนหัวเอกสารตอนพิมพ์ — ปรับชื่อให้ตรงประเภทเงินที่รับได้</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">รายละเอียด (ในตารางพิมพ์)</label>
+                            <input type="text" name="description" id="createDepositDescription" class="form-control"
+                                   placeholder="เช่น รับเงินมัดจำค้ำประกันสัญญาจ้าง สัญญาเลขที่ ..."
+                                   value="{{ create_form_data.description|default:'' }}">
+                            <div class="form-text">ถ้าเว้นว่าง ระบบจะใช้ข้อความอัตโนมัติแบบเดิม</div>
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label">หมายเหตุ</label>
-                            <input type="text" name="note" class="form-control" placeholder="(ถ้ามี)">
+                            <input type="text" name="note" id="createDepositNote" class="form-control" placeholder="(ถ้ามี)" value="{{ create_form_data.note|default:'' }}">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">บัญชีรับเงิน (เดบิต)</label>
-                            <select name="cash_account_code" id="createCashAccountSelect" class="form-select deposit-search-select">
+                            <label class="form-label">บัญชีรับเงิน (เดบิต) <span class="text-danger">*</span></label>
+                            <select name="cash_account_code" id="createCashAccountSelect" class="form-select deposit-search-select" required>
+                                {% if not cash_accounts %}
+                                <option value="">— ไม่พบบัญชีเงินสด/ธนาคาร —</option>
+                                {% endif %}
                                 {% for acc in cash_accounts %}
-                                <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                                <option value="{{ acc.code }}" {% if create_form_data.cash_account_code == acc.code %}selected{% endif %}>{{ acc.code }} — {{ acc.name }}</option>
                                 {% endfor %}
                             </select>
+                            <div class="form-text">เลือกบัญชีเงินสดหรือเงินฝากธนาคารเท่านั้น</div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
-                    <button type="submit" class="btn btn-warning px-4">บันทึกรับมัดจำ</button>
+                    <button type="submit" class="btn btn-warning px-4" id="createDepositSubmitBtn" {% if not customers or not cash_accounts %}disabled{% endif %}>บันทึกรับมัดจำ</button>
                 </div>
             </form>
         </div>
@@ -316,7 +367,10 @@
                         <div class="col-sm-6">
                             <label class="form-label">วิธีคืนเงิน</label>
                             <select name="method" class="form-select">
-                                <option>โอนเงิน</option><option>เงินสด</option><option>เช็ค</option><option>บัตรเครดิต</option>
+                                <option value="โอนเงิน">โอนเงิน</option>
+                                <option value="เงินสด">เงินสด</option>
+                                <option value="เช็ค">เช็ค</option>
+                                <option value="บัตรเครดิต">บัตรเครดิต</option>
                             </select>
                         </div>
                         <div class="col-sm-6">
@@ -345,6 +399,44 @@
         </div>
     </div>
 </div>
+
+<!-- Cancel Deposit Modal -->
+<div class="modal fade" id="cancelDepositModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">ยกเลิกรับเงินมัดจำ</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="cancelDepositForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="cancel_deposit">
+                <input type="hidden" name="deposit_id" id="cancelDepositId">
+                <div class="modal-body">
+                    <div class="alert alert-warning py-2 mb-3" id="cancelDepositInfo"></div>
+                    <p class="small text-muted mb-3">
+                        ใช้เมื่อยังไม่ตัดเข้าใบกำกับ — ระบบจะสร้างรายการกลับเข้า
+                        <strong>สมุดรายวันเสมือน</strong> ก่อน (หรือลบรายการรับเดิมถ้ายังเป็นเสมือนอยู่)
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label class="form-label">วันที่ยกเลิก</label>
+                            <input type="date" name="cdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">หมายเหตุ</label>
+                            <input type="text" name="note" class="form-control" placeholder="เช่น จำนวนเงินผิด">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
+                    <button type="submit" class="btn btn-dark px-4">ยืนยันยกเลิก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
@@ -353,6 +445,14 @@
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
+/* Move modals to <body> so backdrop cannot trap clicks under sticky layout */
+['createDepositModal', 'applyDepositModal', 'refundDepositModal', 'cancelDepositModal'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el && el.parentElement !== document.body) {
+        document.body.appendChild(el);
+    }
+});
+
 function initDepositSearchSelect(selectEl, placeholder) {
     if (!selectEl || typeof TomSelect === 'undefined' || selectEl.tomselect) {
         return selectEl && selectEl.tomselect ? selectEl.tomselect : null;
@@ -364,11 +464,15 @@ function initDepositSearchSelect(selectEl, placeholder) {
         searchField: ['text'],
         sortField: { field: 'text', direction: 'asc' },
         placeholder: placeholder,
+        allowEmptyOption: true,
         dropdownParent: 'body',
         render: {
             no_results: function () {
                 return '<div class="no-results px-2 py-1">ไม่พบรายการที่ตรงกับคำค้น</div>';
             },
+        },
+        onChange: function () {
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
         },
     });
 }
@@ -381,6 +485,48 @@ document.getElementById('createDepositModal')?.addEventListener('shown.bs.modal'
 document.getElementById('refundDepositModal')?.addEventListener('shown.bs.modal', function () {
     initDepositSearchSelect(document.getElementById('refundCashAccountSelect'), 'ค้นหาบัญชี...');
 });
+
+document.getElementById('createDepositForm')?.addEventListener('submit', function (event) {
+    const customerSelect = document.getElementById('createCustomerSelect');
+    const cashSelect = document.getElementById('createCashAccountSelect');
+    const amountInput = document.getElementById('createDepositAmount');
+    const customerValue = customerSelect && customerSelect.tomselect
+        ? customerSelect.tomselect.getValue()
+        : (customerSelect ? customerSelect.value : '');
+    const cashValue = cashSelect && cashSelect.tomselect
+        ? cashSelect.tomselect.getValue()
+        : (cashSelect ? cashSelect.value : '');
+    if (customerSelect && customerSelect.tomselect) {
+        customerSelect.tomselect.setValue(customerValue || '', true);
+    }
+    if (cashSelect && cashSelect.tomselect) {
+        cashSelect.tomselect.setValue(cashValue || '', true);
+    }
+    if (!customerValue) {
+        event.preventDefault();
+        alert('กรุณาเลือกลูกค้า');
+        return;
+    }
+    if (!cashValue) {
+        event.preventDefault();
+        alert('กรุณาเลือกบัญชีรับเงิน (เงินสด/ธนาคาร)');
+        return;
+    }
+    const amount = parseFloat(amountInput && amountInput.value);
+    if (!amount || amount <= 0) {
+        event.preventDefault();
+        alert('กรุณากรอกจำนวนเงินมากกว่า 0');
+    }
+});
+
+{% if reopen_create_modal %}
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('createDepositModal');
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+});
+{% endif %}
 
 $(document).ready(function () {
     $('#depositTable').DataTable({
@@ -434,6 +580,17 @@ document.querySelectorAll('.refund-deposit-btn').forEach(function (btn) {
         document.getElementById('refundDepositInfo').textContent = this.dataset.depno + ' — ' + this.dataset.customer + ' คืนได้สูงสุด ' + balance.toLocaleString('th-TH', {minimumFractionDigits: 2}) + ' บาท';
         document.getElementById('refundDepositAmount').value = balance.toFixed(2);
         new bootstrap.Modal(document.getElementById('refundDepositModal')).show();
+    });
+});
+
+document.querySelectorAll('.cancel-deposit-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        const amount = parseFloat(this.dataset.amount) || 0;
+        document.getElementById('cancelDepositId').value = this.dataset.id;
+        document.getElementById('cancelDepositInfo').textContent =
+            this.dataset.depno + ' — ' + this.dataset.customer +
+            ' ยอด ' + amount.toLocaleString('th-TH', {minimumFractionDigits: 2}) + ' บาท จะถูกยกเลิก';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('cancelDepositModal')).show();
     });
 });
 </script>

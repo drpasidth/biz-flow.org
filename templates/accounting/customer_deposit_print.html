@@ -27,6 +27,24 @@
         .totals-table td { border: 0; padding: 4px 0; }
         .section-divider { border-top: 1px solid #dbe3ea; margin: 14px 0; }
         .signature-line { border-top: 1px solid #cbd5e1; padding-top: 10px; min-width: 240px; text-align: center; }
+        .sign-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3rem;
+            text-align: center;
+            margin-top: 2rem;
+        }
+        .sign-block { min-width: 0; }
+        .sign-space {
+            min-height: 4.5rem;
+            margin-bottom: .35rem;
+        }
+        .signature-line-wide {
+            border-top: 1px solid #cbd5e1;
+            padding-top: 10px;
+            min-width: 100%;
+            font-size: 13px;
+        }
         .amount-words { font-size: 13px; font-weight: 600; }
         @media print {
             .no-print { display: none !important; }
@@ -45,7 +63,12 @@
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4 no-print">
         <a href="{{ back_url|default:'/customer-deposits/' }}" class="btn btn-outline-secondary">ย้อนกลับ</a>
-        <button onclick="window.print()" class="btn btn-primary">พิมพ์ใบรับเงินมัดจำ</button>
+        <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            <label class="small text-muted mb-0" for="docTitleEdit">ชื่อเอกสาร</label>
+            <input type="text" id="docTitleEdit" class="form-control form-control-sm" style="min-width:280px;"
+                   value="{{ deposit.document_title|default:'ใบรับเงินมัดจำ' }}">
+            <button onclick="window.print()" class="btn btn-primary">พิมพ์</button>
+        </div>
     </div>
 
     {% for copy_label in copy_labels %}
@@ -65,7 +88,7 @@
                 </div>
                 <div class="doc-header-right">
                     <div class="text-lg-end">
-                        <div class="h2 mb-0 title-primary">ใบรับเงินมัดจำ</div>
+                        <div class="h2 mb-0 title-primary doc-title-display">{{ deposit.document_title|default:'ใบรับเงินมัดจำ' }}</div>
                         <div class="text-primary-soft fw-semibold">{{ copy_label }}</div>
                     </div>
                     <div class="section-divider"></div>
@@ -96,7 +119,13 @@
                     <tbody>
                         <tr>
                             <td>1</td>
-                            <td>รับเงินมัดจำจากลูกค้า {{ deposit.customer.name }}{% if deposit.note %} — {{ deposit.note }}{% endif %}</td>
+                            <td>
+                                {% if deposit.description %}
+                                    {{ deposit.description }}
+                                {% else %}
+                                    รับเงินมัดจำจากลูกค้า {{ deposit.customer.name }}{% if deposit.note %} — {{ deposit.note }}{% endif %}
+                                {% endif %}
+                            </td>
                             <td class="text-end">{{ deposit.amount|currency }}</td>
                         </tr>
                     </tbody>
@@ -121,19 +150,19 @@
                 </div>
             </div>
 
-            <div class="row pt-5 mt-5 align-items-end">
-                <div class="col-6 text-center">
-                    <div class="mb-5">ในนาม {{ deposit.customer.name|default:'ลูกค้า' }}</div>
-                    <div class="d-flex justify-content-center gap-4">
-                        <div class="signature-line">ผู้จ่ายเงิน</div>
-                        <div class="signature-line">วันที่</div>
+            <div class="row pt-4 mt-4 align-items-end">
+                <div class="col-6 text-center px-4">
+                    <div class="mb-3">ในนาม {{ deposit.customer.name|default:'ลูกค้า' }}</div>
+                    <div class="sign-block">
+                        <div class="sign-space" aria-hidden="true"></div>
+                        <div class="signature-line-wide">ผู้จ่ายเงิน / วันที่</div>
                     </div>
                 </div>
-                <div class="col-6 text-center">
-                    <div class="mb-5">ในนาม {{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}</div>
-                    <div class="d-flex justify-content-center gap-4">
-                        <div class="signature-line">ผู้รับเงิน</div>
-                        <div class="signature-line">วันที่</div>
+                <div class="col-6 text-center px-4">
+                    <div class="mb-3">ในนาม {{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}</div>
+                    <div class="sign-block">
+                        <div class="sign-space" aria-hidden="true"></div>
+                        <div class="signature-line-wide">ผู้รับเงิน / วันที่</div>
                     </div>
                 </div>
             </div>
@@ -141,5 +170,17 @@
     </div>
     {% endfor %}
 </div>
+<script>
+(function () {
+    const input = document.getElementById('docTitleEdit');
+    if (!input) return;
+    input.addEventListener('input', function () {
+        const title = input.value.trim() || 'ใบรับเงินมัดจำ';
+        document.querySelectorAll('.doc-title-display').forEach(function (el) {
+            el.textContent = title;
+        });
+    });
+})();
+</script>
 </body>
 </html>

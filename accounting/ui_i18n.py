@@ -1,5 +1,6 @@
 """UI translations — Thai / English (session-based)."""
 
+import re
 import threading
 
 SUPPORTED_LANGUAGES = ('th', 'en')
@@ -92,6 +93,13 @@ MESSAGES = {
     'nav.doc_download': {'th': '⬇️ Download Document', 'en': '⬇️ Download Document'},
     'nav.doc_upload': {'th': '⬆️ Upload Document', 'en': '⬆️ Upload Document'},
     'nav.app_version': {'th': '🏷️ App Version', 'en': '🏷️ App Version'},
+    'nav.ecommerce_settings': {'th': 'ตั้งค่า Ecommerce', 'en': 'Ecommerce Settings'},
+    'nav.ecommerce_inbox': {'th': 'Inbox E-Shop', 'en': 'E-Shop Inbox'},
+    'nav.ecommerce_products': {'th': 'จัดการสินค้า Ecommerce', 'en': 'Ecommerce Products'},
+    'nav.ecommerce_sales_report': {'th': 'รายงานขาย Ecommerce', 'en': 'Ecommerce Sales Report'},
+    'nav.ecommerce_home': {'th': 'Ecommerce Home', 'en': 'Ecommerce Home'},
+    'nav.manual_word': {'th': 'คู่มือ Word', 'en': 'Word Manual'},
+    'nav.group.ecommerce': {'th': 'Ecommerce', 'en': 'Ecommerce'},
 
     # Permission matrix
     'perm.feature': {'th': 'ฟีเจอร์', 'en': 'Feature'},
@@ -340,6 +348,88 @@ MESSAGES = {
     'eshop.lang_th': {'th': 'ไทย', 'en': 'TH'},
     'eshop.lang_en': {'th': 'EN', 'en': 'EN'},
 }
+
+# Bootstrap Icons for sidebar (bi bi-*)
+NAV_ICONS = {
+    'nav.group.home': 'house',
+    'nav.group.settings': 'gear',
+    'nav.group.journals': 'journal-text',
+    'nav.group.contacts': 'people',
+    'nav.group.sales': 'cart3',
+    'nav.group.purchases': 'bag',
+    'nav.group.costing': 'building-gear',
+    'nav.group.finance': 'bank',
+    'nav.group.reports': 'bar-chart-line',
+    'nav.group.documents': 'folder2-open',
+    'nav.group.ecommerce': 'shop-window',
+    'nav.dashboard': 'speedometer2',
+    'nav.user_management': 'person-gear',
+    'nav.activity_log': 'journal-bookmark',
+    'nav.audit_trail': 'shield-check',
+    'nav.company_settings': 'building',
+    'nav.accounts': 'journals',
+    'nav.fixed_assets': 'buildings',
+    'nav.journals': 'journal-plus',
+    'nav.virtual_journals': 'journal-bookmark-fill',
+    'nav.auto_journal': 'lightning-charge-fill',
+    'nav.contacts': 'person-lines-fill',
+    'nav.inventory': 'box-seam',
+    'nav.stock_issue_receive': 'arrow-down-up',
+    'nav.inventory_reports': 'clipboard-data',
+    'nav.sales': 'bag-check',
+    'nav.sales_receivables': 'cash-coin',
+    'nav.quotations': 'file-earmark-text',
+    'nav.sales_history': 'clock-history',
+    'nav.credit_debit_notes': 'file-earmark-diff',
+    'nav.tax_reports_sales': 'receipt-cutoff',
+    'nav.purchases': 'shop',
+    'nav.purchase_history': 'clipboard2-check',
+    'nav.purchase_orders': 'cart-check',
+    'nav.electricity_bills': 'lightning-charge',
+    'nav.tax_reports_purchase': 'receipt',
+    'nav.job_orders': 'tools',
+    'nav.overhead_pools': 'gear-wide-connected',
+    'nav.overhead_allocate': 'pie-chart-fill',
+    'nav.finance_hub': 'bank2',
+    'nav.payments': 'credit-card-2-front',
+    'nav.customer_deposits': 'cash-stack',
+    'nav.vendor_deposits': 'wallet2',
+    'nav.payroll': 'person-badge',
+    'nav.wht_reports': 'file-earmark-spreadsheet',
+    'nav.business_analysis': 'graph-up',
+    'nav.sales_analysis': 'graph-up-arrow',
+    'nav.ar_aging': 'hourglass-split',
+    'nav.ap_aging': 'hourglass-bottom',
+    'nav.budget_analysis': 'bullseye',
+    'nav.reports': 'file-earmark-bar-graph',
+    'nav.dbd_xbrl': 'box-seam',
+    'nav.job_cost_report': 'diagram-3',
+    'nav.manual': 'book',
+    'nav.support_feedback': 'chat-dots',
+    'nav.doc_download': 'download',
+    'nav.doc_upload': 'upload',
+    'nav.app_version': 'tags',
+    'nav.ecommerce_settings': 'gear',
+    'nav.ecommerce_inbox': 'inbox',
+    'nav.ecommerce_products': 'boxes',
+    'nav.ecommerce_sales_report': 'graph-up',
+    'nav.ecommerce_home': 'shop-window',
+    'nav.manual_word': 'file-earmark-word',
+}
+
+_NAV_EMOJI_PREFIX = re.compile(
+    r'^[\s\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001FFFF⇅⬇⬆🏷📒🛡️⚙️📬📦🏠⬇️⬆️]+',
+)
+
+
+def nav_icon_class(key):
+    return NAV_ICONS.get(key, 'circle')
+
+
+def nav_label(key, lang=None):
+    text = translate(key, lang)
+    cleaned = _NAV_EMOJI_PREFIX.sub('', text).strip()
+    return cleaned or text
 
 
 def translate(key, lang=None, default=None):

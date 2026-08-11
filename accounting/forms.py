@@ -263,6 +263,12 @@ class RefundCustomerDepositForm(forms.Form):
     note = forms.CharField(required=False)
 
 
+class CancelCustomerDepositForm(forms.Form):
+    deposit_id = forms.IntegerField(widget=forms.HiddenInput())
+    cdate = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    note = forms.CharField(required=False)
+
+
 class VendorDepositForm(forms.Form):
     supplier_id = forms.IntegerField()
     ddate = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
@@ -287,6 +293,12 @@ class RefundVendorDepositForm(forms.Form):
     note = forms.CharField(required=False)
 
 
+class CancelVendorDepositForm(forms.Form):
+    deposit_id = forms.IntegerField(widget=forms.HiddenInput())
+    cdate = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
+    note = forms.CharField(required=False)
+
+
 class ApplyCustomerDepositForm(forms.Form):
     deposit_id = forms.IntegerField(widget=forms.HiddenInput())
     invoice_id = forms.IntegerField(widget=forms.HiddenInput())
@@ -300,6 +312,24 @@ class CustomerDepositForm(forms.Form):
     ddate = forms.DateField(widget=forms.DateInput(attrs={'type': 'date'}))
     method = forms.ChoiceField(choices=[('โอนเงิน', 'โอนเงิน'), ('เงินสด', 'เงินสด'), ('เช็ค', 'เช็ค'), ('บัตรเครดิต', 'บัตรเครดิต')])
     amount = forms.DecimalField(min_value=0.01, decimal_places=2)
+    document_title = forms.CharField(
+        required=False,
+        max_length=120,
+        initial='ใบรับเงินมัดจำ',
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'เช่น ใบรับเงินมัดจำ, ใบรับเงินค้ำประกันสัญญาจ้าง',
+            'list': 'customerDepositTitleSuggestions',
+        }),
+    )
+    description = forms.CharField(
+        required=False,
+        max_length=255,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'เช่น รับเงินมัดจำค้ำประกันสัญญาจ้าง สัญญาเลขที่ ...',
+        }),
+    )
     note = forms.CharField(required=False)
 
 

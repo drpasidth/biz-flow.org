@@ -2748,6 +2748,7 @@ DEPOSIT_STATUS_CHOICES = [
     ('partial', 'ใช้บางส่วน'),
     ('applied', 'ใช้ครบแล้ว'),
     ('refunded', 'คืนเงินแล้ว'),
+    ('cancelled', 'ยกเลิก'),
 ]
 
 
@@ -2762,8 +2763,21 @@ class CustomerDeposit(models.Model):
     method = models.CharField(max_length=50, choices=PAYMENT_METHODS)
     status = models.CharField(max_length=20, choices=DEPOSIT_STATUS_CHOICES, default='open')
     journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL, related_name='customer_deposits')
+    # Also stores reverse journal when status=cancelled (cancel reverse entry)
     refund_journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL, related_name='customer_deposit_refunds')
     note = models.TextField(blank=True)
+    document_title = models.CharField(
+        max_length=120,
+        blank=True,
+        default='ใบรับเงินมัดจำ',
+        verbose_name='ชื่อเอกสาร',
+    )
+    description = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='รายละเอียด',
+    )
 
     class Meta:
         ordering = ['-id']
@@ -2771,9 +2785,22 @@ class CustomerDeposit(models.Model):
 
     @property
     def balance(self):
+        if self.status == 'cancelled':
+            return Decimal('0.00')
         return (self.amount - self.applied_amount - self.refunded_amount).quantize(Decimal('0.01'))
 
+    @property
+    def can_cancel(self):
+        """Cancel allowed only when unused (not applied / refunded / cancelled)."""
+        return (
+            self.status == 'open'
+            and self.applied_amount == 0
+            and self.refunded_amount == 0
+        )
+
     def refresh_status(self):
+        if self.status == 'cancelled':
+            return self.status
         balance = self.balance
         if balance <= 0 and self.refunded_amount > 0 and self.applied_amount == 0:
             self.status = 'refunded'
@@ -2817,9 +2844,21 @@ class VendorDeposit(models.Model):
 
     @property
     def balance(self):
+        if self.status == 'cancelled':
+            return Decimal('0.00')
         return (self.amount - self.applied_amount - self.refunded_amount).quantize(Decimal('0.01'))
 
+    @property
+    def can_cancel(self):
+        return (
+            self.status == 'open'
+            and self.applied_amount == 0
+            and self.refunded_amount == 0
+        )
+
     def refresh_status(self):
+        if self.status == 'cancelled':
+            return self.status
         balance = self.balance
         if balance <= 0 and self.refunded_amount > 0 and self.applied_amount == 0:
             self.status = 'refunded'

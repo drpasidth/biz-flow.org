@@ -481,7 +481,7 @@ from .wht_exports import (
     export_rd_prep_wht_zip,
 )
 from .activity_log import CAT_DOCUMENT, CAT_USER, log_activity, log_document_tax_audit
-from .forms import AccountForm, AppSettingForm, ApplyCustomerDepositForm, ApplyVendorDepositForm, CompanySettingForm, CustomerDepositForm, CustomerForm, EcommerceSettingForm, FixedAssetForm, JournalHeaderForm, PaymentForm, ProductForm, QuickCashEntryForm, ReceiptForm, RefundCustomerDepositForm, RefundVendorDepositForm, StockAdjustmentForm, SupplierForm, VendorDepositForm, WithholdingTaxCertificateForm
+from .forms import AccountForm, AppSettingForm, ApplyCustomerDepositForm, ApplyVendorDepositForm, CancelCustomerDepositForm, CancelVendorDepositForm, CompanySettingForm, CustomerDepositForm, CustomerForm, EcommerceSettingForm, FixedAssetForm, JournalHeaderForm, PaymentForm, ProductForm, QuickCashEntryForm, ReceiptForm, RefundCustomerDepositForm, RefundVendorDepositForm, StockAdjustmentForm, SupplierForm, VendorDepositForm, WithholdingTaxCertificateForm
 from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, PAYMENT_METHODS, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WITHHOLDING_FORM_TYPES, WithholdingTaxCertificate
 from .promptpay import promptpay_qr_data_uri
 from .services import (
@@ -10769,128 +10769,285 @@ def _ensure_deposit_receipt_for_invoice(invoice, tenant, rdate=None, journal=Non
     )
 
 
+def _reverse_lines_from_journal(journal):
+    """Swap debit/credit of every line for a reversing entry."""
+    lines = []
+    for line in journal.lines.select_related('account').all().order_by('id'):
+        lines.append((
+            line.account.code,
+            line.description or '',
+            line.credit or Decimal('0.00'),
+            line.debit or Decimal('0.00'),
+        ))
+    return lines
+
+
+def _delete_unposted_journal(journal):
+    if not journal or journal.is_posted:
+        return False
+    journal.lines.all().delete()
+    journal.delete()
+    return True
+
+
 @transaction.atomic
 def customer_deposits_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
-    deposit_account_code = _ensure_deposit_account(tenant)
+    reopen_create_modal = False
+    create_form_data = {}
+    try:
+        deposit_account_code = _ensure_deposit_account(tenant)
+    except Exception as exc:
+        messages.error(request, f'ไม่สามารถเตรียมบัญชีเงินมัดจำ (2205) ได้: {exc}')
+        deposit_account_code = '2205'
 
     if request.method == 'POST' and request.POST.get('action') == 'create_deposit':
         form = CustomerDepositForm(request.POST)
-        if form.is_valid():
-            customer = get_object_or_404(Customer, pk=form.cleaned_data['customer_id'], tenant=tenant)
-            deposit = CustomerDeposit.objects.create(
-                tenant=tenant,
-                dep_no=next_no('DEP', CustomerDeposit, 'dep_no', tenant),
-                ddate=form.cleaned_data['ddate'],
-                customer=customer,
-                amount=form.cleaned_data['amount'],
-                method=form.cleaned_data['method'],
-                note=form.cleaned_data['note'],
-            )
-            cash_account = request.POST.get('cash_account_code') or _resolve_cash_account(deposit.method, tenant)
-            deposit.journal = post_journal(
-                deposit.ddate,
-                f'รับเงินมัดจำ: {customer.name} | {deposit.dep_no}',
-                [
-                    (cash_account, deposit.dep_no, deposit.amount, Decimal('0.00')),
-                    (deposit_account_code, deposit.dep_no, Decimal('0.00'), deposit.amount),
-                ],
-                'customer_deposit',
-                deposit.dep_no,
-                tenant=tenant,
-            )
-            deposit.save(update_fields=['journal'])
-            messages.success(request, f'บันทึกรับเงินมัดจำ {deposit.dep_no} สำเร็จ')
-            return tenant_redirect(request, 'accounting:customer_deposits')
+        create_form_data = {
+            'customer_id': (request.POST.get('customer_id') or '').strip(),
+            'ddate': (request.POST.get('ddate') or '').strip(),
+            'method': (request.POST.get('method') or '').strip(),
+            'amount': (request.POST.get('amount') or '').strip(),
+            'document_title': (request.POST.get('document_title') or '').strip(),
+            'description': (request.POST.get('description') or '').strip(),
+            'note': (request.POST.get('note') or '').strip(),
+            'cash_account_code': (request.POST.get('cash_account_code') or '').strip(),
+        }
+        if not form.is_valid():
+            reopen_create_modal = True
+            err_parts = []
+            for field, errors in form.errors.items():
+                field_label = {
+                    'customer_id': 'ลูกค้า',
+                    'ddate': 'วันที่รับ',
+                    'method': 'วิธีรับเงิน',
+                    'amount': 'จำนวนเงิน',
+                    'document_title': 'ชื่อเอกสาร',
+                    'description': 'รายละเอียด',
+                    'note': 'หมายเหตุ',
+                }.get(field, field)
+                for err in errors:
+                    err_parts.append(f'{field_label}: {err}')
+            messages.error(request, 'ไม่สามารถบันทึกรับเงินมัดจำได้ — ' + (' · '.join(err_parts) or 'กรุณาตรวจสอบข้อมูล'))
+        else:
+            try:
+                with transaction.atomic():
+                    customer = get_object_or_404(Customer, pk=form.cleaned_data['customer_id'], tenant=tenant)
+                    cash_account = (request.POST.get('cash_account_code') or '').strip() or _resolve_cash_account(
+                        form.cleaned_data['method'], tenant,
+                    )
+                    if not cash_account or not Account.objects.filter(
+                        tenant=tenant, code=cash_account, is_active=True,
+                    ).exists():
+                        raise ValueError('กรุณาเลือกบัญชีรับเงิน (เงินสด/ธนาคาร) ที่ถูกต้อง')
+                    if not Account.objects.filter(tenant=tenant, code=deposit_account_code, is_active=True).exists():
+                        deposit_account_code = _ensure_deposit_account(tenant)
+                    deposit = CustomerDeposit.objects.create(
+                        tenant=tenant,
+                        dep_no=next_no('DEP', CustomerDeposit, 'dep_no', tenant),
+                        ddate=form.cleaned_data['ddate'],
+                        customer=customer,
+                        amount=form.cleaned_data['amount'],
+                        method=form.cleaned_data['method'],
+                        document_title=(form.cleaned_data.get('document_title') or '').strip() or 'ใบรับเงินมัดจำ',
+                        description=(form.cleaned_data.get('description') or '').strip(),
+                        note=form.cleaned_data.get('note') or '',
+                    )
+                    deposit.journal = post_journal(
+                        deposit.ddate,
+                        f'รับเงินมัดจำ: {customer.name} | {deposit.dep_no}',
+                        [
+                            (cash_account, deposit.dep_no, deposit.amount, Decimal('0.00')),
+                            (deposit_account_code, deposit.dep_no, Decimal('0.00'), deposit.amount),
+                        ],
+                        'customer_deposit',
+                        deposit.dep_no,
+                        tenant=tenant,
+                        user=request.user,
+                    )
+                    deposit.save(update_fields=['journal'])
+                messages.success(
+                    request,
+                    f'บันทึกรับเงินมัดจำ {deposit.dep_no} สำเร็จ'
+                    + ('' if deposit.journal.is_posted else f' (สมุดเสมือน {deposit.journal.entry_no} — กด Post เพื่อลงสมุดจริง)'),
+                )
+                return tenant_redirect(request, 'accounting:customer_deposits')
+            except Exception as exc:
+                reopen_create_modal = True
+                messages.error(request, f'บันทึกรับเงินมัดจำไม่สำเร็จ: {exc}')
 
     if request.method == 'POST' and request.POST.get('action') == 'apply_deposit':
         form = ApplyCustomerDepositForm(request.POST)
         if form.is_valid():
-            deposit = get_object_or_404(CustomerDeposit, pk=form.cleaned_data['deposit_id'], tenant=tenant)
-            invoice = get_object_or_404(Invoice, pk=form.cleaned_data['invoice_id'], tenant=tenant, status='issued')
-            if deposit.customer_id != invoice.customer_id:
-                messages.error(request, 'เงินมัดจำและใบกำกับต้องเป็นของลูกค้ารายเดียวกัน')
+            try:
+                with transaction.atomic():
+                    deposit = get_object_or_404(CustomerDeposit, pk=form.cleaned_data['deposit_id'], tenant=tenant)
+                    invoice = get_object_or_404(Invoice, pk=form.cleaned_data['invoice_id'], tenant=tenant, status='issued')
+                    if deposit.customer_id != invoice.customer_id:
+                        raise ValueError('เงินมัดจำและใบกำกับต้องเป็นของลูกค้ารายเดียวกัน')
+                    apply_amount = form.cleaned_data['amount'].quantize(Decimal('0.01'))
+                    if apply_amount > deposit.balance:
+                        raise ValueError(f'ยอดนำไปหักเกินยอดมัดจำคงเหลือ ({deposit.balance:,.2f} บาท)')
+                    already_applied = _invoice_deposit_applied_total(invoice)
+                    if already_applied + apply_amount > invoice.total:
+                        remaining = (invoice.total - already_applied).quantize(Decimal('0.01'))
+                        raise ValueError(f'ยอดนำไปหักเกินยอดใบกำกับคงเหลือ ({remaining:,.2f} บาท)')
+                    ar_account = _resolve_ar_account(tenant) or '1201'
+                    if not Account.objects.filter(tenant=tenant, code=ar_account, is_active=True).exists():
+                        raise ValueError('ไม่พบบัญชีลูกหนี้การค้าสำหรับตัดมัดจำ')
+                    journal = post_journal(
+                        form.cleaned_data['adate'],
+                        f'ตัดมัดจำเข้าใบกำกับ: {invoice.inv_no} | {deposit.dep_no}',
+                        [
+                            (deposit_account_code, deposit.dep_no, apply_amount, Decimal('0.00')),
+                            (ar_account, deposit.dep_no, Decimal('0.00'), apply_amount),
+                        ],
+                        'deposit_apply',
+                        deposit.dep_no,
+                        tenant=tenant,
+                        user=request.user,
+                    )
+                    CustomerDepositApplication.objects.create(
+                        deposit=deposit,
+                        invoice=invoice,
+                        adate=form.cleaned_data['adate'],
+                        amount=apply_amount,
+                        journal=journal,
+                    )
+                    deposit.applied_amount = (deposit.applied_amount + apply_amount).quantize(Decimal('0.01'))
+                    deposit.refresh_status()
+                    deposit.save(update_fields=['applied_amount', 'status'])
+                    applied_total = already_applied + apply_amount
+                    if applied_total >= invoice.total:
+                        invoice.status = 'paid'
+                        invoice.payment_date = form.cleaned_data['adate']
+                        invoice.save(update_fields=['status', 'payment_date'])
+                        _ensure_deposit_receipt_for_invoice(invoice, tenant, form.cleaned_data['adate'], journal)
+                messages.success(request, f'ตัดมัดจำ {apply_amount:,.2f} บาท เข้าใบกำกับ {invoice.inv_no} สำเร็จ')
                 return tenant_redirect(request, 'accounting:customer_deposits')
-            apply_amount = form.cleaned_data['amount'].quantize(Decimal('0.01'))
-            if apply_amount > deposit.balance:
-                messages.error(request, f'ยอดนำไปหักเกินยอดมัดจำคงเหลือ ({deposit.balance:,.2f} บาท)')
-                return tenant_redirect(request, 'accounting:customer_deposits')
-            already_applied = _invoice_deposit_applied_total(invoice)
-            if already_applied + apply_amount > invoice.total:
-                remaining = (invoice.total - already_applied).quantize(Decimal('0.01'))
-                messages.error(request, f'ยอดนำไปหักเกินยอดใบกำกับคงเหลือ ({remaining:,.2f} บาท)')
-                return tenant_redirect(request, 'accounting:customer_deposits')
-            journal = post_journal(
-                form.cleaned_data['adate'],
-                f'ตัดมัดจำเข้าใบกำกับ: {invoice.inv_no} | {deposit.dep_no}',
-                [
-                    (deposit_account_code, deposit.dep_no, apply_amount, Decimal('0.00')),
-                    ('1200', deposit.dep_no, Decimal('0.00'), apply_amount),
-                ],
-                'deposit_apply',
-                deposit.dep_no,
-                tenant=tenant,
-            )
-            CustomerDepositApplication.objects.create(
-                deposit=deposit,
-                invoice=invoice,
-                adate=form.cleaned_data['adate'],
-                amount=apply_amount,
-                journal=journal,
-            )
-            deposit.applied_amount = (deposit.applied_amount + apply_amount).quantize(Decimal('0.01'))
-            deposit.refresh_status()
-            deposit.save(update_fields=['applied_amount', 'status'])
-            applied_total = already_applied + apply_amount
-            if applied_total >= invoice.total:
-                invoice.status = 'paid'
-                invoice.payment_date = form.cleaned_data['adate']
-                invoice.save(update_fields=['status', 'payment_date'])
-                _ensure_deposit_receipt_for_invoice(invoice, tenant, form.cleaned_data['adate'], journal)
-            messages.success(request, f'ตัดมัดจำ {apply_amount:,.2f} บาท เข้าใบกำกับ {invoice.inv_no} สำเร็จ')
-            return tenant_redirect(request, 'accounting:customer_deposits')
+            except Exception as exc:
+                messages.error(request, f'ตัดมัดจำไม่สำเร็จ: {exc}')
+        else:
+            messages.error(request, 'ข้อมูลตัดมัดจำไม่ครบ — กรุณาเลือกใบกำกับและจำนวนเงิน')
+        return tenant_redirect(request, 'accounting:customer_deposits')
 
     if request.method == 'POST' and request.POST.get('action') == 'refund_deposit':
         form = RefundCustomerDepositForm(request.POST)
         if form.is_valid():
-            deposit = get_object_or_404(CustomerDeposit, pk=form.cleaned_data['deposit_id'], tenant=tenant)
-            refund_amount = form.cleaned_data['amount'].quantize(Decimal('0.01'))
-            if refund_amount > deposit.balance:
-                messages.error(request, f'ยอดคืนเงินเกินยอดมัดจำคงเหลือ ({deposit.balance:,.2f} บาท)')
+            try:
+                with transaction.atomic():
+                    deposit = get_object_or_404(CustomerDeposit, pk=form.cleaned_data['deposit_id'], tenant=tenant)
+                    refund_amount = form.cleaned_data['amount'].quantize(Decimal('0.01'))
+                    if refund_amount > deposit.balance:
+                        raise ValueError(f'ยอดคืนเงินเกินยอดมัดจำคงเหลือ ({deposit.balance:,.2f} บาท)')
+                    cash_account = (request.POST.get('cash_account_code') or '').strip() or _resolve_cash_account(
+                        form.cleaned_data['method'], tenant,
+                    )
+                    if not cash_account or not Account.objects.filter(
+                        tenant=tenant, code=cash_account, is_active=True,
+                    ).exists():
+                        raise ValueError('กรุณาเลือกบัญชีจ่ายคืนเงินที่ถูกต้อง')
+                    deposit.refund_journal = post_journal(
+                        form.cleaned_data['rdate'],
+                        f'คืนเงินมัดจำ: {deposit.customer.name} | {deposit.dep_no}',
+                        [
+                            (deposit_account_code, deposit.dep_no, refund_amount, Decimal('0.00')),
+                            (cash_account, deposit.dep_no, Decimal('0.00'), refund_amount),
+                        ],
+                        'deposit_refund',
+                        deposit.dep_no,
+                        tenant=tenant,
+                        user=request.user,
+                    )
+                    deposit.refunded_amount = (deposit.refunded_amount + refund_amount).quantize(Decimal('0.01'))
+                    deposit.refresh_status()
+                    deposit.save(update_fields=['refunded_amount', 'status', 'refund_journal'])
+                messages.success(request, f'คืนเงินมัดจำ {refund_amount:,.2f} บาท ({deposit.dep_no}) สำเร็จ')
                 return tenant_redirect(request, 'accounting:customer_deposits')
-            cash_account = request.POST.get('cash_account_code') or _resolve_cash_account(form.cleaned_data['method'], tenant)
-            deposit.refund_journal = post_journal(
-                form.cleaned_data['rdate'],
-                f'คืนเงินมัดจำ: {deposit.customer.name} | {deposit.dep_no}',
-                [
-                    (deposit_account_code, deposit.dep_no, refund_amount, Decimal('0.00')),
-                    (cash_account, deposit.dep_no, Decimal('0.00'), refund_amount),
-                ],
-                'deposit_refund',
-                deposit.dep_no,
-                tenant=tenant,
-            )
-            deposit.refunded_amount = (deposit.refunded_amount + refund_amount).quantize(Decimal('0.01'))
-            deposit.refresh_status()
-            deposit.save(update_fields=['refunded_amount', 'status', 'refund_journal'])
-            messages.success(request, f'คืนเงินมัดจำ {refund_amount:,.2f} บาท ({deposit.dep_no}) สำเร็จ')
-            return tenant_redirect(request, 'accounting:customer_deposits')
+            except Exception as exc:
+                messages.error(request, f'คืนเงินมัดจำไม่สำเร็จ: {exc}')
+        else:
+            messages.error(request, 'ข้อมูลคืนเงินมัดจำไม่ครบถ้วน')
+        return tenant_redirect(request, 'accounting:customer_deposits')
+
+    if request.method == 'POST' and request.POST.get('action') == 'cancel_deposit':
+        form = CancelCustomerDepositForm(request.POST)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    deposit = get_object_or_404(
+                        CustomerDeposit.objects.select_related('journal', 'customer'),
+                        pk=form.cleaned_data['deposit_id'],
+                        tenant=tenant,
+                    )
+                    if deposit.applications.exists():
+                        raise ValueError('ไม่สามารถยกเลิกได้ เพราะมีการตัดมัดจำเข้าใบกำกับแล้ว — ให้ใช้คืนเงินแทน')
+                    if not deposit.can_cancel:
+                        raise ValueError('รายการนี้ยกเลิกไม่ได้ (ใช้ไปแล้ว / คืนเงินแล้ว / ยกเลิกแล้ว)')
+                    cancel_note = (form.cleaned_data.get('note') or '').strip()
+                    cancel_date = form.cleaned_data['cdate']
+                    orig = deposit.journal
+                    cancel_journal = None
+                    extra_msg = ''
+                    if orig and not orig.is_posted:
+                        # Receive was only staged in virtual book — remove it
+                        _delete_unposted_journal(orig)
+                        deposit.journal = None
+                        extra_msg = 'ลบรายการรับมัดจำในสมุดเสมือนแล้ว'
+                    else:
+                        if orig:
+                            reverse_lines = _reverse_lines_from_journal(orig)
+                        else:
+                            cash_account = _resolve_cash_account(deposit.method, tenant)
+                            reverse_lines = [
+                                (deposit_account_code, deposit.dep_no, deposit.amount, Decimal('0.00')),
+                                (cash_account, deposit.dep_no, Decimal('0.00'), deposit.amount),
+                            ]
+                        if not reverse_lines:
+                            raise ValueError('ไม่พบรายการบัญชีของใบรับมัดจำสำหรับสร้างรายการกลับ')
+                        cancel_journal = post_journal(
+                            cancel_date,
+                            f'ยกเลิกรับเงินมัดจำ: {deposit.customer.name} | {deposit.dep_no}',
+                            reverse_lines,
+                            'customer_deposit_cancel',
+                            deposit.dep_no,
+                            tenant=tenant,
+                            user=request.user,
+                            force_virtual=True,
+                        )
+                        deposit.refund_journal = cancel_journal
+                        extra_msg = f'สร้างรายการกลับ {cancel_journal.entry_no} ในสมุดเสมือน — กด Post เพื่อลงสมุดจริง'
+                    note_bits = [deposit.note.strip()] if deposit.note else []
+                    note_bits.append(f'[ยกเลิก {cancel_date.isoformat()}]' + (f' {cancel_note}' if cancel_note else ''))
+                    deposit.note = '\n'.join(bit for bit in note_bits if bit).strip()
+                    deposit.status = 'cancelled'
+                    deposit.save(update_fields=['journal', 'refund_journal', 'status', 'note'])
+                messages.success(request, f'ยกเลิกรับเงินมัดจำ {deposit.dep_no} สำเร็จ — {extra_msg}')
+                return tenant_redirect(request, 'accounting:customer_deposits')
+            except Exception as exc:
+                messages.error(request, f'ยกเลิกรับเงินมัดจำไม่สำเร็จ: {exc}')
+        else:
+            messages.error(request, 'ข้อมูลยกเลิกมัดจำไม่ครบถ้วน')
+        return tenant_redirect(request, 'accounting:customer_deposits')
 
     deposits = CustomerDeposit.objects.filter(tenant=tenant).select_related('customer').prefetch_related('applications__invoice').order_by('-id')
     open_deposits = [deposit for deposit in deposits if deposit.balance > 0]
     open_invoices = Invoice.objects.filter(tenant=tenant, status='issued').select_related('customer').order_by('due_date')
     customers = Customer.objects.filter(tenant=tenant).order_by('name')
+    cash_accounts = _get_cash_bank_accounts(tenant)
     context = {
         'section': 'customer_deposits',
         'deposits': deposits[:100],
         'open_deposits': open_deposits,
         'open_invoices': open_invoices,
         'customers': customers,
-        'cash_accounts': Account.objects.filter(tenant=tenant, type='asset', is_active=True),
+        'cash_accounts': cash_accounts,
         'today': date.today(),
         'thb': thb,
+        'reopen_create_modal': reopen_create_modal,
+        'create_form_data': create_form_data,
     }
     return render(request, 'accounting/customer_deposits.html', context)
 
@@ -11060,6 +11217,64 @@ def vendor_deposits_view(request):
             deposit.save(update_fields=['refunded_amount', 'status', 'refund_journal'])
             messages.success(request, f'รับคืนเงินมัดจำ {refund_amount:,.2f} บาท ({deposit.dep_no}) สำเร็จ')
             return tenant_redirect(request, 'accounting:vendor_deposits')
+
+    if request.method == 'POST' and request.POST.get('action') == 'cancel_deposit':
+        form = CancelVendorDepositForm(request.POST)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    deposit = get_object_or_404(
+                        VendorDeposit.objects.select_related('journal', 'supplier'),
+                        pk=form.cleaned_data['deposit_id'],
+                        tenant=tenant,
+                    )
+                    if deposit.applications.exists():
+                        raise ValueError('ไม่สามารถยกเลิกได้ เพราะมีการตัดมัดจำเข้าใบซื้อแล้ว — ให้ใช้รับคืนเงินแทน')
+                    if not deposit.can_cancel:
+                        raise ValueError('รายการนี้ยกเลิกไม่ได้ (ใช้ไปแล้ว / รับคืนแล้ว / ยกเลิกแล้ว)')
+                    cancel_note = (form.cleaned_data.get('note') or '').strip()
+                    cancel_date = form.cleaned_data['cdate']
+                    orig = deposit.journal
+                    extra_msg = ''
+                    if orig and not orig.is_posted:
+                        _delete_unposted_journal(orig)
+                        deposit.journal = None
+                        extra_msg = 'ลบรายการจ่ายมัดจำในสมุดเสมือนแล้ว'
+                    else:
+                        if orig:
+                            reverse_lines = _reverse_lines_from_journal(orig)
+                        else:
+                            cash_account = _resolve_cash_account(deposit.method, tenant)
+                            reverse_lines = [
+                                (cash_account, deposit.dep_no, deposit.amount, Decimal('0.00')),
+                                (deposit_account_code, deposit.dep_no, Decimal('0.00'), deposit.amount),
+                            ]
+                        if not reverse_lines:
+                            raise ValueError('ไม่พบรายการบัญชีของใบจ่ายมัดจำสำหรับสร้างรายการกลับ')
+                        cancel_journal = post_journal(
+                            cancel_date,
+                            f'ยกเลิกจ่ายเงินมัดจำ: {deposit.supplier.name} | {deposit.dep_no}',
+                            reverse_lines,
+                            'vendor_deposit_cancel',
+                            deposit.dep_no,
+                            tenant=tenant,
+                            user=request.user,
+                            force_virtual=True,
+                        )
+                        deposit.refund_journal = cancel_journal
+                        extra_msg = f'สร้างรายการกลับ {cancel_journal.entry_no} ในสมุดเสมือน — กด Post เพื่อลงสมุดจริง'
+                    note_bits = [deposit.note.strip()] if deposit.note else []
+                    note_bits.append(f'[ยกเลิก {cancel_date.isoformat()}]' + (f' {cancel_note}' if cancel_note else ''))
+                    deposit.note = '\n'.join(bit for bit in note_bits if bit).strip()
+                    deposit.status = 'cancelled'
+                    deposit.save(update_fields=['journal', 'refund_journal', 'status', 'note'])
+                messages.success(request, f'ยกเลิกจ่ายเงินมัดจำ {deposit.dep_no} สำเร็จ — {extra_msg}')
+                return tenant_redirect(request, 'accounting:vendor_deposits')
+            except Exception as exc:
+                messages.error(request, f'ยกเลิกจ่ายเงินมัดจำไม่สำเร็จ: {exc}')
+        else:
+            messages.error(request, 'ข้อมูลยกเลิกมัดจำไม่ครบถ้วน')
+        return tenant_redirect(request, 'accounting:vendor_deposits')
 
     deposits = VendorDeposit.objects.filter(tenant=tenant).select_related('supplier').prefetch_related('applications__purchase').order_by('-id')
     open_deposits = [deposit for deposit in deposits if deposit.balance > 0]
