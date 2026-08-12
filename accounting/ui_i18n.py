@@ -13,6 +13,8 @@ MESSAGES = {
     'app.title': {'th': 'Managerial Accounting', 'en': 'Managerial Accounting'},
     'app.subtitle': {'th': 'Management Accounting System', 'en': 'Management Accounting System'},
     'common.tenant': {'th': 'Tenant', 'en': 'Tenant'},
+    'common.company': {'th': 'บริษัท', 'en': 'Company'},
+    'common.user': {'th': 'ผู้ใช้', 'en': 'User'},
     'common.quick_tutorial': {'th': 'Quick Tutorial', 'en': 'Quick Tutorial'},
     'common.fiscal_year': {'th': 'ปีงบประมาณ', 'en': 'Fiscal Year'},
     'common.manage': {'th': 'จัดการ', 'en': 'Manage'},
@@ -43,6 +45,7 @@ MESSAGES = {
     'nav.group.finance': {'th': 'การเงิน', 'en': 'Finance'},
     'nav.group.reports': {'th': 'รายงานและการวิเคราะห์', 'en': 'Reports & Analysis'},
     'nav.group.documents': {'th': 'เอกสารระบบ', 'en': 'System Documents'},
+    'nav.group.ecommerce': {'th': 'อีคอมเมิร์ซ', 'en': 'Ecommerce'},
 
     # Nav links
     'nav.dashboard': {'th': '📊 Dashboard', 'en': '📊 Dashboard'},

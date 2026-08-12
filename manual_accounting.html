@@ -301,12 +301,12 @@
 <body>
     <header>
         <h1>คู่มือการใช้งาน Biz-Flow</h1>
-        <p>คู่มือฉบับ HTML สำหรับโปรแกรมบัญชีออนไลน์ Biz-Flow ครอบคลุมการเริ่มใช้งาน การตั้งค่าบริษัท ผังบัญชี เอกสารขาย-ซื้อ (ใบสั่งซื้อ / ใบสั่งจ้าง / ใบสั่งค่าบริการ) สต็อค ค่าแรง งบการเงิน <strong>สมุดรายวันเสมือน</strong> <strong>รับ–จ่ายเงินมัดจำ</strong> <strong>หัก ณ ที่จ่ายแบบ 50 ทวิ</strong> <strong>เปรียบเทียบงบตามหลัก DBD</strong> <strong>สร้างไฟล์ XBRL (DBD)</strong> <strong>Ecommerce / E-Shop</strong> <strong>Audit Trail ตามประกาศกรมสรรพากรฉบับที่ 89</strong> และตารางผังบัญชีมาตรฐานจาก <code>media/chart_of_accounts/standard_thai_account.xlsx</code></p>
+        <p>คู่มือฉบับ HTML สำหรับโปรแกรมบัญชีออนไลน์ Biz-Flow ครอบคลุมการเริ่มใช้งาน <strong>เมนูไอคอนด้านซ้าย</strong> การตั้งค่าบริษัท ผังบัญชี เอกสารขาย-ซื้อ (ใบสั่งซื้อ / ใบสั่งจ้าง / ใบสั่งค่าบริการ) สต็อค ค่าแรง งบการเงิน <strong>สมุดรายวันเสมือน</strong> <strong>รับ–จ่ายเงินมัดจำ</strong> <strong>หัก ณ ที่จ่ายแบบ 50 ทวิ</strong> <strong>เปรียบเทียบงบตามหลัก DBD</strong> <strong>สร้างไฟล์ XBRL (DBD)</strong> <strong>Ecommerce / E-Shop</strong> <strong>สอบถาม / แจ้งปัญหาถึงผู้พัฒนา</strong> <strong>Audit Trail ตามประกาศกรมสรรพากรฉบับที่ 89</strong> และตารางผังบัญชีมาตรฐานจาก <code>media/chart_of_accounts/standard_thai_account.xlsx</code></p>
         <div class="meta">
             <span class="pill">ภาษา: ไทย</span>
             <span class="pill">Framework: Django 5.x</span>
             <span class="pill">ฐานข้อมูล: PostgreSQL</span>
-            <span class="pill">อัปเดต: ส.ค. 2026 (ซื้อ · VAT · WHT · สมุดเสมือน)</span>
+            <span class="pill">อัปเดต: ส.ค. 2026 (เมนูไอคอน · สอบถาม/แจ้งปัญหา)</span>
             <a class="pill" href="manual-accounting.docx" style="text-decoration:none;color:#fff;border-color:rgba(255,255,255,.55);background:rgba(245,184,46,.25);">⬇️ ดาวน์โหลดฉบับ Word (ละเอียด + รูป)</a>
         </div>
     </header>
@@ -322,6 +322,8 @@
                 <a href="#login">3. การเข้าสู่ระบบ</a>
                 <a href="#first-setup">4. ตั้งค่าก่อนใช้งาน</a>
                 <a href="#main-modules">5. เมนูหลัก</a>
+                <a class="nav-sub" href="#feat-icon-sidebar">เมนูไอคอนด้านซ้าย</a>
+                <a class="nav-sub" href="#feat-support-feedback">สอบถาม / แจ้งปัญหา</a>
             </div>
 
             <div class="nav-group">
@@ -381,7 +383,9 @@
                 <div class="nav-group-title">5. เงินเดือนและหน้าจอหลัก</div>
                 <a href="#feat-ssf-opt-out">ไม่หักประกันสังคม (ผู้บริหาร)</a>
                 <a href="#feat-dashboard-ytd">Dashboard ช่วง YTD</a>
-                <a href="#feat-menu-search">ค้นหาเมนู Sidebar</a>
+                <a href="#feat-icon-sidebar">เมนูไอคอนด้านซ้าย</a>
+                <a href="#feat-menu-search">ค้นหาเมนู</a>
+                <a href="#feat-support-feedback">สอบถาม / แจ้งปัญหา</a>
             </div>
 
             <div class="nav-group">
@@ -490,7 +494,7 @@
                 <ul>
                     <li>ผู้ใช้ทั่วไปควรได้รับสิทธิ์เมนูจากผู้ดูแลระบบก่อนเริ่มบันทึกข้อมูล</li>
                     <li>ผู้ดูแลระบบสามารถจัดการผู้ใช้ คู่มือช่วยเหลือ การตั้งค่า AI และเวอร์ชันแอปได้</li>
-                    <li>แถบด้านซ้ายของแอปจะแสดงชื่อบริษัทและปีงบประมาณที่กำลังเลือกอยู่</li>
+                    <li>แถบด้านซ้ายเป็น<strong>เมนูไอคอนแคบ</strong> — เลื่อนเมาส์หรือคลิกไอคอนเพื่อเปิดหัวข้อย่อย · ไอคอน 📅 เลือกปีงบประมาณ · ไอคอน 💬 ส่งข้อความสอบถาม/แจ้งปัญหาถึงผู้พัฒนา</li>
                 </ul>
             </section>
 
@@ -510,6 +514,15 @@
 
             <section id="main-modules">
                 <h2>5. เมนูหลัก</h2>
+                <div class="notice" id="feat-icon-sidebar">
+                    <strong>เมนูด้านซ้ายแบบไอคอน:</strong> แถบซ้ายแคบ แสดงเฉพาะไอคอนของแต่ละกลุ่มงาน
+                    (หน้าหลัก ตั้งค่า บัญชี ลูกค้า/สินค้า การขาย Ecommerce การซื้อ ต้นทุน การเงิน รายงาน เอกสาร)
+                    · <strong>เลื่อนเมาส์</strong> ที่ไอคอน → หัวข้อย่อยเด้งทางขวา คลิกเข้าได้ทันที
+                    · <strong>คลิกไอคอน</strong> → เปิดหัวข้อย่อยค้างไว้ ให้เลือกเมนูได้
+                    · เลื่อนแถบซ้ายขึ้น–ลงได้ถ้าไอคอนไม่พอในจอ
+                    · ไอคอนที่มีกรอบคือหน้าปัจจุบัน
+                    · 🔍 ค้นหาเมนู · 📅 ปีงบประมาณ · 📘 คู่มือสั้น · ⬆️ อัปเกรดแพ็กเกจ · 💬 สอบถาม/แจ้งปัญหา · 🚪 ออกจากระบบ
+                </div>
                 <div class="grid">
                     <div class="card">
                         <h3>Dashboard</h3>
@@ -638,6 +651,10 @@
                     <div class="card">
                         <h3>Ecommerce Home</h3>
                         <p>หน้าร้านค้าสาธารณะ — สินค้า หมวด ตะกร้า Checkout ชำระเงิน PromptPay และอัปโหลดสลิป</p>
+                    </div>
+                    <div class="card">
+                        <h3>สอบถาม / แจ้งปัญหา</h3>
+                        <p>ไอคอน 💬 ล่างสุดของเมนูซ้าย — กรอกชื่อ เบอร์โทร และปัญหา/ข้อเสนอแนะ ส่งถึง Superuser (ผู้พัฒนา) ที่กล่อง <code>/contact-messages/</code></p>
                     </div>
                 </div>
             </section>
@@ -1097,11 +1114,23 @@
                 <h2>จ่ายชำระ · ใบสำคัญจ่าย · หัก ณ ที่จ่าย</h2>
                 <p>จ่ายชำระจากหน้ารายการซื้อ พร้อม preview บัญชี ใบสำคัญจ่ายเงินแบบครึ่ง A4 และเลขที่หนังสือรับรองหัก ณ ที่จ่ายแบบรายเดือน รวมถึงค้นหาเมนู Sidebar และข้อมูลติดต่อ/บัญชีธนาคารคู่ค้า</p>
 
-                <h3 id="feat-menu-search">ค้นหาเมนู Sidebar</h3>
+                <h3 id="feat-menu-search">ค้นหาเมนู</h3>
                 <ol>
-                    <li>ที่แถบเมนูด้านซ้าย พิมพ์คำค้นในช่องค้นหาเมนู</li>
-                    <li>ระบบกรองรายการเมนูที่ตรงคำ · กด Enter เพื่อเปิดรายการที่ไฮไลต์</li>
+                    <li>ที่แถบเมนูด้านซ้าย คลิกไอคอน <strong>🔍</strong></li>
+                    <li>พิมพ์คำค้นในช่องค้นหา — ระบบแสดงหัวข้อย่อยที่ตรงคำ</li>
+                    <li>กด Enter หรือคลิกรายการเพื่อเปิดหน้านั้น</li>
                 </ol>
+
+                <h3 id="feat-support-feedback">สอบถามข้อมูล หรือแจ้งปัญหาการใช้งาน</h3>
+                <ol>
+                    <li>ที่แถบเมนูด้านซ้าย เลื่อนลงไปล่างสุด คลิกไอคอน <strong>💬</strong> (สอบถาม / แจ้งปัญหา)</li>
+                    <li>กรอก <strong>ชื่อ</strong> · <strong>เบอร์โทร</strong> · <strong>ปัญหา / ข้อเสนอแนะ</strong> (อย่างน้อย 5 ตัวอักษร)</li>
+                    <li>กด <strong>ส่งข้อความ</strong> — ระบบแนบชื่อบริษัทและรหัส Tenant ให้ผู้พัฒนาอัตโนมัติ</li>
+                    <li>ผู้พัฒนา (Superuser) อ่านข้อความได้ที่ <code>/contact-messages/</code> หรือจากหน้า Tenants → ข้อความสอบถาม/แจ้งปัญหา และจะติดต่อกลับทางเบอร์โทรที่ระบุ</li>
+                </ol>
+                <div class="notice">
+                    ใช้ช่องทางนี้ได้แม้แพ็กเกจใกล้หมดอายุหรือถูกล็อก — ไม่ต้องมีอีเมลก็ส่งได้
+                </div>
 
                 <h3 id="feat-contacts">ข้อมูลติดต่อลูกค้า / คู่ค้า</h3>
                 <ul>

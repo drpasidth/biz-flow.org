@@ -115,10 +115,7 @@ def fiscal_year(request):
             virtual_journal_pending = Journal.objects.filter(tenant=tenant, is_posted=False).count()
         except (ProgrammingError, Exception):
             virtual_journal_pending = 0
-    show_virtual_journals_nav = bool(
-        nav_can.get('virtual_journals')
-        and (virtual_journal_enabled or virtual_journal_pending > 0)
-    )
+    show_virtual_journals_nav = bool(nav_can.get('virtual_journals'))
     return {
         'current_tenant': tenant,
         'current_fy': current_fy,

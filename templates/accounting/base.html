@@ -22,14 +22,16 @@
             display: flex;
             min-height: 100vh;
             align-items: flex-start;
+            position: relative;
         }
         .app-sidebar {
-            width: 280px;
-            max-width: 280px;
-            flex: 0 0 280px;
+            width: 76px;
+            max-width: 76px;
+            flex: 0 0 76px;
             position: sticky;
             top: 0;
             align-self: flex-start;
+            z-index: 1200;
             height: 100vh;
             height: 100dvh;
             max-height: 100vh;
@@ -40,27 +42,50 @@
             -webkit-overflow-scrolling: touch;
             transition: flex-basis .25s ease, width .25s ease, max-width .25s ease, opacity .2s ease;
         }
-        .sidebar-footer {
-            margin-top: .5rem;
-            padding-top: .75rem;
-            border-top: 1px solid rgba(255,255,255,.22);
+        .app-sidebar::-webkit-scrollbar { width: 6px; }
+        .app-sidebar::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,.35);
+            border-radius: 999px;
         }
-        .sidebar-support-link {
-            display: block;
-            text-align: center;
-            border-radius: .75rem;
-            padding: .55rem .7rem;
-            margin-bottom: .7rem;
+        .sidebar-footer {
+            margin-top: .35rem;
+            padding-top: .5rem;
+            border-top: 1px solid rgba(255,255,255,.22);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: .25rem;
+        }
+        .sidebar-support-link,
+        .sidebar-icon-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 52px;
+            height: 48px;
+            border-radius: .85rem;
             background: rgba(255,193,7,.22);
             color: var(--app-sidebar-text);
+            font-size: 1.35rem;
             font-weight: 600;
             text-decoration: none;
             border: 1px solid rgba(255,255,255,.28);
         }
+        .sidebar-icon-btn {
+            background: rgba(255,255,255,.08);
+            border-color: rgba(255,255,255,.22);
+            cursor: pointer;
+        }
         .sidebar-support-link:hover,
-        .sidebar-support-link.active {
+        .sidebar-support-link.active,
+        .sidebar-icon-btn:hover,
+        .sidebar-icon-btn:focus-visible {
             background: rgba(255,193,7,.4);
             color: var(--app-sidebar-text);
+            outline: none;
+        }
+        .sidebar-icon-btn.logout-btn:hover {
+            background: rgba(255,255,255,.2);
         }
         html.sidebar-preload-collapsed .app-sidebar,
         .app-shell.sidebar-collapsed .app-sidebar {
@@ -76,16 +101,42 @@
             flex: 1 1 auto;
             min-width: 0;
             min-height: 100vh;
+            position: relative;
+            z-index: 1;
         }
         .app-topbar {
             position: sticky;
             top: 0;
-            z-index: 1020;
+            z-index: 20;
             display: flex;
             align-items: center;
             gap: .75rem;
             padding: .75rem 1rem 0;
             background: var(--app-screen-bg);
+        }
+        .app-topbar-identity {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: .05rem;
+        }
+        .app-topbar-company {
+            font-weight: 700;
+            font-size: 1.02rem;
+            color: var(--app-primary);
+            line-height: 1.25;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: min(52vw, 520px);
+        }
+        .app-topbar-user {
+            font-size: .82rem;
+            color: #64748b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: min(52vw, 520px);
         }
         .sidebar-toggle-btn {
             display: inline-flex;
@@ -95,10 +146,30 @@
         }
         .sidebar-header {
             display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: .5rem;
-            margin-bottom: 1rem;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            gap: .35rem;
+            margin-bottom: .45rem;
+        }
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 52px;
+            height: 48px;
+            font-size: 1.55rem;
+            line-height: 1;
+            text-decoration: none;
+            color: inherit;
+            border-radius: .85rem;
+        }
+        .sidebar-brand:hover { background: rgba(255,255,255,.1); color: inherit; }
+        .sidebar-package-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
         }
         .sidebar-collapse-btn {
             flex: 0 0 auto;
@@ -119,44 +190,78 @@
         .sidebar { background: var(--app-sidebar); color: var(--app-sidebar-text) !important; }
         .sidebar h3, .sidebar small, .sidebar .brand-small, .sidebar .text-white-50 { color: var(--app-sidebar-text) !important; }
         .sidebar .brand-small, .sidebar .text-white-50 { opacity: .78; }
-        .sidebar .nav-link { color: var(--app-sidebar-text); border-radius: .75rem; margin-bottom: .35rem; opacity: .9; }
+        .sidebar .nav-link { color: var(--app-sidebar-text); border-radius: .75rem; margin-bottom: .3rem; opacity: .9; padding: .45rem .7rem; white-space: nowrap; }
         .sidebar .nav-link.active, .sidebar .nav-link:hover { background: rgba(255,255,255,.16); color: var(--app-sidebar-text); opacity: 1; }
-        .sidebar .nav-group { margin-bottom: .15rem; }
+        .sidebar .nav-group { position: relative; margin-bottom: .1rem; }
         .sidebar .nav-group-toggle {
             display: flex;
             align-items: center;
-            justify-content: space-between;
-            width: 100%;
-            margin: .75rem 0 .2rem;
-            padding: .35rem .5rem;
+            justify-content: center;
+            width: 52px;
+            height: 48px;
+            margin: .12rem auto;
+            padding: 0;
             border: 0;
-            border-radius: .5rem;
+            border-radius: .85rem;
             background: transparent;
             color: var(--app-sidebar-text);
-            font-size: .98rem;
-            font-weight: 600;
-            letter-spacing: .05em;
-            text-transform: uppercase;
-            opacity: .72;
+            font-size: 1.4rem;
+            line-height: 1;
+            opacity: .92;
             cursor: pointer;
             transition: background .15s ease, opacity .15s ease;
         }
+        .sidebar .nav-group-label,
+        .sidebar .nav-group-chevron { display: none; }
         .sidebar .nav-group:first-child .nav-group-toggle { margin-top: 0; }
         .sidebar .nav-group-toggle:hover,
-        .sidebar .nav-group-toggle:focus-visible {
-            background: rgba(255,255,255,.08);
+        .sidebar .nav-group-toggle:focus-visible,
+        .sidebar .nav-group.hover-open > .nav-group-toggle,
+        .sidebar .nav-group.is-open > .nav-group-toggle,
+        .sidebar .nav-group:has(.nav-link.active) > .nav-group-toggle {
+            background: rgba(255,255,255,.16);
             opacity: 1;
             outline: none;
         }
-        .sidebar .nav-group-chevron {
-            font-size: .9rem;
-            opacity: .8;
-            transition: transform .2s ease;
+        .sidebar .nav-group:has(.nav-link.active) > .nav-group-toggle {
+            box-shadow: inset 0 0 0 2px rgba(255,255,255,.42);
         }
-        .sidebar .nav-group.collapsed .nav-group-chevron { transform: rotate(-90deg); }
-        .sidebar .nav-group-items { overflow: hidden; }
-        .sidebar .nav-group.collapsed .nav-group-items { display: none; }
-        .sidebar-nav-search-wrap { position: sticky; top: 0; z-index: 2; margin-bottom: .75rem; padding-bottom: .25rem; background: var(--app-sidebar); }
+        #sidebarNav.nav {
+            align-items: center;
+        }
+        .sidebar .nav-group-items,
+        .sidebar-nav-flyout {
+            display: none;
+            position: fixed;
+            width: max-content;
+            min-width: 260px;
+            max-width: min(360px, calc(100vw - 96px));
+            max-height: calc(100vh - 16px);
+            overflow-x: hidden;
+            overflow-y: auto;
+            padding: .7rem .6rem;
+            border-radius: .95rem;
+            background: var(--app-sidebar);
+            color: var(--app-sidebar-text);
+            box-shadow: 0 14px 40px rgba(0,0,0,.32);
+            z-index: 4000;
+        }
+        .sidebar .nav-group.hover-open > .nav-group-items,
+        .sidebar .nav-group.is-open > .nav-group-items,
+        .sidebar-nav-flyout.is-visible {
+            display: block;
+        }
+        .sidebar-nav-flyout .nav-link { color: var(--app-sidebar-text); border-radius: .75rem; margin-bottom: .3rem; opacity: .9; padding: .45rem .7rem; white-space: nowrap; text-decoration: none; display: block; }
+        .sidebar-nav-flyout .nav-link.active,
+        .sidebar-nav-flyout .nav-link:hover { background: rgba(255,255,255,.16); color: var(--app-sidebar-text); opacity: 1; }
+        .nav-flyout-title {
+            font-size: .72rem;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            opacity: .78;
+            padding: .1rem .55rem .5rem;
+        }
         .sidebar-nav-search {
             width: 100%;
             border: 1px solid rgba(255,255,255,.28);
@@ -165,6 +270,7 @@
             color: var(--app-sidebar-text);
             padding: .45rem .7rem;
             font-size: .88rem;
+            margin-bottom: .5rem;
         }
         .sidebar-nav-search::placeholder { color: rgba(255,255,255,.55); }
         .sidebar-nav-search:focus {
@@ -173,35 +279,11 @@
             background: rgba(255,255,255,.16);
             box-shadow: 0 0 0 .15rem rgba(255,255,255,.12);
         }
-        .sidebar-nav-fold-btns {
-            display: flex;
-            gap: .35rem;
-            margin-top: .45rem;
-        }
-        .sidebar-nav-fold-btns .btn {
-            flex: 1 1 0;
-            font-size: .72rem;
-            line-height: 1.2;
-            padding: .28rem .35rem;
-            border-color: rgba(255,255,255,.35);
-            color: var(--app-sidebar-text);
-            background: rgba(255,255,255,.08);
-        }
-        .sidebar-nav-fold-btns .btn:hover,
-        .sidebar-nav-fold-btns .btn:focus-visible {
-            background: rgba(255,255,255,.18);
-            border-color: rgba(255,255,255,.55);
-            color: var(--app-sidebar-text);
-        }
         .sidebar .nav-link.nav-search-hit {
             background: rgba(255,255,255,.28);
             opacity: 1;
             box-shadow: inset 0 0 0 1px rgba(255,255,255,.35);
         }
-        .sidebar .nav-link.nav-search-miss,
-        .sidebar .nav-group.nav-search-miss { display: none !important; }
-        .sidebar .nav-group.nav-search-open .nav-group-items { display: block; }
-        .sidebar .nav-group.nav-search-open.collapsed .nav-group-chevron { transform: none; }
         .panel { border: 0; border-radius: 1rem; box-shadow: 0 2px 14px rgba(0,0,0,.06); background: var(--app-panel-bg); }
         .table thead th { background: var(--app-table-header); color: #fff; }
         .btn-primary { background-color: var(--app-primary); border-color: var(--app-primary); }
@@ -312,120 +394,83 @@
 </div>
 <div class="container-fluid p-0">
     <div class="app-shell" id="appShell">
-        <aside class="app-sidebar sidebar text-white p-4" id="appSidebar">
+        <aside class="app-sidebar sidebar text-white px-1 py-2" id="appSidebar">
             <div class="sidebar-header">
-                <div>
-                    <h3 class="mb-1">📒 {{ app_title }}</h3>
-                    <div class="brand-small">
-                        {{ app_subtitle }}
-                        {% if current_app_version %}
-                        <span class="badge bg-light text-dark ms-1">v{{ current_app_version.version }}</span>
-                        {% endif %}
-                    </div>
-                    {% if current_tenant and tenant_package %}
-                    <div class="mt-2">
-                        <small class="text-white-50 d-block" style="font-size:.7rem; line-height:1.2;">Package</small>
-                        <span class="badge {% if tenant_package_entitled %}bg-success{% else %}bg-danger{% endif %}">
-                            {{ tenant_package.name }}
-                        </span>
-                        {% if tenant_trial_ends_at and tenant_package_entitled %}
-                        <div class="text-white-50 mt-1" style="font-size:.68rem;">
-                            trial → {{ tenant_trial_ends_at|date:"d/m/Y" }}
-                        </div>
-                        {% elif not tenant_package_entitled %}
-                        <div class="text-warning mt-1" style="font-size:.68rem;">expired</div>
-                        {% endif %}
-                        <a href="{% tenant_url 'accounting:package_renew' %}"
-                           class="btn btn-warning btn-sm w-100 mt-2 fw-semibold"
-                           style="font-size:.78rem;">
-                            ⬆️ อัปเกรดแพ็กเกจ
-                        </a>
-                    </div>
-                    {% elif current_tenant %}
-                    <div class="mt-2">
-                        <a href="{% tenant_url 'accounting:package_renew' %}"
-                           class="btn btn-warning btn-sm w-100 mt-1 fw-semibold"
-                           style="font-size:.78rem;">
-                            ⬆️ อัปเกรดแพ็กเกจ
-                        </a>
-                    </div>
-                    {% endif %}
-                </div>
+                <a href="{% if current_tenant %}{% tenant_url 'accounting:dashboard' %}{% else %}{% url 'home' %}{% endif %}"
+                   class="sidebar-brand" title="{{ app_title }}{% if current_tenant %} — {{ current_tenant.name }}{% endif %}">📒</a>
+                {% if current_tenant and tenant_package %}
+                <span class="sidebar-package-dot {% if tenant_package_entitled %}bg-success{% else %}bg-danger{% endif %}"
+                      title="{{ tenant_package.name }}{% if not tenant_package_entitled %} (expired){% elif tenant_trial_ends_at %} trial → {{ tenant_trial_ends_at|date:'d/m/Y' }}{% endif %}"></span>
+                {% endif %}
                 <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="{% ui "common.hide_menu" %}" aria-label="{% ui "common.hide_menu" %}">◀</button>
             </div>
-            <!-- Tenant Info -->
+
+            <div class="nav-group sidebar-tool" data-nav-group="tutorial">
+                <button type="button" class="nav-group-toggle" data-bs-toggle="modal" data-bs-target="#quickTutorialModal"
+                        title="{% ui "common.quick_tutorial" %}" aria-label="{% ui "common.quick_tutorial" %}">📘</button>
+            </div>
+
+            <div class="nav-group sidebar-tool" data-nav-group="fiscal-year">
+                <button type="button" class="nav-group-toggle" aria-expanded="false"
+                        title="{% ui "common.fiscal_year" %}{% if current_fy %}: {{ current_fy.year_label }}{% endif %}"
+                        aria-label="{% ui "common.fiscal_year" %}">📅</button>
+                <div class="nav-group-items">
+                    <div class="nav-flyout-title">{% ui "common.fiscal_year" %}</div>
+                    {% if nav_can.fiscal_years %}
+                    <a href="{% tenant_url 'accounting:fiscal_years' %}" class="nav-link">{% ui "common.manage" %}</a>
+                    {% endif %}
+                    {% if all_fiscal_years %}
+                        {% for fy in all_fiscal_years %}
+                        <a class="nav-link {% if current_fy.id == fy.id %}active{% endif %}"
+                           href="{% tenant_url 'accounting:select_fiscal_year' fy.id %}">
+                            {{ fy.year_label }}
+                            <small class="d-block opacity-75">{{ fy.start_date|date:"d/m/Y" }} – {{ fy.end_date|date:"d/m/Y" }}</small>
+                            {% if fy.is_active %}<span class="badge bg-success">{% ui "common.current" %}</span>{% endif %}
+                        </a>
+                        {% endfor %}
+                    {% elif nav_can.fiscal_years %}
+                    <a href="{% tenant_url 'accounting:fiscal_years' %}" class="nav-link">{% ui "common.create_fy" %}</a>
+                    {% endif %}
+                </div>
+            </div>
+
             {% if current_tenant %}
-            <div class="mb-3">
-                <small class="text-white-50">{% ui "common.tenant" %}</small>
-                <div class="badge bg-primary">{{ current_tenant.name }}</div>
+            <div class="nav-group sidebar-tool" data-nav-group="upgrade">
+                <a href="{% tenant_url 'accounting:package_renew' %}" class="nav-group-toggle text-decoration-none"
+                   title="⬆️ อัปเกรดแพ็กเกจ" aria-label="อัปเกรดแพ็กเกจ">⬆️</a>
             </div>
             {% endif %}
-            <button type="button" class="btn btn-warning btn-sm w-100 mb-3" data-bs-toggle="modal" data-bs-target="#quickTutorialModal">
-                📘 {% ui "common.quick_tutorial" %}
-            </button>
-            <!-- Fiscal Year Selector -->
-            <div class="mb-3">
-                <div class="d-flex align-items-center justify-content-between mb-1">
-                    <small class="text-white-50">{% ui "common.fiscal_year" %}</small>
-                    {% if nav_can.fiscal_years %}<a href="{% tenant_url 'accounting:fiscal_years' %}" class="text-white-50" style="font-size:.75rem;">{% ui "common.manage" %}</a>{% endif %}
+
+            <div class="nav-group sidebar-tool" data-nav-group="search">
+                <button type="button" class="nav-group-toggle" aria-expanded="false"
+                        title="{% ui "common.search_menu" %}" aria-label="{% ui "common.search_menu_aria" %}">🔍</button>
+                <div class="nav-group-items">
+                    <div class="nav-flyout-title">{% ui "common.search_menu" %}</div>
+                    <input type="search"
+                           id="sidebarNavSearch"
+                           class="sidebar-nav-search"
+                           placeholder="{% ui "common.search_menu" %}"
+                           aria-label="{% ui "common.search_menu_aria" %}"
+                           autocomplete="off"
+                           spellcheck="false">
+                    <div id="sidebarSearchResults"></div>
                 </div>
-                {% if all_fiscal_years %}
-                <div class="dropdown">
-                    <button class="btn btn-sm btn-outline-light w-100 text-start dropdown-toggle" data-bs-toggle="dropdown">
-                        {% if current_fy %}📅 {{ current_fy.year_label }}{% else %}{% ui "common.select_fy" %}{% endif %}
-                    </button>
-                    <ul class="dropdown-menu">
-                        {% for fy in all_fiscal_years %}
-                        <li>
-                            <a class="dropdown-item {% if current_fy.id == fy.id %}active{% endif %}"
-                               href="{% tenant_url 'accounting:select_fiscal_year' fy.id %}">
-                                {{ fy.year_label }}
-                                <small class="text-muted">{{ fy.start_date|date:"d/m/Y" }} – {{ fy.end_date|date:"d/m/Y" }}</small>
-                                {% if fy.is_active %}<span class="badge bg-success ms-1">{% ui "common.current" %}</span>{% endif %}
-                            </a>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                </div>
-                {% else %}
-                {% if nav_can.fiscal_years %}<a href="{% tenant_url 'accounting:fiscal_years' %}" class="btn btn-sm btn-warning w-100">{% ui "common.create_fy" %}</a>{% endif %}
-                {% endif %}
             </div>
+
             <hr class="border-secondary my-2">
-            <div class="sidebar-nav-search-wrap">
-                <input type="search"
-                       id="sidebarNavSearch"
-                       class="sidebar-nav-search"
-                       placeholder="{% ui "common.search_menu" %}"
-                       aria-label="{% ui "common.search_menu_aria" %}"
-                       autocomplete="off"
-                       spellcheck="false">
-                <div class="sidebar-nav-fold-btns" role="group" aria-label="{% ui "common.expand_all_nav" %} / {% ui "common.collapse_all_nav" %}">
-                    <button type="button" class="btn btn-sm btn-outline-light" id="sidebarExpandAllBtn" title="{% ui "common.expand_all_nav" %}">
-                        ▾ {% ui "common.expand_all_nav" %}
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-light" id="sidebarCollapseAllBtn" title="{% ui "common.collapse_all_nav" %}">
-                        ▸ {% ui "common.collapse_all_nav" %}
-                    </button>
-                </div>
-            </div>
             <nav class="nav flex-column" id="sidebarNav">
                 <div class="nav-group" data-nav-group="home">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.home" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.home" %}" aria-label="{% ui "nav.group.home" %}">🏠</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.home" %}</div>
                         {% if nav_can.dashboard %}<a href="{% tenant_url 'accounting:dashboard' %}" class="nav-link {% if section == 'dashboard' %}active{% endif %}">{% ui "nav.dashboard" %}</a>{% endif %}
                     </div>
                 </div>
 
                 <div class="nav-group" data-nav-group="settings">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.settings" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.settings" %}" aria-label="{% ui "nav.group.settings" %}">⚙️</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.settings" %}</div>
                         {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:user_management' %}" class="nav-link {% if section == 'user_management' %}active{% endif %}">{% ui "nav.user_management" %}</a>{% endif %}
                         {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:activity_log' %}" class="nav-link {% if section == 'activity_log' %}active{% endif %}">{% ui "nav.activity_log" %}</a>{% endif %}
                         {% if is_tenant_admin or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui "nav.audit_trail" %}</a>{% endif %}
@@ -436,23 +481,19 @@
                 </div>
 
                 <div class="nav-group" data-nav-group="journals">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.journals" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.journals" %}" aria-label="{% ui "nav.group.journals" %}">📝</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.journals" %}</div>
                         {% if nav_can.journals %}<a href="{% tenant_url 'accounting:journals' %}" class="nav-link {% if section == 'journals' %}active{% endif %}">{% ui "nav.journals" %}</a>{% endif %}
-                        {% if nav_can.virtual_journals and show_virtual_journals_nav %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui "nav.virtual_journals" %}{% if virtual_journal_pending %} <span class="badge text-bg-warning">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
+                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui "nav.virtual_journals" %}{% if virtual_journal_pending %} <span class="badge text-bg-warning">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.auto_journal %}<a href="{% tenant_url 'accounting:auto_journal' %}" class="nav-link {% if section == 'auto_journal' %}active{% endif %}">{% ui "nav.auto_journal" %}</a>{% endif %}
                     </div>
                 </div>
 
                 <div class="nav-group" data-nav-group="contacts">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.contacts" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.contacts" %}" aria-label="{% ui "nav.group.contacts" %}">👥</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.contacts" %}</div>
                         {% if nav_can.contacts %}<a href="{% tenant_url 'accounting:contacts' %}" class="nav-link {% if section == 'contacts' %}active{% endif %}">{% ui "nav.contacts" %}</a>{% endif %}
                         {% if nav_can.inventory %}<a href="{% tenant_url 'accounting:inventory' %}" class="nav-link {% if section == 'inventory' %}active{% endif %}">{% ui "nav.inventory" %}</a>{% endif %}
                         {% if nav_can.stock_issue_receive %}<a href="{% tenant_url 'accounting:stock_issue_receive' %}" class="nav-link {% if section == 'stock_issue_receive' %}active{% endif %}">{% ui "nav.stock_issue_receive" %}</a>{% endif %}
@@ -461,11 +502,9 @@
                 </div>
 
                 <div class="nav-group" data-nav-group="sales">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.sales" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.sales" %}" aria-label="{% ui "nav.group.sales" %}">🛒</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.sales" %}</div>
                         {% if nav_can.sales %}<a href="{% tenant_url 'accounting:sales' %}" class="nav-link {% if section == 'sales' %}active{% endif %}">{% ui "nav.sales" %}</a>{% endif %}
                         {% if nav_can.sales_receivables %}<a href="{% tenant_url 'accounting:sales_receivables' %}" class="nav-link {% if section == 'sales_receivables' %}active{% endif %}">{% ui "nav.sales_receivables" %}</a>{% endif %}
                         {% if nav_can.quotations %}<a href="{% tenant_url 'accounting:quotations' %}" class="nav-link {% if section == 'quotations' %}active{% endif %}">{% ui "nav.quotations" %}</a>{% endif %}
@@ -477,11 +516,9 @@
 
                 {% if nav_can.ecommerce_settings %}
                 <div class="nav-group" data-nav-group="ecommerce">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>ECOMMERCE</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.ecommerce" %}" aria-label="{% ui "nav.group.ecommerce" %}">🛍️</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.ecommerce" %}</div>
                         <a href="{% tenant_url 'accounting:ecommerce_settings' %}" class="nav-link {% if section == 'ecommerce_settings' %}active{% endif %}">⚙️ ตั้งค่า Ecommerce</a>
                         <a href="{% tenant_url 'accounting:ecommerce_inbox' %}" class="nav-link {% if section == 'ecommerce_inbox' %}active{% endif %}">
                             📬 Inbox E-Shop
@@ -495,11 +532,9 @@
                 {% endif %}
 
                 <div class="nav-group" data-nav-group="purchases">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.purchases" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.purchases" %}" aria-label="{% ui "nav.group.purchases" %}">🏪</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.purchases" %}</div>
                         {% if nav_can.purchase_orders %}<a href="{% tenant_url 'accounting:purchase_orders' %}" class="nav-link {% if section == 'purchase_orders' %}active{% endif %}">{% ui "nav.purchase_orders" %}</a>{% endif %}
                         {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui "nav.purchase_history" %}</a>{% endif %}
                         {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui "nav.purchases" %}</a>{% endif %}
@@ -510,11 +545,9 @@
 
                 {% if nav_can.job_orders or nav_can.overhead_pools or nav_can.overhead_allocate %}
                 <div class="nav-group" data-nav-group="costing">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.costing" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.costing" %}" aria-label="{% ui "nav.group.costing" %}">🏭</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.costing" %}</div>
                         {% if nav_can.job_orders %}<a href="{% tenant_url 'accounting:job_orders' %}" class="nav-link {% if section == 'job_orders' %}active{% endif %}">{% ui "nav.job_orders" %}</a>{% endif %}
                         {% if nav_can.overhead_pools %}<a href="{% tenant_url 'accounting:overhead_pools' %}" class="nav-link {% if section == 'overhead_pools' %}active{% endif %}">{% ui "nav.overhead_pools" %}</a>{% endif %}
                         {% if nav_can.overhead_allocate %}<a href="{% tenant_url 'accounting:overhead_allocate' %}" class="nav-link {% if section == 'overhead_allocate' %}active{% endif %}">{% ui "nav.overhead_allocate" %}</a>{% endif %}
@@ -523,11 +556,9 @@
                 {% endif %}
 
                 <div class="nav-group" data-nav-group="finance">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.finance" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.finance" %}" aria-label="{% ui "nav.group.finance" %}">💳</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.finance" %}</div>
                         {% if nav_can.finance_hub %}<a href="{% tenant_url 'accounting:finance_hub' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'finance_hub' %}active{% endif %}">{% ui "nav.finance_hub" %}</a>{% endif %}
                         {% if nav_can.payments %}<a href="{% tenant_url 'accounting:payments' %}" class="nav-link {% if section == 'payments' %}active{% endif %}">{% ui "nav.payments" %}</a>{% endif %}
                         {% if nav_can.customer_deposits %}<a href="{% tenant_url 'accounting:customer_deposits' %}" class="nav-link {% if section == 'customer_deposits' %}active{% endif %}">{% ui "nav.customer_deposits" %}</a>{% endif %}
@@ -539,11 +570,9 @@
                 </div>
 
                 <div class="nav-group" data-nav-group="reports">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.reports" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.reports" %}" aria-label="{% ui "nav.group.reports" %}">📊</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.reports" %}</div>
                         {% if nav_can.business_analysis %}<a href="{% tenant_url 'accounting:business_analysis' %}" class="nav-link {% if section == 'business_analysis' and analysis_subsection == 'hub' %}active{% endif %}">{% ui "nav.business_analysis" %}</a>{% endif %}
                         {% if nav_can.sales_analysis %}<a href="{% tenant_url 'accounting:sales_analysis' %}" class="nav-link {% if analysis_subsection == 'sales_analysis' %}active{% endif %}">{% ui "nav.sales_analysis" %}</a>{% endif %}
                         {% if nav_can.ar_aging %}<a href="{% tenant_url 'accounting:ar_aging' %}" class="nav-link {% if analysis_subsection == 'ar_aging' %}active{% endif %}">{% ui "nav.ar_aging" %}</a>{% endif %}
@@ -558,11 +587,9 @@
                 </div>
 
                 <div class="nav-group" data-nav-group="documents">
-                    <button type="button" class="nav-group-toggle" aria-expanded="true">
-                        <span>{% ui "nav.group.documents" %}</span>
-                        <span class="nav-group-chevron" aria-hidden="true">▼</span>
-                    </button>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.documents" %}" aria-label="{% ui "nav.group.documents" %}">📁</button>
                     <div class="nav-group-items">
+                        <div class="nav-flyout-title">{% ui "nav.group.documents" %}</div>
                         <a href="{% tenant_url 'accounting:document_download' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui "nav.doc_download" %}</a>
                         {% if request.user.is_superuser %}
                         <a href="{% tenant_url 'accounting:document_upload' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui "nav.doc_upload" %}</a>
@@ -574,18 +601,31 @@
             <div class="sidebar-footer">
                 {% if current_tenant %}
                 <a href="{% tenant_url 'accounting:support_feedback' %}"
-                   class="sidebar-support-link {% if section == 'support' %}active{% endif %}">
-                    {% ui "nav.support_feedback" %}
-                </a>
+                   class="sidebar-support-link {% if section == 'support' %}active{% endif %}"
+                   title="{% ui "nav.support_feedback" %}" aria-label="{% ui "nav.support_feedback" %}">💬</a>
                 {% endif %}
-                {% if user.is_authenticated %}
-                <div class="mb-2 small text-white-50">{{ user.username }}</div>
-                {% endif %}
-                <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm w-100">{% ui "common.logout" %}</a>
+                <a href="{% url 'logout' %}" class="sidebar-icon-btn logout-btn"
+                   title="{% ui "common.logout" %}{% if user.is_authenticated %} ({{ user.username }}){% endif %}"
+                   aria-label="{% ui "common.logout" %}">🚪</a>
             </div>
         </aside>
         <div class="app-main">
             <div class="app-topbar">
+                <div class="app-topbar-identity">
+                    {% if current_tenant %}
+                    <div class="app-topbar-company" title="{% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}">
+                        {% ui "common.company" %}: {% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}
+                    </div>
+                    {% endif %}
+                    {% if user.is_authenticated %}
+                    <div class="app-topbar-user" title="{{ user.get_full_name|default:user.username }}">
+                        {% ui "common.user" %}: {{ user.get_full_name|default:user.username }}
+                        {% if user.get_full_name and user.username and user.get_full_name != user.username %}
+                        <span class="text-muted">({{ user.username }})</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <form method="post" action="{% tenant_url 'accounting:set_language' %}" class="d-inline">
                         {% csrf_token %}
@@ -764,6 +804,10 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                <div class="alert alert-light border small mb-3">
+                    เมนูซ้ายเป็นไอคอน — เลื่อนเมาส์หรือคลิกเพื่อเปิดหัวข้อย่อย · ด้านบนหน้าจอแสดงชื่อบริษัทและผู้ใช้ ·
+                    คู่มือฉบับเต็มอยู่ที่ไอคอน 📊 → 📘 คู่มือการใช้งาน
+                </div>
                 {% if quick_tutorials %}
                 <div class="accordion" id="quickTutorialAccordion">
                     {% for tutorial in quick_tutorials %}
@@ -903,7 +947,6 @@ function hideAppLoading() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-    const sidebarNavStorageKey = 'accountingSidebarNavGroups';
     const sidebarCollapsedStorageKey = 'accountingSidebarCollapsed';
     const appShell = document.getElementById('appShell');
     const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
@@ -952,75 +995,136 @@ document.addEventListener('DOMContentLoaded', function () {
     sidebarToggleBtn?.addEventListener('click', toggleSidebar);
     sidebarCollapseBtn?.addEventListener('click', toggleSidebar);
 
-    function setNavGroupExpanded(group, expanded) {
-        const toggle = group.querySelector('.nav-group-toggle');
-        group.classList.toggle('collapsed', !expanded);
-        if (toggle) {
-            toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-        }
-    }
-
-    function saveNavGroupState() {
-        const state = {};
-        document.querySelectorAll('#sidebarNav .nav-group[data-nav-group]').forEach(function (group) {
-            state[group.dataset.navGroup] = !group.classList.contains('collapsed');
+    (function setupIconSidebarFlyouts() {
+        const sidebar = document.getElementById('appSidebar');
+        if (!sidebar) return;
+        const groups = Array.from(sidebar.querySelectorAll('.nav-group')).filter(function (group) {
+            return group.querySelector('.nav-group-items');
         });
-        try {
-            localStorage.setItem(sidebarNavStorageKey, JSON.stringify(state));
-        } catch (error) {
-            // Ignore storage errors in private mode or restricted browsers.
-        }
-    }
+        let closeTimer = null;
 
-    function loadNavGroupState() {
-        let savedState = {};
-        try {
-            savedState = JSON.parse(localStorage.getItem(sidebarNavStorageKey) || '{}');
-        } catch (error) {
-            savedState = {};
+        function getFlyout(group) {
+            return group._flyout || group.querySelector('.nav-group-items');
         }
 
-        const activeGroup = document.querySelector('#sidebarNav .nav-link.active')?.closest('.nav-group');
+        function positionFlyout(group) {
+            const toggle = group.querySelector('.nav-group-toggle');
+            const flyout = getFlyout(group);
+            if (!toggle || !flyout) return;
+            const rect = toggle.getBoundingClientRect();
+            flyout.style.left = Math.round(rect.right + 8) + 'px';
+            const top = Math.max(8, Math.min(rect.top, window.innerHeight - flyout.offsetHeight - 8));
+            flyout.style.top = Math.round(top) + 'px';
+        }
 
-        document.querySelectorAll('#sidebarNav .nav-group[data-nav-group]').forEach(function (group) {
-            const groupId = group.dataset.navGroup;
-            const hasSavedState = Object.prototype.hasOwnProperty.call(savedState, groupId);
-            const expanded = group === activeGroup ? true : (hasSavedState ? savedState[groupId] : true);
-            setNavGroupExpanded(group, expanded);
+        function restoreFlyout(group) {
+            const flyout = group._flyout;
+            if (!flyout) return;
+            flyout.classList.remove('is-visible', 'sidebar-nav-flyout');
+            group.appendChild(flyout);
+        }
+
+        function closeAllFlyouts(exceptGroup) {
+            groups.forEach(function (group) {
+                if (exceptGroup && group === exceptGroup) return;
+                group.classList.remove('hover-open', 'is-open');
+                restoreFlyout(group);
+                const toggle = group.querySelector('.nav-group-toggle');
+                if (toggle && toggle.tagName === 'BUTTON') {
+                    toggle.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+
+        function openFlyout(group, pinned) {
+            closeAllFlyouts(group);
+            group.classList.add('hover-open');
+            if (pinned) group.classList.add('is-open');
+            else group.classList.remove('is-open');
+            const toggle = group.querySelector('.nav-group-toggle');
+            const flyout = getFlyout(group);
+            if (toggle && toggle.tagName === 'BUTTON') {
+                toggle.setAttribute('aria-expanded', 'true');
+            }
+            if (flyout && flyout.parentElement !== document.body) {
+                group._flyout = flyout;
+                flyout.classList.add('sidebar-nav-flyout');
+                document.body.appendChild(flyout);
+            }
+            if (flyout) flyout.classList.add('is-visible', 'sidebar-nav-flyout');
+            requestAnimationFrame(function () {
+                positionFlyout(group);
+                requestAnimationFrame(function () { positionFlyout(group); });
+            });
+        }
+
+        function scheduleClose(group) {
+            clearTimeout(closeTimer);
+            closeTimer = setTimeout(function () {
+                if (group.classList.contains('is-open')) return;
+                group.classList.remove('hover-open');
+                restoreFlyout(group);
+                const toggle = group.querySelector('.nav-group-toggle');
+                if (toggle && toggle.tagName === 'BUTTON') {
+                    toggle.setAttribute('aria-expanded', 'false');
+                }
+            }, 200);
+        }
+
+        groups.forEach(function (group) {
+            const toggle = group.querySelector('.nav-group-toggle');
+            const flyout = group.querySelector('.nav-group-items');
+            if (!toggle || !flyout) return;
+            group._flyout = flyout;
+            group.addEventListener('mouseenter', function () {
+                clearTimeout(closeTimer);
+                openFlyout(group, group.classList.contains('is-open'));
+            });
+            group.addEventListener('mouseleave', function () {
+                scheduleClose(group);
+            });
+            flyout.addEventListener('mouseenter', function () {
+                clearTimeout(closeTimer);
+                group.classList.add('hover-open');
+            });
+            flyout.addEventListener('mouseleave', function () {
+                scheduleClose(group);
+            });
+            toggle.addEventListener('click', function (event) {
+                if (toggle.getAttribute('data-bs-toggle') === 'modal') return;
+                if (toggle.tagName === 'A') return;
+                event.preventDefault();
+                const willPin = !group.classList.contains('is-open');
+                openFlyout(group, willPin);
+                if (group.dataset.navGroup === 'search') {
+                    document.getElementById('sidebarNavSearch')?.focus();
+                }
+            });
         });
-    }
 
-    document.querySelectorAll('#sidebarNav .nav-group-toggle').forEach(function (toggle) {
-        toggle.addEventListener('click', function () {
-            const group = toggle.closest('.nav-group');
-            if (!group) return;
-            const expanded = group.classList.contains('collapsed');
-            setNavGroupExpanded(group, expanded);
-            saveNavGroupState();
+        document.addEventListener('click', function (event) {
+            const onSidebar = sidebar.contains(event.target);
+            const onFlyout = event.target.closest && event.target.closest('.sidebar-nav-flyout, .nav-group-items');
+            if (!onSidebar && !onFlyout) closeAllFlyouts();
         });
-    });
-
-    function setAllNavGroupsExpanded(expanded) {
-        document.querySelectorAll('#sidebarNav .nav-group[data-nav-group]').forEach(function (group) {
-            setNavGroupExpanded(group, expanded);
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeAllFlyouts();
         });
-        saveNavGroupState();
-    }
-
-    document.getElementById('sidebarExpandAllBtn')?.addEventListener('click', function () {
-        setAllNavGroupsExpanded(true);
-    });
-    document.getElementById('sidebarCollapseAllBtn')?.addEventListener('click', function () {
-        setAllNavGroupsExpanded(false);
-    });
-
-    loadNavGroupState();
+        window.addEventListener('resize', function () {
+            const openGroup = sidebar.querySelector('.nav-group.hover-open, .nav-group.is-open');
+            if (openGroup) positionFlyout(openGroup);
+        });
+        sidebar.addEventListener('scroll', function () {
+            const openGroup = sidebar.querySelector('.nav-group.hover-open, .nav-group.is-open');
+            if (openGroup) positionFlyout(openGroup);
+        }, { passive: true });
+    })();
 
     (function setupSidebarNavSearch() {
         const searchInput = document.getElementById('sidebarNavSearch');
         const sidebarNav = document.getElementById('sidebarNav');
-        const sidebar = document.getElementById('appSidebar');
-        if (!searchInput || !sidebarNav) return;
+        const results = document.getElementById('sidebarSearchResults');
+        if (!searchInput || !sidebarNav || !results) return;
 
         function normalizeText(value) {
             return String(value || '')
@@ -1031,53 +1135,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 .trim();
         }
 
-        function clearSearchClasses() {
-            sidebarNav.querySelectorAll('.nav-search-hit, .nav-search-miss, .nav-search-open').forEach(function (el) {
-                el.classList.remove('nav-search-hit', 'nav-search-miss', 'nav-search-open');
-            });
-        }
-
         function applySidebarNavSearch() {
             const query = normalizeText(searchInput.value);
-            clearSearchClasses();
-            if (!query) {
-                return;
-            }
-
+            results.innerHTML = '';
+            if (!query) return;
             let firstHit = null;
-            sidebarNav.querySelectorAll('.nav-group').forEach(function (group) {
-                const groupLabel = normalizeText(group.querySelector('.nav-group-toggle')?.textContent || '');
-                const links = Array.from(group.querySelectorAll('.nav-link'));
-                let groupHasHit = groupLabel.includes(query);
-                links.forEach(function (link) {
-                    const text = normalizeText(link.textContent);
-                    const isHit = text.includes(query) || groupLabel.includes(query);
-                    if (isHit) {
-                        link.classList.add('nav-search-hit');
-                        if (!firstHit) firstHit = link;
-                        groupHasHit = true;
-                    } else {
-                        link.classList.add('nav-search-miss');
-                    }
-                });
-                if (groupHasHit) {
-                    group.classList.add('nav-search-open');
-                    setNavGroupExpanded(group, true);
-                } else {
-                    group.classList.add('nav-search-miss');
-                }
+            sidebarNav.querySelectorAll('.nav-link').forEach(function (link) {
+                const text = normalizeText(link.textContent);
+                if (!text.includes(query)) return;
+                const clone = link.cloneNode(true);
+                clone.classList.add('nav-search-hit');
+                results.appendChild(clone);
+                if (!firstHit) firstHit = clone;
             });
-
-            if (firstHit) {
-                firstHit.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-                if (sidebar) {
-                    const linkTop = firstHit.offsetTop;
-                    const sidebarRect = sidebar.getBoundingClientRect();
-                    const linkRect = firstHit.getBoundingClientRect();
-                    if (linkRect.top < sidebarRect.top + 40 || linkRect.bottom > sidebarRect.bottom - 20) {
-                        sidebar.scrollTo({ top: Math.max(0, linkTop - 80), behavior: 'smooth' });
-                    }
-                }
+            if (!results.childElementCount) {
+                const empty = document.createElement('div');
+                empty.className = 'small opacity-75 px-2 py-1';
+                empty.textContent = 'ไม่พบเมนู';
+                results.appendChild(empty);
             }
         }
 
@@ -1085,10 +1160,8 @@ document.addEventListener('DOMContentLoaded', function () {
         searchInput.addEventListener('keydown', function (event) {
             if (event.key !== 'Enter') return;
             event.preventDefault();
-            const hit = sidebarNav.querySelector('.nav-link.nav-search-hit:not(.nav-search-miss)');
-            if (hit && hit.href) {
-                window.location.href = hit.href;
-            }
+            const hit = results.querySelector('.nav-link');
+            if (hit && hit.href) window.location.href = hit.href;
         });
     })();
 

@@ -58,7 +58,7 @@ tbody tr:hover:not(.journal-alt-row) {
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1 class="mb-0">📝 บันทึกรายการ</h1>
     <div class="d-flex gap-2 flex-wrap">
-        {% if show_virtual_journals_nav %}
+        {% if nav_can.virtual_journals %}
         <a href="{% tenant_url 'accounting:virtual_journals' %}" class="btn btn-outline-warning">
             📒 สมุดรายวันเสมือน{% if virtual_journal_pending %} ({{ virtual_journal_pending }}){% endif %}
         </a>
