@@ -49,7 +49,7 @@
                         <select name="package_id" class="form-select" required>
                             {% for pkg in packages %}
                             <option value="{{ pkg.id }}" {% if pkg.code == 'starter' %}selected{% endif %}>
-                                {{ pkg.name }}{% if pkg.trial_days %} (ฟรี {{ pkg.trial_days }} วัน){% endif %}
+                                {{ pkg.name }}{% if pkg.trial_days %} (ทดลองใช้ {{ pkg.trial_days }} วัน){% endif %}
                             </option>
                             {% empty %}
                             <option value="">-- รัน migration ก่อน --</option>

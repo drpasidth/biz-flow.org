@@ -247,7 +247,7 @@ def tenants_view(request):
                     request,
                     f'สร้าง Tenant {tenant.name} แล้ว'
                     + (f' · แพ็กเกจ {package.name}' if package else '')
-                    + (' (ทดลองใช้ 3 เดือน)' if package and package.trial_days else '')
+                    + (f' (ทดลองใช้ {package.trial_days} วัน)' if package and package.trial_days else '')
                     + ' (โหลดผังบัญชีเริ่มต้นแล้ว)',
                 )
         elif action == 'activate':
@@ -4703,6 +4703,7 @@ def contacts_view(request):
     address = request.POST.get('address', '')
     phone = request.POST.get('phone', '')
     credit_days = int(request.POST.get('credit_days') or 30)
+    contact_name = (request.POST.get('contact_name') or '').strip()
     email = (request.POST.get('email') or '').strip()
     line_id = (request.POST.get('line_id') or '').strip()
     bank_name = (request.POST.get('bank_name') or '').strip()
@@ -4718,6 +4719,7 @@ def contacts_view(request):
         'name': name,
         'tax_id': tax_id,
         'address': address,
+        'contact_name': contact_name,
         'phone': phone,
         'credit_days': credit_days,
         'email': email,
@@ -4789,12 +4791,13 @@ def _convert_contact_type(tenant, source, original_type, new_type, contact_field
 
 
 CONTACT_EXPORT_HEADERS = [
-    'code', 'name', 'tax_id', 'branch_code', 'phone', 'email', 'line_id', 'address', 'credit_days',
+    'code', 'name', 'contact_name', 'tax_id', 'branch_code', 'phone', 'email', 'line_id', 'address', 'credit_days',
     'bank_name', 'bank_account_name', 'bank_account_number', 'bank_account_type',
 ]
 CONTACT_IMPORT_HEADERS = {
     'code': ['code', 'รหัส', 'รหัสลูกค้า', 'รหัสคู่ค้า', 'รหัสผู้จำหน่าย'],
     'name': ['name', 'ชื่อ', 'ชื่อลูกค้า', 'ชื่อคู่ค้า', 'ชื่อผู้จำหน่าย', 'บริษัท'],
+    'contact_name': ['contact_name', 'contact name', 'contact', 'ชื่อผู้ติดต่อ', 'ผู้ติดต่อ'],
     'tax_id': ['tax_id', 'tax id', 'เลขภาษี', 'เลขผู้เสียภาษี', 'เลขประจำตัวผู้เสียภาษี'],
     'branch_code': ['branch_code', 'branch', 'สาขา', 'รหัสสาขา'],
     'phone': ['phone', 'โทรศัพท์', 'เบอร์โทร', 'เบอร์โทรศัพท์'],
@@ -4882,6 +4885,7 @@ def export_contacts_excel_view(request):
             sheet.append([
                 contact.code,
                 contact.name,
+                contact.contact_name,
                 contact.tax_id,
                 contact.branch_code,
                 contact.phone,
@@ -4979,6 +4983,7 @@ def import_contacts_from_excel(uploaded_file, tenant):
 
                     defaults = {
                         'name': name,
+                        'contact_name': _contact_cell(row, column_map, 'contact_name'),
                         'tax_id': _contact_cell(row, column_map, 'tax_id'),
                         'branch_code': _contact_cell(row, column_map, 'branch_code') or '00000',
                         'phone': _contact_cell(row, column_map, 'phone'),

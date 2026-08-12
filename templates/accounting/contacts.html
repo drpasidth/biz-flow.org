@@ -55,7 +55,7 @@
             <div class="row g-2 mb-3 align-items-end">
                 <div class="col-md-5">
                     <label for="customerSearchInput" class="form-label small text-muted mb-1">ค้นหา</label>
-                    <input type="text" id="customerSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/เลขภาษี/เบอร์โทร/อีเมล/Line">
+                    <input type="text" id="customerSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/ผู้ติดต่อ/เลขภาษี/เบอร์โทร/อีเมล/Line">
                 </div>
                 <div class="col-md-4">
                     <label for="customerCreditFilter" class="form-label small text-muted mb-1">กรองตามเครดิต</label>
@@ -90,6 +90,7 @@
                             </th>
                             <th>รหัส</th>
                             <th>ชื่อลูกค้า</th>
+                            <th>ชื่อผู้ติดต่อ</th>
                             <th>เลขภาษี</th>
                             <th>เบอร์โทร</th>
                             <th>Email</th>
@@ -108,6 +109,7 @@
                             </td>
                             <td><span class="badge bg-primary-subtle text-primary-emphasis fw-semibold">{{ c.code }}</span></td>
                             <td class="fw-semibold">{{ c.name }}</td>
+                            <td class="text-muted small">{{ c.contact_name|default:"—" }}</td>
                             <td class="text-muted small">{{ c.tax_id|default:"—" }}</td>
                             <td class="text-muted small">{{ c.phone|default:"—" }}</td>
                             <td class="text-muted small">{{ c.email|default:"—" }}</td>
@@ -126,6 +128,7 @@
                                     <button type="button" class="btn btn-sm btn-outline-primary"
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
                                             data-type="customer" data-id="{{ c.id }}" data-name="{{ c.name }}"
+                                            data-contact-name="{{ c.contact_name }}"
                                             data-tax-id="{{ c.tax_id }}" data-phone="{{ c.phone }}"
                                             data-address="{{ c.address }}" data-credit-days="{{ c.credit_days }}"
                                             data-email="{{ c.email }}" data-line-id="{{ c.line_id }}"
@@ -167,7 +170,7 @@
             <div class="row g-2 mb-3 align-items-end">
                 <div class="col-md-5">
                     <label for="supplierSearchInput" class="form-label small text-muted mb-1">ค้นหา</label>
-                    <input type="text" id="supplierSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/เลขภาษี/เบอร์โทร/อีเมล/Line">
+                    <input type="text" id="supplierSearchInput" class="form-control form-control-sm" placeholder="ค้นหา รหัส/ชื่อ/ผู้ติดต่อ/เลขภาษี/เบอร์โทร/อีเมล/Line">
                 </div>
                 <div class="col-md-4">
                     <label for="supplierCreditFilter" class="form-label small text-muted mb-1">กรองตามเครดิต</label>
@@ -202,6 +205,7 @@
                             </th>
                             <th>รหัส</th>
                             <th>ชื่อผู้จำหน่าย</th>
+                            <th>ชื่อผู้ติดต่อ</th>
                             <th>เลขภาษี</th>
                             <th>เบอร์โทร</th>
                             <th>Email</th>
@@ -220,6 +224,7 @@
                             </td>
                             <td><span class="badge bg-secondary-subtle text-secondary-emphasis fw-semibold">{{ s.code }}</span></td>
                             <td class="fw-semibold">{{ s.name }}</td>
+                            <td class="text-muted small">{{ s.contact_name|default:"—" }}</td>
                             <td class="text-muted small">{{ s.tax_id|default:"—" }}</td>
                             <td class="text-muted small">{{ s.phone|default:"—" }}</td>
                             <td class="text-muted small">{{ s.email|default:"—" }}</td>
@@ -238,6 +243,7 @@
                                     <button type="button" class="btn btn-sm btn-outline-primary"
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
                                             data-type="supplier" data-id="{{ s.id }}" data-name="{{ s.name }}"
+                                            data-contact-name="{{ s.contact_name }}"
                                             data-tax-id="{{ s.tax_id }}" data-phone="{{ s.phone }}"
                                             data-address="{{ s.address }}" data-credit-days="{{ s.credit_days }}"
                                             data-email="{{ s.email }}" data-line-id="{{ s.line_id }}"
@@ -280,7 +286,7 @@
                 <div class="modal-body">
                     <div class="alert alert-info small">
                         ใช้ไฟล์ .xlsx ที่มีชีต <strong>Customers</strong> และ/หรือ <strong>Suppliers</strong>
-                        โดยใช้คอลัมน์ <strong>code, name, tax_id, phone, address, credit_days</strong>
+                        โดยใช้คอลัมน์ <strong>code, name, contact_name, tax_id, phone, address, credit_days</strong>
                         หากไม่ระบุ code ระบบจะสร้างรหัสให้อัตโนมัติ และหาก code ซ้ำกับข้อมูลเดิม ระบบจะอัปเดตรายการนั้น
                     </div>
                     <div class="mb-3">
@@ -504,7 +510,7 @@ $(document).ready(function () {
 
         $(creditFilterId).on('change', function () {
             const mode = this.value;
-            const columnIndex = 6;
+            const columnIndex = 10;
             if (mode === 'all') {
                 table.column(columnIndex).search('', true, false).draw();
                 return;
@@ -630,6 +636,7 @@ $(document).ready(function () {
         document.getElementById('editContactType').value = type;
         document.getElementById('editContactId').value = button.dataset.id;
         document.getElementById('editContactName').value = button.dataset.name || '';
+        document.getElementById('editContactContactName').value = button.dataset.contactName || '';
         document.getElementById('editContactTaxId').value = button.dataset.taxId || '';
         document.getElementById('editContactPhone').value = button.dataset.phone || '';
         document.getElementById('editContactAddress').value = button.dataset.address || '';

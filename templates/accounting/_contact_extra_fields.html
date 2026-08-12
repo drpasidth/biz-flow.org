@@ -1,4 +1,9 @@
-{# Shared contact email / Line / bank fields. Optional: id_prefix, email, line_id, bank_* #}
+{# Shared contact person / email / Line / bank fields. Optional: id_prefix, contact_name, email, line_id, bank_* #}
+<div class="col-md-6">
+    <label class="form-label fw-semibold" {% if id_prefix %}for="{{ id_prefix }}ContactName"{% endif %}>ชื่อผู้ติดต่อ</label>
+    <input type="text" name="contact_name" {% if id_prefix %}id="{{ id_prefix }}ContactName"{% endif %}
+           class="form-control" placeholder="ชื่อผู้ติดต่อ" value="{{ contact_name|default:'' }}">
+</div>
 <div class="col-md-6">
     <label class="form-label fw-semibold" {% if id_prefix %}for="{{ id_prefix }}Email"{% endif %}>Email</label>
     <input type="email" name="email" {% if id_prefix %}id="{{ id_prefix }}Email"{% endif %}

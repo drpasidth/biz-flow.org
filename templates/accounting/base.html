@@ -288,19 +288,96 @@
         .sidebar.sidebar-icon-only .sidebar-collapse-btn {
             display: none;
         }
+        .sidebar.sidebar-icon-only .sidebar-footer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: .45rem;
+            position: relative;
+            overflow: visible;
+        }
         .sidebar.sidebar-icon-only .sidebar-support-link,
-        .sidebar.sidebar-icon-only .sidebar-footer .btn {
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout {
+            position: relative;
+            width: 46px;
+            height: 46px;
+            margin: 0 auto;
+            padding: 0;
+            border-radius: .85rem;
+            display: inline-flex;
+            align-items: center;
             justify-content: center;
-            padding: .55rem .35rem;
+            opacity: .92;
+            transition: background .15s ease, opacity .15s ease, border-color .15s ease;
         }
-        .sidebar.sidebar-icon-only .sidebar-support-link .nav-link-text,
-        .sidebar.sidebar-icon-only .sidebar-footer .btn {
+        .sidebar.sidebar-icon-only .sidebar-support-link {
+            background: rgba(255,193,7,.22);
+            border: 1px solid rgba(255,255,255,.28);
+            margin-bottom: 0;
+        }
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,.35);
+            color: var(--app-sidebar-text);
             font-size: 0;
+            line-height: 1;
+            width: 46px;
         }
-        .sidebar.sidebar-icon-only .sidebar-footer .btn::before {
+        .sidebar.sidebar-icon-only .sidebar-support-link .nav-link-text {
+            display: none;
+        }
+        .sidebar.sidebar-icon-only .sidebar-support-link .nav-link-icon {
+            font-size: 1.68rem;
+            margin: 0;
+            flex: 0 0 auto;
+        }
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout::before {
             content: "\F1C3";
             font-family: "bootstrap-icons";
-            font-size: 1rem;
+            font-size: 1.68rem;
+            line-height: 1;
+            color: var(--app-sidebar-text);
+        }
+        .sidebar.sidebar-icon-only .sidebar-support-link:hover,
+        .sidebar.sidebar-icon-only .sidebar-support-link:focus-visible,
+        .sidebar.sidebar-icon-only .sidebar-support-link.active {
+            background: rgba(255,193,7,.55);
+            opacity: 1;
+            border-color: rgba(255,255,255,.55);
+        }
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout:hover,
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout:focus-visible {
+            background: rgba(255,255,255,.16);
+            opacity: 1;
+            border-color: rgba(255,255,255,.65);
+            color: var(--app-sidebar-text);
+        }
+        .sidebar.sidebar-icon-only .sidebar-support-link::after,
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout::after {
+            content: attr(data-hover-label);
+            position: absolute;
+            left: calc(100% + .6rem);
+            top: 50%;
+            transform: translateY(-50%);
+            white-space: nowrap;
+            padding: .45rem .75rem;
+            border-radius: .7rem;
+            border: 1px solid rgba(255,255,255,.25);
+            background: var(--app-sidebar);
+            color: var(--app-sidebar-text);
+            font-size: .9rem;
+            font-weight: 600;
+            box-shadow: 0 12px 30px rgba(0,0,0,.28);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 1400;
+            transition: opacity .12s ease;
+        }
+        .sidebar.sidebar-icon-only .sidebar-support-link:hover::after,
+        .sidebar.sidebar-icon-only .sidebar-support-link:focus-visible::after,
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout:hover::after,
+        .sidebar.sidebar-icon-only .sidebar-footer .btn-logout:focus-visible::after {
+            opacity: 1;
         }
         .sidebar.sidebar-icon-only #sidebarNav {
             display: flex;
@@ -728,14 +805,19 @@
             <div class="sidebar-footer">
                 {% if current_tenant %}
                 <a href="{% tenant_url 'accounting:support_feedback' %}"
-                   class="sidebar-support-link {% if section == 'support' %}active{% endif %}">
+                   class="sidebar-support-link {% if section == 'support' %}active{% endif %}"
+                   data-hover-label="{% ui "nav.support_feedback" %}"
+                   title="{% ui "nav.support_feedback" %}">
                     {% ui_nav_item "nav.support_feedback" %}
                 </a>
                 {% endif %}
                 {% if user.is_authenticated %}
                 <div class="mb-2 small text-white-50">{{ user.username }}</div>
                 {% endif %}
-                <a href="{% url 'logout' %}" class="btn btn-outline-light btn-sm w-100">{% ui "common.logout" %}</a>
+                <a href="{% url 'logout' %}"
+                   class="btn btn-outline-light btn-sm w-100 btn-logout"
+                   data-hover-label="{% ui "common.logout" %}"
+                   title="{% ui "common.logout" %}">{% ui "common.logout" %}</a>
             </div>
         </aside>
         <div class="app-main">

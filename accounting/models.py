@@ -440,6 +440,10 @@ class Customer(models.Model):
         help_text='สำนักงานใหญ่ = 00000',
     )
     address = models.TextField(blank=True)
+    contact_name = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='ชื่อผู้ติดต่อ',
+    )
     phone = models.CharField(max_length=50, blank=True)
     email = models.EmailField(max_length=255, blank=True, default='', verbose_name='Email')
     line_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Line ID')
@@ -475,6 +479,10 @@ class Supplier(models.Model):
         help_text='สำนักงานใหญ่ = 00000',
     )
     address = models.TextField(blank=True)
+    contact_name = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='ชื่อผู้ติดต่อ',
+    )
     phone = models.CharField(max_length=50, blank=True)
     email = models.EmailField(max_length=255, blank=True, default='', verbose_name='Email')
     line_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Line ID')
@@ -1333,7 +1341,7 @@ class Package(models.Model):
         verbose_name='จำนวนผู้ใช้สูงสุด',
         help_text='Starter 3 / Business 10 / Enterprise 20 (หรือกำหนดเอง)',
     )
-    trial_days = models.PositiveIntegerField(default=0, verbose_name='ทดลองใช้ (วัน)')
+    trial_days = models.PositiveIntegerField(default=30, verbose_name='ทดลองใช้ (วัน)')
     subscription_days = models.PositiveIntegerField(
         default=365, verbose_name='อายุสมาชิกหลังชำระ (วัน)',
         help_text='เมื่ออนุมัติการชำระ ระบบต่ออายุตามจำนวนวันนี้ (Starter ใช้ค่าทดลองใช้ถ้าไม่ระบุ)',
@@ -1370,13 +1378,11 @@ class Package(models.Model):
 
     @property
     def is_free_tier(self):
-        """Starter / free trial package — not renewable; must upgrade."""
-        return self.code == self.CODE_STARTER
+        """Legacy compatibility: currently all packages are paid packages."""
+        return False
 
     def display_price_label(self):
         """Consistent price text for cards / home / compare (e.g. '5,990 บาท/ปี')."""
-        if self.is_free_tier:
-            return (self.price_label or '').strip() or 'ฟรี'
         amount = self.price_amount
         if amount is not None and Decimal(str(amount)) > 0:
             amt = Decimal(str(amount))
@@ -1386,8 +1392,6 @@ class Package(models.Model):
         return (self.price_label or '').strip() or self.name
 
     def billing_period_days(self):
-        if self.is_free_tier:
-            return self.trial_days or 90
         return self.subscription_days or 365
 
 

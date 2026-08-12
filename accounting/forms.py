@@ -13,7 +13,7 @@ class CustomerForm(forms.ModelForm):
     class Meta:
         model = Customer
         fields = [
-            'name', 'tax_id', 'branch_code', 'address', 'phone', 'credit_days',
+            'name', 'tax_id', 'branch_code', 'address', 'contact_name', 'phone', 'credit_days',
             'email', 'line_id', 'bank_name', 'bank_account_name',
             'bank_account_number', 'bank_account_type',
         ]
@@ -31,6 +31,10 @@ class CustomerForm(forms.ModelForm):
                 'maxlength': '5',
             }),
             'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
+            'contact_name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'ชื่อผู้ติดต่อ',
+            }),
             'phone': forms.TextInput(attrs={'class': 'form-control'}),
             'credit_days': forms.NumberInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@example.com'}),
@@ -60,7 +64,7 @@ class SupplierForm(forms.ModelForm):
     class Meta:
         model = Supplier
         fields = [
-            'name', 'tax_id', 'branch_code', 'address', 'phone', 'credit_days',
+            'name', 'tax_id', 'branch_code', 'address', 'contact_name', 'phone', 'credit_days',
             'email', 'line_id', 'bank_name', 'bank_account_name',
             'bank_account_number', 'bank_account_type',
         ]
@@ -78,6 +82,10 @@ class SupplierForm(forms.ModelForm):
                 'maxlength': '5',
             }),
             'address': forms.Textarea(attrs={'class': 'form-control', 'rows': 2, 'placeholder': 'ที่อยู่'}),
+            'contact_name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'ชื่อผู้ติดต่อ',
+            }),
             'phone': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'เบอร์โทร'}),
             'credit_days': forms.NumberInput(attrs={'class': 'form-control', 'placeholder': 'เครดิต (วัน)'}),
             'email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@example.com'}),
