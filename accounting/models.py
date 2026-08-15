@@ -440,6 +440,10 @@ class Customer(models.Model):
         help_text='สำนักงานใหญ่ = 00000',
     )
     address = models.TextField(blank=True)
+    contact_name = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='ชื่อผู้ติดต่อ',
+    )
     phone = models.CharField(max_length=50, blank=True)
     email = models.EmailField(max_length=255, blank=True, default='', verbose_name='Email')
     line_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Line ID')
@@ -475,6 +479,10 @@ class Supplier(models.Model):
         help_text='สำนักงานใหญ่ = 00000',
     )
     address = models.TextField(blank=True)
+    contact_name = models.CharField(
+        max_length=255, blank=True, default='',
+        verbose_name='ชื่อผู้ติดต่อ',
+    )
     phone = models.CharField(max_length=50, blank=True)
     email = models.EmailField(max_length=255, blank=True, default='', verbose_name='Email')
     line_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Line ID')
@@ -1333,7 +1341,7 @@ class Package(models.Model):
         verbose_name='จำนวนผู้ใช้สูงสุด',
         help_text='Starter 3 / Business 10 / Enterprise 20 (หรือกำหนดเอง)',
     )
-    trial_days = models.PositiveIntegerField(default=0, verbose_name='ทดลองใช้ (วัน)')
+    trial_days = models.PositiveIntegerField(default=30, verbose_name='ทดลองใช้ (วัน)')
     subscription_days = models.PositiveIntegerField(
         default=365, verbose_name='อายุสมาชิกหลังชำระ (วัน)',
         help_text='เมื่ออนุมัติการชำระ ระบบต่ออายุตามจำนวนวันนี้ (Starter ใช้ค่าทดลองใช้ถ้าไม่ระบุ)',
@@ -1370,13 +1378,11 @@ class Package(models.Model):
 
     @property
     def is_free_tier(self):
-        """Starter / free trial package — not renewable; must upgrade."""
-        return self.code == self.CODE_STARTER
+        """Legacy compatibility: currently all packages are paid packages."""
+        return False
 
     def display_price_label(self):
         """Consistent price text for cards / home / compare (e.g. '5,990 บาท/ปี')."""
-        if self.is_free_tier:
-            return (self.price_label or '').strip() or 'ฟรี'
         amount = self.price_amount
         if amount is not None and Decimal(str(amount)) > 0:
             amt = Decimal(str(amount))
@@ -1386,8 +1392,6 @@ class Package(models.Model):
         return (self.price_label or '').strip() or self.name
 
     def billing_period_days(self):
-        if self.is_free_tier:
-            return self.trial_days or 90
         return self.subscription_days or 365
 
 
@@ -2755,6 +2759,7 @@ DEPOSIT_STATUS_CHOICES = [
     ('partial', 'ใช้บางส่วน'),
     ('applied', 'ใช้ครบแล้ว'),
     ('refunded', 'คืนเงินแล้ว'),
+    ('cancelled', 'ยกเลิก'),
 ]
 
 
@@ -2769,8 +2774,21 @@ class CustomerDeposit(models.Model):
     method = models.CharField(max_length=50, choices=PAYMENT_METHODS)
     status = models.CharField(max_length=20, choices=DEPOSIT_STATUS_CHOICES, default='open')
     journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL, related_name='customer_deposits')
+    # Also stores reverse journal when status=cancelled (cancel reverse entry)
     refund_journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL, related_name='customer_deposit_refunds')
     note = models.TextField(blank=True)
+    document_title = models.CharField(
+        max_length=120,
+        blank=True,
+        default='ใบรับเงินมัดจำ',
+        verbose_name='ชื่อเอกสาร',
+    )
+    description = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='รายละเอียด',
+    )
 
     class Meta:
         ordering = ['-id']
@@ -2778,9 +2796,22 @@ class CustomerDeposit(models.Model):
 
     @property
     def balance(self):
+        if self.status == 'cancelled':
+            return Decimal('0.00')
         return (self.amount - self.applied_amount - self.refunded_amount).quantize(Decimal('0.01'))
 
+    @property
+    def can_cancel(self):
+        """Cancel allowed only when unused (not applied / refunded / cancelled)."""
+        return (
+            self.status == 'open'
+            and self.applied_amount == 0
+            and self.refunded_amount == 0
+        )
+
     def refresh_status(self):
+        if self.status == 'cancelled':
+            return self.status
         balance = self.balance
         if balance <= 0 and self.refunded_amount > 0 and self.applied_amount == 0:
             self.status = 'refunded'
@@ -2824,9 +2855,21 @@ class VendorDeposit(models.Model):
 
     @property
     def balance(self):
+        if self.status == 'cancelled':
+            return Decimal('0.00')
         return (self.amount - self.applied_amount - self.refunded_amount).quantize(Decimal('0.01'))
 
+    @property
+    def can_cancel(self):
+        return (
+            self.status == 'open'
+            and self.applied_amount == 0
+            and self.refunded_amount == 0
+        )
+
     def refresh_status(self):
+        if self.status == 'cancelled':
+            return self.status
         balance = self.balance
         if balance <= 0 and self.refunded_amount > 0 and self.applied_amount == 0:
             self.status = 'refunded'

@@ -673,7 +673,7 @@
                         {% if nav_can.dbd_xbrl %}<a href="{% tenant_url 'accounting:dbd_xbrl' %}" class="nav-link {% if section == 'dbd_xbrl' %}active{% endif %}">{% ui_nav_item "nav.dbd_xbrl" %}</a>{% endif %}
                         {% if nav_can.job_cost_report %}<a href="{% tenant_url 'accounting:job_cost_report' %}" class="nav-link {% if section == 'job_cost_report' %}active{% endif %}">{% ui_nav_item "nav.job_cost_report" %}</a>{% endif %}
                         <a href="{% tenant_url 'accounting:manual_accounting' %}" class="nav-link" target="_blank" rel="noopener">{% ui_nav_item "nav.manual" %}</a>
-                        <a href="{% tenant_url 'accounting:manual_accounting_docx' %}" class="nav-link">⬇️ คู่มือ Word</a>
+                        <a href="{% tenant_url 'accounting:manual_accounting_docx' %}" class="nav-link">{% ui_nav_item "nav.manual_word" %}</a>
                     </div>
                 </div>
 

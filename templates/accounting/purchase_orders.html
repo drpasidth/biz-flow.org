@@ -54,7 +54,7 @@
                             <label class="form-label fw-semibold">ที่อยู่</label>
                             <textarea name="address" class="form-control" rows="3">{{ supplier_form.address.value|default:'' }}</textarea>
                         </div>
-                        {% include 'accounting/_contact_extra_fields.html' with email=supplier_form.email.value line_id=supplier_form.line_id.value bank_name=supplier_form.bank_name.value bank_account_name=supplier_form.bank_account_name.value bank_account_number=supplier_form.bank_account_number.value bank_account_type=supplier_form.bank_account_type.value %}
+                        {% include 'accounting/_contact_extra_fields.html' with email=supplier_form.email.value line_id=supplier_form.line_id.value contact_name=supplier_form.contact_name.value bank_name=supplier_form.bank_name.value bank_account_name=supplier_form.bank_account_name.value bank_account_number=supplier_form.bank_account_number.value bank_account_type=supplier_form.bank_account_type.value %}
                     </div>
                 </form>
             </div>

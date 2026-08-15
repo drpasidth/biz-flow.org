@@ -61,7 +61,7 @@ def _apply_package_fields(package, posted):
     package.price_note = (posted.get('price_note') or '').strip()
     package.price_amount = _parse_decimal(posted.get('price_amount'), '0.00')
     package.max_users = _parse_int(posted.get('max_users'), default=3, minimum=1)
-    package.trial_days = _parse_int(posted.get('trial_days'), default=0, minimum=0)
+    package.trial_days = _parse_int(posted.get('trial_days'), default=30, minimum=0)
     package.subscription_days = _parse_int(posted.get('subscription_days'), default=365, minimum=1)
     package.sort_order = _parse_int(posted.get('sort_order'), default=package.sort_order or 0, minimum=0)
     package.is_featured = posted.get('is_featured') == 'on'

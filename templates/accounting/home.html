@@ -1035,14 +1035,14 @@
         <div class="container">
             <div class="section-head">
                 <h2>เลือกแพ็กเกจที่เหมาะกับธุรกิจของคุณ</h2>
-                <p>Starter ทดลองฟรี 3 เดือน · อัปเกรดเป็น Business หรือ Enterprise ได้ทุกเมื่อ</p>
+                <p>ทุกแพ็กเกจทดลองฟรี 1 เดือน · ปรับจำนวนวันทดลองได้ตามแพ็กเกจ</p>
             </div>
             <div class="price-grid">
                 {% for pkg in packages %}
                 <article class="price-plan {% if pkg.is_featured %}featured{% endif %}">
                     <span class="plan-tag">{% if pkg.tagline %}{{ pkg.tagline }}{% elif pkg.is_featured %}แนะนำ{% else %}แพ็กเกจ{% endif %}</span>
                     <h3 class="plan-name">{{ pkg.name }}</h3>
-                    <div class="plan-price">{{ pkg.display_price_label }}{% if pkg.trial_days and pkg.is_free_tier %} <span>/ ทดลองใช้</span>{% endif %}</div>
+                    <div class="plan-price">{{ pkg.display_price_label }}{% if pkg.trial_days %} <span>/ ทดลองใช้ {{ pkg.trial_days }} วัน</span>{% endif %}</div>
                     <p class="plan-desc">{{ pkg.description }}</p>
                     <ul class="plan-features">
                         {% for item in pkg.highlight_features %}
@@ -1162,7 +1162,7 @@
     <div class="signup-dialog" role="dialog" aria-modal="true" aria-labelledby="signupTitle">
         <button type="button" class="signup-close" id="signupClose" aria-label="ปิด">&times;</button>
         <h2 class="signup-title" id="signupTitle">สมัครใช้งานฟรี!</h2>
-        <p class="signup-sub">กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ทดลองใช้แพ็กเกจ Starter</p>
+        <p class="signup-sub">กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ทดลองใช้ฟรี 1 เดือน</p>
         <div class="signup-alert" id="signupAlert"></div>
         <form id="signupForm" novalidate>
             {% csrf_token %}
