@@ -748,6 +748,20 @@
             margin-bottom: .35rem;
             letter-spacing: -0.02em;
         }
+        .signup-package {
+            display: none;
+            text-align: center;
+            margin: 0 auto .85rem;
+            padding: .35rem .85rem;
+            width: fit-content;
+            max-width: 100%;
+            border-radius: 999px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: .95rem;
+            font-weight: 600;
+        }
+        .signup-package.is-visible { display: inline-flex; align-items: center; gap: .35rem; }
         .signup-sub {
             text-align: center;
             color: var(--ink-soft);
@@ -1052,7 +1066,11 @@
                         {% endfor %}
                     </ul>
                     {% if pkg.trial_days %}
-                    <button type="button" class="btn {% if pkg.is_featured %}btn-primary{% else %}btn-login{% endif %} js-open-signup w-100">เริ่มทดลองฟรี</button>
+                    <button type="button"
+                            class="btn {% if pkg.is_featured %}btn-primary{% else %}btn-login{% endif %} js-open-signup w-100"
+                            data-package-id="{{ pkg.id }}"
+                            data-package-name="{{ pkg.name }}"
+                            data-trial-days="{{ pkg.trial_days }}">เริ่มทดลองฟรี</button>
                     {% else %}
                     <a class="btn {% if pkg.is_featured %}btn-primary{% else %}btn-login{% endif %}" href="{% url 'login' %}">เข้าสู่ระบบ</a>
                     {% endif %}
@@ -1162,10 +1180,12 @@
     <div class="signup-dialog" role="dialog" aria-modal="true" aria-labelledby="signupTitle">
         <button type="button" class="signup-close" id="signupClose" aria-label="ปิด">&times;</button>
         <h2 class="signup-title" id="signupTitle">สมัครใช้งานฟรี!</h2>
-        <p class="signup-sub">กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ทดลองใช้ฟรี 1 เดือน</p>
+        <div class="signup-package" id="signupPackageLabel" aria-live="polite"></div>
+        <p class="signup-sub" id="signupSub">กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ทดลองใช้ฟรี 1 เดือน</p>
         <div class="signup-alert" id="signupAlert"></div>
         <form id="signupForm" novalidate>
             {% csrf_token %}
+            <input type="hidden" name="package_id" id="signupPackageId" value="">
             <div class="signup-field">
                 <label for="signupCompanyName">ชื่อบริษัท*</label>
                 <input type="text" id="signupCompanyName" name="company_name" placeholder="ชื่อบริษัทตามใบกำกับภาษี" required autocomplete="organization">
@@ -1266,16 +1286,50 @@
     const form = document.getElementById('signupForm');
     const alertBox = document.getElementById('signupAlert');
     const submitBtn = document.getElementById('signupSubmit');
+    const signupTitle = document.getElementById('signupTitle');
+    const signupSub = document.getElementById('signupSub');
+    const signupPackageLabel = document.getElementById('signupPackageLabel');
+    const signupPackageId = document.getElementById('signupPackageId');
     const csrfToken = form?.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+    const defaultSignupTitle = signupTitle ? signupTitle.textContent : 'สมัครใช้งานฟรี!';
+    const defaultSignupSub = signupSub ? signupSub.textContent : '';
 
     function getCookie(name) {
         const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)'));
         return match ? decodeURIComponent(match[1]) : '';
     }
 
+    function setSignupPackage(trigger) {
+        const packageId = (trigger && trigger.dataset && trigger.dataset.packageId) || '';
+        const packageName = (trigger && trigger.dataset && trigger.dataset.packageName) || '';
+        const trialDays = (trigger && trigger.dataset && trigger.dataset.trialDays) || '';
+        if (signupPackageId) signupPackageId.value = packageId;
+        if (packageName) {
+            if (signupTitle) signupTitle.textContent = 'สมัครใช้งานฟรี — ' + packageName;
+            if (signupPackageLabel) {
+                signupPackageLabel.textContent = 'แพ็กเกจ ' + packageName;
+                signupPackageLabel.classList.add('is-visible');
+            }
+            if (signupSub) {
+                const daysText = trialDays
+                    ? ('ทดลองใช้ฟรี ' + trialDays + ' วัน')
+                    : 'ทดลองใช้ฟรี 1 เดือน';
+                signupSub.textContent = 'กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ' + daysText;
+            }
+        } else {
+            if (signupTitle) signupTitle.textContent = defaultSignupTitle;
+            if (signupPackageLabel) {
+                signupPackageLabel.textContent = '';
+                signupPackageLabel.classList.remove('is-visible');
+            }
+            if (signupSub) signupSub.textContent = defaultSignupSub;
+        }
+    }
+
     function openSignup(e) {
         if (e) e.preventDefault();
         if (!modal) return;
+        setSignupPackage(e && e.currentTarget ? e.currentTarget : null);
         modal.classList.add('open');
         modal.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';

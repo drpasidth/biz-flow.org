@@ -82,6 +82,21 @@ def _starter_package():
     return starter
 
 
+def _resolve_signup_package(package_id=None):
+    """Pick the package for a free trial signup.
+
+    If package_id is provided, resolve that package (or None if missing).
+    Otherwise fall back to Starter.
+    """
+    raw = str(package_id or '').strip()
+    if raw.isdigit():
+        package = Package.objects.filter(pk=int(raw), is_active=True).first()
+        if package is None:
+            package = Package.objects.filter(pk=int(raw)).first()
+        return package
+    return _starter_package()
+
+
 def _create_trial_account(
     *,
     email,
@@ -95,15 +110,17 @@ def _create_trial_account(
     tax_id='',
     signup_note='',
     username='',
+    package=None,
+    package_id=None,
     activate=False,
 ):
-    """Create user + Starter tenant. Returns (user, tenant, starter).
+    """Create user + trial tenant. Returns (user, tenant, package).
 
     By default tenant starts inactive (awaiting superuser approval).
     """
-    starter = _starter_package()
+    starter = package if package is not None else _resolve_signup_package(package_id)
     if starter is None:
-        raise RuntimeError('ยังไม่มีแพ็กเกจ Starter ในระบบ')
+        raise RuntimeError('ยังไม่มีแพ็กเกจสำหรับสมัครทดลองใช้ในระบบ')
 
     login_username = _normalize_login_username(username) or _unique_username(email)
     user = User(
@@ -279,6 +296,8 @@ def register_trial_view(request):
     last_name = (request.POST.get('last_name') or '').strip()
     signup_note = (request.POST.get('signup_note') or request.POST.get('note') or '').strip()
     username = _normalize_login_username(request.POST.get('username'))
+    package_id = (request.POST.get('package_id') or '').strip()
+    selected_package = _resolve_signup_package(package_id) if package_id else _starter_package()
 
     errors = {}
     if not company_name:
@@ -307,6 +326,12 @@ def register_trial_view(request):
             validate_password(password)
         except ValidationError as exc:
             errors['password'] = ' '.join(exc.messages)
+    if package_id and selected_package is None:
+        errors['package_id'] = 'ไม่พบแพ็กเกจที่เลือก'
+    elif selected_package is None:
+        errors['package_id'] = 'ยังไม่มีแพ็กเกจสำหรับสมัครทดลองใช้'
+    elif not selected_package.trial_days:
+        errors['package_id'] = 'แพ็กเกจนี้ยังไม่เปิดให้ทดลองใช้ฟรี'
 
     if errors:
         return JsonResponse({'ok': False, 'errors': errors}, status=400)
@@ -324,6 +349,7 @@ def register_trial_view(request):
                 tax_id=tax_id,
                 signup_note=signup_note,
                 username=username,
+                package=selected_package,
                 activate=False,
             )
     except Exception as exc:
