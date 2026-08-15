@@ -2607,6 +2607,13 @@ def is_wht_income_type_other(value):
 class WithholdingTaxCertificate(models.Model):
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='withholding_certificates', verbose_name='Tenant', null=True, blank=True)
     certificate_no = models.CharField(max_length=30)
+    attachment_seq_no = models.CharField(
+        max_length=30,
+        blank=True,
+        default='',
+        verbose_name='ลำดับที่ในใบแนบ',
+        help_text='เว้นว่างได้ — ใส่เมื่อต้องการระบุลำดับบนใบแนบ',
+    )
     certificate_date = models.DateField()
     form_type = models.CharField(max_length=10, choices=WITHHOLDING_FORM_TYPES)
     income_type = models.CharField(max_length=20, choices=INCOME_TYPE_CHOICES, blank=True, default='2')

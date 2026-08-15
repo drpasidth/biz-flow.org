@@ -1,5 +1,6 @@
 """UI translations — Thai / English (session-based)."""
 
+import re
 import threading
 
 SUPPORTED_LANGUAGES = ('th', 'en')
@@ -13,8 +14,6 @@ MESSAGES = {
     'app.title': {'th': 'Managerial Accounting', 'en': 'Managerial Accounting'},
     'app.subtitle': {'th': 'Management Accounting System', 'en': 'Management Accounting System'},
     'common.tenant': {'th': 'Tenant', 'en': 'Tenant'},
-    'common.company': {'th': 'บริษัท', 'en': 'Company'},
-    'common.user': {'th': 'ผู้ใช้', 'en': 'User'},
     'common.quick_tutorial': {'th': 'Quick Tutorial', 'en': 'Quick Tutorial'},
     'common.fiscal_year': {'th': 'ปีงบประมาณ', 'en': 'Fiscal Year'},
     'common.manage': {'th': 'จัดการ', 'en': 'Manage'},
@@ -45,7 +44,25 @@ MESSAGES = {
     'nav.group.finance': {'th': 'การเงิน', 'en': 'Finance'},
     'nav.group.reports': {'th': 'รายงานและการวิเคราะห์', 'en': 'Reports & Analysis'},
     'nav.group.documents': {'th': 'เอกสารระบบ', 'en': 'System Documents'},
-    'nav.group.ecommerce': {'th': 'อีคอมเมิร์ซ', 'en': 'Ecommerce'},
+
+    # Short captions under left sidebar icons
+    'nav.caption.home': {'th': 'หน้าหลัก', 'en': 'Home'},
+    'nav.caption.settings': {'th': 'ตั้งค่า', 'en': 'Settings'},
+    'nav.caption.journals': {'th': 'บัญชี', 'en': 'Journals'},
+    'nav.caption.contacts': {'th': 'ลูกค้า', 'en': 'Contacts'},
+    'nav.caption.sales': {'th': 'ขาย', 'en': 'Sales'},
+    'nav.caption.ecommerce': {'th': 'อีคอม', 'en': 'Shop'},
+    'nav.caption.purchases': {'th': 'ซื้อ', 'en': 'Buy'},
+    'nav.caption.costing': {'th': 'ต้นทุน', 'en': 'Cost'},
+    'nav.caption.finance': {'th': 'การเงิน', 'en': 'Finance'},
+    'nav.caption.reports': {'th': 'รายงาน', 'en': 'Reports'},
+    'nav.caption.documents': {'th': 'เอกสาร', 'en': 'Docs'},
+    'nav.caption.tutorial': {'th': 'สอนใช้', 'en': 'Guide'},
+    'nav.caption.fiscal_year': {'th': 'ปีงบ', 'en': 'FY'},
+    'nav.caption.upgrade': {'th': 'อัปเกรด', 'en': 'Upgrade'},
+    'nav.caption.search': {'th': 'ค้นหา', 'en': 'Search'},
+    'nav.caption.support': {'th': 'ช่วยเหลือ', 'en': 'Help'},
+    'nav.caption.logout': {'th': 'ออก', 'en': 'Logout'},
 
     # Nav links
     'nav.dashboard': {'th': '📊 Dashboard', 'en': '📊 Dashboard'},
@@ -95,6 +112,13 @@ MESSAGES = {
     'nav.doc_download': {'th': '⬇️ Download Document', 'en': '⬇️ Download Document'},
     'nav.doc_upload': {'th': '⬆️ Upload Document', 'en': '⬆️ Upload Document'},
     'nav.app_version': {'th': '🏷️ App Version', 'en': '🏷️ App Version'},
+    'nav.ecommerce_settings': {'th': 'ตั้งค่า Ecommerce', 'en': 'Ecommerce Settings'},
+    'nav.ecommerce_inbox': {'th': 'Inbox E-Shop', 'en': 'E-Shop Inbox'},
+    'nav.ecommerce_products': {'th': 'จัดการสินค้า Ecommerce', 'en': 'Ecommerce Products'},
+    'nav.ecommerce_sales_report': {'th': 'รายงานขาย Ecommerce', 'en': 'Ecommerce Sales Report'},
+    'nav.ecommerce_home': {'th': 'Ecommerce Home', 'en': 'Ecommerce Home'},
+    'nav.manual_word': {'th': 'คู่มือ Word', 'en': 'Word Manual'},
+    'nav.group.ecommerce': {'th': 'Ecommerce', 'en': 'Ecommerce'},
 
     # Permission matrix
     'perm.feature': {'th': 'ฟีเจอร์', 'en': 'Feature'},
@@ -344,6 +368,88 @@ MESSAGES = {
     'eshop.lang_en': {'th': 'EN', 'en': 'EN'},
 }
 
+# Bootstrap Icons for sidebar (bi bi-*)
+NAV_ICONS = {
+    'nav.group.home': 'house',
+    'nav.group.settings': 'gear',
+    'nav.group.journals': 'journal-text',
+    'nav.group.contacts': 'people',
+    'nav.group.sales': 'cart3',
+    'nav.group.purchases': 'bag',
+    'nav.group.costing': 'building-gear',
+    'nav.group.finance': 'bank',
+    'nav.group.reports': 'bar-chart-line',
+    'nav.group.documents': 'folder2-open',
+    'nav.group.ecommerce': 'shop-window',
+    'nav.dashboard': 'speedometer2',
+    'nav.user_management': 'person-gear',
+    'nav.activity_log': 'journal-bookmark',
+    'nav.audit_trail': 'shield-check',
+    'nav.company_settings': 'building',
+    'nav.accounts': 'journals',
+    'nav.fixed_assets': 'buildings',
+    'nav.journals': 'journal-plus',
+    'nav.virtual_journals': 'journal-bookmark-fill',
+    'nav.auto_journal': 'lightning-charge-fill',
+    'nav.contacts': 'person-lines-fill',
+    'nav.inventory': 'box-seam',
+    'nav.stock_issue_receive': 'arrow-down-up',
+    'nav.inventory_reports': 'clipboard-data',
+    'nav.sales': 'bag-check',
+    'nav.sales_receivables': 'cash-coin',
+    'nav.quotations': 'file-earmark-text',
+    'nav.sales_history': 'clock-history',
+    'nav.credit_debit_notes': 'file-earmark-diff',
+    'nav.tax_reports_sales': 'receipt-cutoff',
+    'nav.purchases': 'shop',
+    'nav.purchase_history': 'clipboard2-check',
+    'nav.purchase_orders': 'cart-check',
+    'nav.electricity_bills': 'lightning-charge',
+    'nav.tax_reports_purchase': 'receipt',
+    'nav.job_orders': 'tools',
+    'nav.overhead_pools': 'gear-wide-connected',
+    'nav.overhead_allocate': 'pie-chart-fill',
+    'nav.finance_hub': 'bank2',
+    'nav.payments': 'credit-card-2-front',
+    'nav.customer_deposits': 'cash-stack',
+    'nav.vendor_deposits': 'wallet2',
+    'nav.payroll': 'person-badge',
+    'nav.wht_reports': 'file-earmark-spreadsheet',
+    'nav.business_analysis': 'graph-up',
+    'nav.sales_analysis': 'graph-up-arrow',
+    'nav.ar_aging': 'hourglass-split',
+    'nav.ap_aging': 'hourglass-bottom',
+    'nav.budget_analysis': 'bullseye',
+    'nav.reports': 'file-earmark-bar-graph',
+    'nav.dbd_xbrl': 'box-seam',
+    'nav.job_cost_report': 'diagram-3',
+    'nav.manual': 'book',
+    'nav.support_feedback': 'chat-dots',
+    'nav.doc_download': 'download',
+    'nav.doc_upload': 'upload',
+    'nav.app_version': 'tags',
+    'nav.ecommerce_settings': 'gear',
+    'nav.ecommerce_inbox': 'inbox',
+    'nav.ecommerce_products': 'boxes',
+    'nav.ecommerce_sales_report': 'graph-up',
+    'nav.ecommerce_home': 'shop-window',
+    'nav.manual_word': 'file-earmark-word',
+}
+
+_NAV_EMOJI_PREFIX = re.compile(
+    r'^[\s\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001FFFF⇅⬇⬆🏷📒🛡️⚙️📬📦🏠⬇️⬆️]+',
+)
+
+
+def nav_icon_class(key):
+    return NAV_ICONS.get(key, 'circle')
+
+
+def nav_label(key, lang=None):
+    text = translate(key, lang)
+    cleaned = _NAV_EMOJI_PREFIX.sub('', text).strip()
+    return cleaned or text
+
 
 def translate(key, lang=None, default=None):
     lang = lang or get_current_language()
@@ -353,6 +459,62 @@ def translate(key, lang=None, default=None):
     if entry:
         return entry.get(lang, entry.get(DEFAULT_LANGUAGE, key))
     return default if default is not None else key
+
+
+_PHRASE_MAP = None
+
+
+def _get_phrase_map():
+    global _PHRASE_MAP
+    if _PHRASE_MAP is None:
+        try:
+            from .ui_phrases_en import UI_PHRASES_EN
+            _PHRASE_MAP = UI_PHRASES_EN
+        except Exception:
+            _PHRASE_MAP = {}
+        # Also index MESSAGES Thai → English for convenience
+        for entry in MESSAGES.values():
+            th = (entry.get('th') or '').strip()
+            en = (entry.get('en') or '').strip()
+            if th and en and th not in _PHRASE_MAP:
+                _PHRASE_MAP[th] = en
+    return _PHRASE_MAP
+
+
+def translate_phrase(text, lang=None):
+    """Translate a Thai UI literal to English when UI language is English."""
+    if text is None:
+        return ''
+    raw = str(text)
+    lang = lang or get_current_language()
+    if lang != 'en':
+        return raw
+    core = raw.strip()
+    if not core:
+        return raw
+    phrase_map = _get_phrase_map()
+    en = phrase_map.get(core)
+    if en is None:
+        collapsed = re.sub(r'\s+', ' ', core)
+        en = phrase_map.get(collapsed)
+    if en is None:
+        # Composite flash messages: replace longer known Thai UI fragments.
+        # Reject mixed leftovers (keep original Thai) unless most Thai was replaced.
+        result = core
+        for th, mapped in sorted(phrase_map.items(), key=lambda kv: (-len(kv[0]), kv[0])):
+            if len(th) < 8:
+                continue
+            if th in result:
+                result = result.replace(th, mapped)
+        thai_orig = len(re.findall(r'[\u0E00-\u0E7F]', core))
+        thai_left = len(re.findall(r'[\u0E00-\u0E7F]', result))
+        if result != core and thai_orig and (thai_left / thai_orig) <= 0.2:
+            en = result
+        else:
+            en = core
+    lead_len = len(raw) - len(raw.lstrip())
+    trail_len = len(raw) - len(raw.rstrip())
+    return raw[:lead_len] + en + (raw[-trail_len:] if trail_len else '')
 
 
 def get_request_language(request):

@@ -180,19 +180,34 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-striped table-sm align-middle">
-                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th></tr></thead>
+                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th><th class="text-nowrap">พิมพ์</th></tr></thead>
                     <tbody>
                         {% for row in pnd2_rows %}
-                        <tr>
-                            <td>{{ row.certificate_no }}</td>
+                        <tr {% if row.is_synthetic %}class="table-warning"{% endif %}>
+                            <td>
+                                {{ row.certificate_no }}
+                                {% if row.is_synthetic %}<span class="badge text-bg-warning ms-1">รอออกใบ</span>{% endif %}
+                            </td>
                             <td>{{ row.payee_name }}</td>
                             <td>{{ row.tax_id|default:"-" }}</td>
                             <td>{{ row.pay_date|date:"d/m/Y" }}</td>
                             <td>{{ row.income_type }}</td>
                             <td class="text-end">{{ row.gross_amount|currency }}</td>
                             <td class="text-end">{{ row.withheld_amount|currency }}</td>
+                            <td class="text-nowrap">
+                                {% if row.certificate_id %}
+                                <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
+                                {% if row.purchase_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% endif %}
+                                {% elif row.purchase_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
                         </tr>
-                        {% empty %}<tr><td colspan="7" class="text-center text-muted">ไม่พบรายการ — เลือกแบบ ภ.ง.ด.2 เมื่อบันทึกใบหัก ณ ที่จ่าย</td></tr>{% endfor %}
+                        {% empty %}<tr><td colspan="8" class="text-center text-muted">ไม่พบรายการ — เลือกแบบ ภ.ง.ด.2 เมื่อบันทึกใบหัก ณ ที่จ่าย</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
@@ -205,7 +220,7 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-striped table-sm align-middle">
-                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th></tr></thead>
+                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th><th class="text-nowrap">พิมพ์</th></tr></thead>
                     <tbody>
                         {% for row in pnd3_rows %}
                         <tr {% if row.is_synthetic %}class="table-warning"{% endif %}>
@@ -219,8 +234,20 @@
                             <td>{{ row.income_type }}</td>
                             <td class="text-end">{{ row.gross_amount|currency }}</td>
                             <td class="text-end">{{ row.withheld_amount|currency }}</td>
+                            <td class="text-nowrap">
+                                {% if row.certificate_id %}
+                                <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
+                                {% if row.purchase_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% endif %}
+                                {% elif row.purchase_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
                         </tr>
-                        {% empty %}<tr><td colspan="7" class="text-center text-muted">ไม่พบรายการ</td></tr>{% endfor %}
+                        {% empty %}<tr><td colspan="8" class="text-center text-muted">ไม่พบรายการ</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
@@ -233,7 +260,7 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-striped table-sm align-middle">
-                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th></tr></thead>
+                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th><th class="text-nowrap">พิมพ์</th></tr></thead>
                     <tbody>
                         {% for row in pnd53_rows %}
                         <tr {% if row.is_synthetic %}class="table-warning"{% endif %}>
@@ -247,8 +274,20 @@
                             <td>{{ row.income_type }}</td>
                             <td class="text-end">{{ row.gross_amount|currency }}</td>
                             <td class="text-end">{{ row.withheld_amount|currency }}</td>
+                            <td class="text-nowrap">
+                                {% if row.certificate_id %}
+                                <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
+                                {% if row.purchase_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% endif %}
+                                {% elif row.purchase_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
                         </tr>
-                        {% empty %}<tr><td colspan="7" class="text-center text-muted">ไม่พบรายการ</td></tr>{% endfor %}
+                        {% empty %}<tr><td colspan="8" class="text-center text-muted">ไม่พบรายการ</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>
@@ -261,19 +300,34 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-striped table-sm align-middle">
-                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th></tr></thead>
+                    <thead><tr><th>เลขที่</th><th>ผู้ถูกหัก</th><th>เลขผู้เสียภาษี</th><th>วันที่จ่าย</th><th>ประเภทเงินได้</th><th class="text-end">จำนวนเงิน</th><th class="text-end">ภาษีหัก</th><th class="text-nowrap">พิมพ์</th></tr></thead>
                     <tbody>
                         {% for row in pnd54_rows %}
-                        <tr>
-                            <td>{{ row.certificate_no }}</td>
+                        <tr {% if row.is_synthetic %}class="table-warning"{% endif %}>
+                            <td>
+                                {{ row.certificate_no }}
+                                {% if row.is_synthetic %}<span class="badge text-bg-warning ms-1">รอออกใบ</span>{% endif %}
+                            </td>
                             <td>{{ row.payee_name }}</td>
                             <td>{{ row.tax_id|default:"-" }}</td>
                             <td>{{ row.pay_date|date:"d/m/Y" }}</td>
                             <td>{{ row.income_type }}</td>
                             <td class="text-end">{{ row.gross_amount|currency }}</td>
                             <td class="text-end">{{ row.withheld_amount|currency }}</td>
+                            <td class="text-nowrap">
+                                {% if row.certificate_id %}
+                                <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
+                                {% if row.purchase_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% endif %}
+                                {% elif row.purchase_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
                         </tr>
-                        {% empty %}<tr><td colspan="7" class="text-center text-muted">ไม่พบรายการ — เลือกแบบ ภ.ง.ด.54 เมื่อบันทึกใบหัก ณ ที่จ่าย</td></tr>{% endfor %}
+                        {% empty %}<tr><td colspan="8" class="text-center text-muted">ไม่พบรายการ — เลือกแบบ ภ.ง.ด.54 เมื่อบันทึกใบหัก ณ ที่จ่าย</td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>

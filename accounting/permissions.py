@@ -109,7 +109,7 @@ URL_FEATURE_MAP = {
     'accounting:edit_invoice': 'sales',
     'accounting:edit_receipt': 'sales',
     'accounting:withholding_tax_certificate_form': 'sales',
-    'accounting:withholding_tax_certificate_print': 'sales',
+    'accounting:withholding_tax_certificate_print': ('sales', 'purchases', 'wht_reports'),
     'accounting:invoice_print': 'sales',
     'accounting:billing_note_print': 'sales',
     'accounting:delivery_note_print': 'sales',

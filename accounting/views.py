@@ -2191,7 +2191,10 @@ def build_monthly_wht_report(tenant, month_value=None, month_to=None):
     )
 
     def certificate_row(cert):
+        is_synthetic = bool(getattr(cert, 'is_synthetic', False))
+        cert_id = None if is_synthetic else getattr(cert, 'pk', None)
         return {
+            'certificate_id': cert_id,
             'certificate_no': cert.certificate_no,
             'payee_name': cert.payee_name,
             'tax_id': cert.payee_tax_id,
@@ -2200,7 +2203,7 @@ def build_monthly_wht_report(tenant, month_value=None, month_to=None):
             'gross_amount': cert.gross_amount,
             'withheld_amount': cert.withheld_amount,
             'tax_rate': cert.tax_rate,
-            'is_synthetic': bool(getattr(cert, 'is_synthetic', False)),
+            'is_synthetic': is_synthetic,
             'purchase_id': getattr(cert, 'purchase_id', None),
         }
 
@@ -14978,13 +14981,23 @@ def purchase_withholding_tax_view(request, purchase_id):
     })
 
 
+def _wht_print_error_redirect(request, certificate=None):
+    """Prefer returning to WHT report / purchase form over sales history."""
+    referer = (request.META.get('HTTP_REFERER') or '').strip()
+    if referer and request.get_host() in referer:
+        return redirect(referer)
+    if certificate and getattr(certificate, 'purchase_id', None):
+        return tenant_redirect(request, 'accounting:purchase_withholding_tax', certificate.purchase_id)
+    return tenant_redirect(request, 'accounting:wht_reports')
+
+
 def withholding_tax_certificate_print_view(request, certificate_id):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
     if not withholding_tax_certificate_ready(tenant):
         messages.error(request, 'กรุณารัน migrate ก่อนใช้งานใบหัก ณ ที่จ่าย')
-        return tenant_redirect(request, 'accounting:sales_history')
+        return _wht_print_error_redirect(request)
     certificate = get_object_or_404(
         WithholdingTaxCertificate.objects.select_related('receipt__invoice', 'receipt__customer', 'purchase'),
         pk=certificate_id,
@@ -14999,10 +15012,10 @@ def withholding_tax_certificate_print_view(request, certificate_id):
             request,
             f'พิมพ์ใบหัก ณ ที่จ่ายไม่สำเร็จ (ขาดโมดูลหรือ exports.py เก่า): {exc}',
         )
-        return tenant_redirect(request, 'accounting:sales_history')
+        return _wht_print_error_redirect(request, certificate)
     except FileNotFoundError:
         messages.error(request, 'ไม่พบแบบฟอร์มใบหัก ณ ที่จ่าย (assets/wht/wht_form_blank.pdf)')
-        return tenant_redirect(request, 'accounting:sales_history')
+        return _wht_print_error_redirect(request, certificate)
     except Exception as exc:
         rev = ''
         try:
@@ -15011,7 +15024,7 @@ def withholding_tax_certificate_print_view(request, certificate_id):
         except Exception:
             rev = ' [exports-rev-missing]'
         messages.error(request, f'พิมพ์ใบหัก ณ ที่จ่ายไม่สำเร็จ{rev}: {exc}')
-        return tenant_redirect(request, 'accounting:sales_history')
+        return _wht_print_error_redirect(request, certificate)
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     filename = f'{certificate.certificate_no or "wht"}.pdf'
     # Default to attachment so browser downloads instead of opening a viewer tab

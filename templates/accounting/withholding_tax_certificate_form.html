@@ -55,12 +55,20 @@
                     {% if form.payment_date.errors %}<div class="text-danger small mt-1">{{ form.payment_date.errors|striptags }}</div>{% endif %}
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">เลขที่หนังสือรับรอง / ลำดับที่</label>
+                    <label class="form-label">เลขที่หนังสือรับรอง</label>
                     {{ form.certificate_no }}
                     {% if form.certificate_no.errors %}
                     <div class="text-danger small mt-1">{{ form.certificate_no.errors|striptags }}</div>
                     {% endif %}
                     <div class="form-text">รูปแบบ <code>mm-xxx</code> เช่น 07-001 — รันนิ่งอัตโนมัติต่อเดือน แก้ทับได้ ห้ามซ้ำในเดือนเดียวกัน</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">ลำดับที่ในใบแนบ</label>
+                    {{ form.attachment_seq_no }}
+                    {% if form.attachment_seq_no.errors %}
+                    <div class="text-danger small mt-1">{{ form.attachment_seq_no.errors|striptags }}</div>
+                    {% endif %}
+                    <div class="form-text">ใส่เลขก็ได้ หรือเว้นว่างก็ได้ — แสดงบนช่องลำดับที่ของใบหัก ณ ที่จ่าย</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">ประเภทเงินได้ <span class="text-danger">*</span></label>

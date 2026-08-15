@@ -319,6 +319,7 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
             self.tenant = self.instance.tenant
         # Allow blank; clean() fills mm-xxx automatically
         self.fields['certificate_no'].required = False
+        self.fields['attachment_seq_no'].required = False
         self.fields['form_type'].widget.attrs.update({'class': 'form-select'})
         if not self.instance or not self.instance.pk:
             self.fields['form_type'].initial = self.fields['form_type'].initial or 'pnd3'
@@ -327,6 +328,7 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
             'certificate_date': 'วันที่หนังสือรับรอง',
             'payment_date': 'วันที่จ่ายเงิน',
             'certificate_no': 'เลขที่หนังสือรับรอง',
+            'attachment_seq_no': 'ลำดับที่ในใบแนบ',
             'income_type': 'ประเภทเงินได้',
             'income_description': 'ระบุประเภทเงินได้อื่น ๆ',
             'tax_rate': 'อัตราภาษี (%)',
@@ -352,7 +354,7 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
     class Meta:
         model = WithholdingTaxCertificate
         fields = [
-            'form_type', 'certificate_date', 'payment_date', 'certificate_no',
+            'form_type', 'certificate_date', 'payment_date', 'certificate_no', 'attachment_seq_no',
             'income_type', 'income_description',
             'tax_rate', 'gross_amount', 'withheld_amount',
             'payer_name', 'payer_tax_id', 'payer_branch_code', 'payer_address',
@@ -366,6 +368,12 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'เช่น 07-001 (เว้นว่าง = ออกอัตโนมัติ)',
                 'autocomplete': 'off',
+            }),
+            'attachment_seq_no': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'เช่น 1 (เว้นว่างได้)',
+                'autocomplete': 'off',
+                'inputmode': 'numeric',
             }),
             'income_type': forms.Select(attrs={'class': 'form-select', 'id': 'id_income_type'}),
             'income_description': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ระบุประเภทเงินได้อื่น ๆ'}),
@@ -397,6 +405,9 @@ class WithholdingTaxCertificateForm(forms.ModelForm):
     def clean_certificate_no(self):
         from .services import normalize_wht_certificate_no
         return normalize_wht_certificate_no(self.cleaned_data.get('certificate_no'))
+
+    def clean_attachment_seq_no(self):
+        return (self.cleaned_data.get('attachment_seq_no') or '').strip()
 
     def clean(self):
         cleaned = super().clean()

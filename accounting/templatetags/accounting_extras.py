@@ -2,10 +2,12 @@ from decimal import Decimal
 
 from django import template
 from django.urls import reverse
+from django.utils.html import escape
+from django.utils.safestring import mark_safe
 
 from accounting.amount_words import amount_to_english_words
 from accounting.permissions import user_has_feature_permission, NAV_FEATURE_MAP
-from accounting.ui_i18n import get_current_language, translate
+from accounting.ui_i18n import get_current_language, nav_icon_class, nav_label, translate
 
 register = template.Library()
 
@@ -14,6 +16,19 @@ register = template.Library()
 def ui(context, key, default=''):
     lang = context.get('ui_language', get_current_language())
     return translate(key, lang, default or key)
+
+
+@register.simple_tag(takes_context=True)
+def ui_nav_item(context, key):
+    """Sidebar menu row: Bootstrap Icon + label (no emoji prefix)."""
+    lang = context.get('ui_language', get_current_language())
+    icon = nav_icon_class(key)
+    label = nav_label(key, lang)
+    html = (
+        f'<i class="bi bi-{escape(icon)} nav-link-icon" aria-hidden="true"></i>'
+        f'<span class="nav-link-text">{escape(label)}</span>'
+    )
+    return mark_safe(html)
 
 
 @register.simple_tag(takes_context=True)

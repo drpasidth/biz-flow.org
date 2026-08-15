@@ -1793,7 +1793,7 @@ def export_wht_certificate_pdf(certificate, template_path=None):
         text_at(*layout['payee_address'], _clip_text(certificate.payee_address, 100), size=7.5)
     tax_id_at(layout['payee_tax_id_xs'], layout['payee_tax_id_y'], certificate.payee_tax_id)
 
-    text_at(*layout['seq_no'], certificate.certificate_no or '', size=9, center=True)
+    text_at(*layout['seq_no'], (getattr(certificate, 'attachment_seq_no', None) or '').strip(), size=9, center=True)
 
     form_mark = layout['form_type_marks'].get(certificate.form_type)
     if form_mark:
