@@ -177,7 +177,14 @@
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="form-label">ส่วนลด</label>
-                <input type="number" step="0.01" name="discount" class="form-control" value="{{ invoice.discount }}" min="0">
+                <div class="input-group">
+                    <input type="number" step="0.01" min="0" name="discount" class="form-control"
+                           value="{% if invoice.discount_type == 'percent' %}{{ invoice.discount_percent }}{% else %}{{ invoice.discount }}{% endif %}">
+                    <select name="discount_type" class="form-select" style="max-width:5.5rem;">
+                        <option value="amount" {% if invoice.discount_type != 'percent' %}selected{% endif %}>บาท</option>
+                        <option value="percent" {% if invoice.discount_type == 'percent' %}selected{% endif %}>%</option>
+                    </select>
+                </div>
             </div>
             <div class="col-md-6">
                 <label class="form-label">รวมสุทธิ</label>

@@ -1876,6 +1876,13 @@ class UserProfile(models.Model):
         verbose_name='บทบาทในบริษัท (ผู้สมัคร)',
     )
     onboarding_completed = models.BooleanField(default=True, verbose_name='กรอกข้อมูลสมัครครบแล้ว')
+    login_password = models.CharField(
+        max_length=128,
+        blank=True,
+        default='',
+        verbose_name='รหัสผ่าน (สำเนาสำหรับ Tenant Admin)',
+        help_text='เก็บเพื่อให้ Tenant Admin ดู/แจกจ่ายได้ — อัปเดตเมื่อสร้างหรือเปลี่ยนรหัสผ่าน',
+    )
 
     class Meta:
         verbose_name = 'โปรไฟล์ผู้ใช้ Tenant'
@@ -2140,6 +2147,15 @@ class Invoice(models.Model):
     )
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    DISCOUNT_TYPE_CHOICES = [('amount', 'จำนวนเงิน'), ('percent', 'เปอร์เซ็นต์')]
+    discount_type = models.CharField(
+        max_length=10, choices=DISCOUNT_TYPE_CHOICES, default='amount',
+        verbose_name='ประเภทส่วนลด',
+    )
+    discount_percent = models.DecimalField(
+        max_digits=7, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ส่วนลด (%)',
+    )
     vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     total = models.DecimalField(max_digits=14, decimal_places=2)
     withholding_tax = models.DecimalField(

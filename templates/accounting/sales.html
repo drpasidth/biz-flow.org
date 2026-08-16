@@ -102,7 +102,13 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label">ส่วนลดรวม</label>
-                <input type="number" step="0.01" name="discount" class="form-control" value="0">
+                <div class="input-group">
+                    <input type="number" step="0.01" min="0" name="discount" id="salesDiscount" class="form-control" value="0">
+                    <select name="discount_type" id="salesDiscountType" class="form-select" style="max-width:5.5rem;">
+                        <option value="amount" selected>บาท</option>
+                        <option value="percent">%</option>
+                    </select>
+                </div>
             </div>
             <div class="col-md-4 d-flex align-items-end">
                 <div class="form-check">
@@ -294,7 +300,10 @@
                 </tbody>
             </table>
         </div>
-        <button type="submit" class="btn btn-primary">บันทึกรายการขาย</button>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="submit" class="btn btn-primary">บันทึกรายการขาย</button>
+            <a href="{% tenant_url 'accounting:sales' %}" class="btn btn-outline-secondary" title="Cancel">ยกเลิก</a>
+        </div>
     </form>
 </div>
 <div class="modal fade" id="addProductModal" tabindex="-1" aria-hidden="true">
@@ -647,7 +656,7 @@
                     <div class="col-lg-4">
                         <table class="table table-sm">
                             <tr><th>ยอดก่อนส่วนลด</th><td class="text-end">{{ sales_preview.subtotal_before_discount|currency }}</td></tr>
-                            <tr><th>ส่วนลด</th><td class="text-end">{{ sales_preview.discount|currency }}</td></tr>
+                            <tr><th>ส่วนลด{% if sales_preview.discount_type == 'percent' %} ({{ sales_preview.discount_percent }}%){% endif %}</th><td class="text-end">{{ sales_preview.discount|currency }}</td></tr>
                             <tr><th>VAT</th><td class="text-end">{{ sales_preview.vat|currency }}</td></tr>
                             <tr><th>ยอดรวม</th><td class="text-end{% if not sales_preview.use_wht and not sales_preview.other_fees %} fw-bold{% endif %}">{{ sales_preview.total|currency }}</td></tr>
                             {% if sales_preview.use_wht %}
@@ -672,7 +681,8 @@
                     <input type="hidden" name="idate" value="{{ sales_preview.sale_date }}">
                     <input type="hidden" name="due_date" value="{{ sales_preview.due_date }}">
                     <input type="hidden" name="sale_mode" value="{{ sales_preview.sale_mode }}">
-                    <input type="hidden" name="discount" value="{{ sales_preview.discount }}">
+                    <input type="hidden" name="discount" value="{{ sales_preview.discount_input }}">
+                    <input type="hidden" name="discount_type" value="{{ sales_preview.discount_type }}">
                     {% if sales_preview.use_vat %}<input type="hidden" name="use_vat" value="on">{% endif %}
                     {% if sales_preview.use_wht %}<input type="hidden" name="use_wht" value="on">{% endif %}
                     <input type="hidden" name="wht_rate_choice" value="{{ sales_preview.wht_rate_choice }}">

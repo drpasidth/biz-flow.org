@@ -275,7 +275,7 @@
             <div class="layer">
                 <div class="layer-label">1<br>ตั้งค่า<br>หลัก</div>
                 <div class="layer-body">
-                    <div class="node"><strong>ตั้งค่าบริษัท</strong><span>VAT · สาขา · จดทะเบียน VAT · SMTP</span></div>
+                    <div class="node"><strong>ตั้งค่าบริษัท</strong><span>VAT · สาขา · จดทะเบียน VAT · SMTP · สวิตช์บัญชีเสมือน</span></div>
                     <div class="node"><strong>ปีงบประมาณ</strong><span>เลือกงวด · ปิดบัญชีปี</span></div>
                     <div class="node"><strong>ผังบัญชี</strong><span>COA · ยอดยกมา · Mapping งบ</span></div>
                     <div class="node"><strong>ลูกค้า / คู่ค้า</strong><span>เลขผู้เสียภาษี · สาขา · บัญชีโอน</span></div>
@@ -304,10 +304,11 @@
                 <div class="layer-label">3<br>แกน<br>บัญชี</div>
                 <div class="layer-body">
                     <div class="node hub gl">
-                        <strong>สมุดรายวัน / สมุดรายวันเสมือน (VJ → Post → JV)</strong>
-                        <span>จุดรวมรายการจากเอกสารขาย ซื้อ รับจ่าย เงินเดือน ค่าไฟฟ้า และบันทึกมือ · บังคับเดบิต = เครดิต · รายการโพสต์แล้วใช้ Reverse Entry แทนการลบ</span>
+                        <strong>บัญชีเสมือน (VJ) → Post → สมุดจริง (JV)</strong>
+                        <span>บัญชีเสมือนเป็น staging ก่อนลงสมุดจริง · รวมรายการจากเอกสารขาย ซื้อ รับจ่าย เงินเดือน ค่าไฟฟ้า และบันทึกมือ · บังคับเดบิต = เครดิต · รายการโพสต์แล้วใช้ Reverse Entry แทนการลบ</span>
                     </div>
-                    <div class="node gl"><strong>บัญชีแยกประเภท</strong><span>ยอดสะสมทุกบัญชี</span></div>
+                    <div class="node gl"><strong>บัญชีเสมือน</strong><span>ตรวจทานก่อน Post · แก้/ลบได้จนกว่าจะลงสมุดจริง</span></div>
+                    <div class="node gl"><strong>บัญชีแยกประเภท</strong><span>ยอดสะสมทุกบัญชีหลัง Post</span></div>
                     <div class="node gl"><strong>สินทรัพย์ถาวร</strong><span>ค่าเสื่อม · จดทะเบียน</span></div>
                     <div class="node stock"><strong>Stock Move</strong><span>รับเข้า / จ่ายออก / ปรับ</span></div>
                 </div>
@@ -353,10 +354,15 @@
                     <text x="280" y="134" text-anchor="middle" font-size="12" font-weight="700" fill="#0b3d3a">สต็อก</text>
                     <text x="280" y="152" text-anchor="middle" font-size="10" fill="#5b6b73">ตัด / รับเข้า</text>
 
-                    <rect x="410" y="85" width="170" height="80" rx="4" fill="#0b3d3a" stroke="#0b3d3a"/>
-                    <text x="495" y="118" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">สมุดรายวัน (GL)</text>
-                    <text x="495" y="138" text-anchor="middle" font-size="10" fill="#99f6e4">VJ → Post → JV</text>
-                    <text x="495" y="154" text-anchor="middle" font-size="10" fill="#ccfbf1">Dr = Cr · Reverse</text>
+                    <rect x="370" y="85" width="120" height="80" rx="4" fill="#134e4a" stroke="#0b3d3a"/>
+                    <text x="430" y="115" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">บัญชีเสมือน</text>
+                    <text x="430" y="135" text-anchor="middle" font-size="10" fill="#99f6e4">VJ · ตรวจก่อน Post</text>
+                    <text x="430" y="151" text-anchor="middle" font-size="10" fill="#ccfbf1">แก้/ลบได้</text>
+
+                    <rect x="520" y="85" width="120" height="80" rx="4" fill="#0b3d3a" stroke="#0b3d3a"/>
+                    <text x="580" y="115" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">สมุดจริง (JV)</text>
+                    <text x="580" y="135" text-anchor="middle" font-size="10" fill="#99f6e4">Post · Dr = Cr</text>
+                    <text x="580" y="151" text-anchor="middle" font-size="10" fill="#ccfbf1">Reverse แทนลบ</text>
 
                     <rect x="650" y="40" width="140" height="52" rx="4" fill="#fff7ed" stroke="#7c2d12" stroke-width="1.5"/>
                     <text x="720" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#0b3d3a">ภาษี / RD Prep</text>
@@ -378,17 +384,18 @@
                 <g stroke="#0f766e" stroke-width="1.6" fill="none" marker-end="url(#arrow)">
                     <path d="M150,98 L220,130"/>
                     <path d="M150,178 L220,145"/>
-                    <path d="M340,138 L410,125"/>
-                    <path d="M150,98 L410,110"/>
-                    <path d="M150,178 L410,150"/>
-                    <path d="M580,110 L650,66"/>
-                    <path d="M580,125 L650,136"/>
-                    <path d="M580,150 L650,198"/>
+                    <path d="M340,138 L370,125"/>
+                    <path d="M150,98 L370,110"/>
+                    <path d="M150,178 L370,150"/>
+                    <path d="M490,125 L520,125"/>
+                    <path d="M640,110 L650,66"/>
+                    <path d="M640,125 L650,136"/>
+                    <path d="M640,150 L650,198"/>
                     <path d="M790,136 L860,125"/>
                     <path d="M790,66 L860,110"/>
                 </g>
 
-                <text x="20" y="28" font-family="Prompt, sans-serif" font-size="11" fill="#5b6b73">การไหลหลัก: เอกสารธุรกิจ → สต็อก + สมุดรายวัน → ภาษี / งบ / Audit → วิเคราะห์</text>
+                <text x="20" y="28" font-family="Prompt, sans-serif" font-size="11" fill="#5b6b73">การไหลหลัก: เอกสารธุรกิจ → สต็อก + บัญชีเสมือน → สมุดจริง → ภาษี / งบ / Audit → วิเคราะห์</text>
             </svg>
         </div>
 
@@ -404,7 +411,7 @@
             <div>
                 <div class="brand">Biz-Flow</div>
                 <h1>สายงานหลัก — ลำดับการเชื่อมต่อ</h1>
-                <p>แต่ละสายงานแสดงลำดับฟังก์ชันที่ต่อกัน และจุดที่เข้าสู่สมุดรายวัน / ภาษี / สต็อก</p>
+                <p>แต่ละสายงานแสดงลำดับฟังก์ชันที่ต่อกัน และจุดที่เข้าสู่บัญชีเสมือน / สมุดจริง / ภาษี / สต็อก</p>
             </div>
             <div style="text-align:right;font-size:.65rem;color:var(--muted);">
                 หน้าที่ 2 / 2<br>สายงานรายละเอียด
@@ -419,7 +426,7 @@
                     <span class="chip">ใบเสนอราคา</span><span class="arrow">→</span>
                     <span class="chip core">ใบกำกับภาษี</span><span class="arrow">→</span>
                     <span class="chip">ตัดสต็อก</span><span class="arrow">→</span>
-                    <span class="chip core">Journal ขาย</span>
+                    <span class="chip core">บัญชีเสมือน / Journal ขาย</span>
                 </div>
                 <div class="chain" style="margin-top:2mm;">
                     <span class="chip core">ใบกำกับ</span><span class="arrow">→</span>
@@ -438,7 +445,7 @@
                     <span class="chip">ใบสั่งซื้อ / จ้าง / บริการ</span><span class="arrow">→</span>
                     <span class="chip core">รับสินค้า + ใบกำกับซื้อ</span><span class="arrow">→</span>
                     <span class="chip">เข้าคลัง</span><span class="arrow">→</span>
-                    <span class="chip core">Journal ซื้อ</span>
+                    <span class="chip core">บัญชีเสมือน / Journal ซื้อ</span>
                 </div>
                 <div class="chain" style="margin-top:2mm;">
                     <span class="chip">เจ้าหนี้ค้าง</span><span class="arrow">→</span>
@@ -451,10 +458,10 @@
             </div>
 
             <div class="flow-card">
-                <h3><span class="dot" style="background:var(--gl)"></span>สายงานบัญชีแยกประเภท</h3>
+                <h3><span class="dot" style="background:var(--gl)"></span>สายงานบัญชีเสมือน → สมุดจริง</h3>
                 <div class="chain">
                     <span class="chip">เอกสาร / บันทึกมือ / AI</span><span class="arrow">→</span>
-                    <span class="chip">สมุดเสมือน VJ</span><span class="arrow">→</span>
+                    <span class="chip core">บัญชีเสมือน (VJ)</span><span class="arrow">→</span>
                     <span class="chip core">Post</span><span class="arrow">→</span>
                     <span class="chip core">JV ในสมุดจริง</span><span class="arrow">→</span>
                     <span class="chip">บัญชีแยกประเภท</span>
@@ -465,7 +472,7 @@
                     <span class="chip">สร้างรายการใหม่</span><span class="arrow">→</span>
                     <span class="chip">Audit Trail</span>
                 </div>
-                <p class="note">ถ้าปิดสมุดเสมือน ระบบลง JV ทันที · ปิดบัญชีปี / Reverse ยังลงสมุดจริงเสมอ</p>
+                <p class="note">บัญชีเสมือนช่วยตรวจทานก่อนลงสมุดจริง · เปิด/ปิดได้ที่ตั้งค่าบริษัท (ต้องมีฟีเจอร์ในแพ็กเกจ) · ถ้าปิด ระบบลง JV ทันที · ปิดบัญชีปี / Reverse ยังลงสมุดจริงเสมอ</p>
             </div>
 
             <div class="flow-card">
@@ -524,7 +531,7 @@
         <div class="chain" style="background:var(--mist);padding:3.5mm;border:1px solid var(--line);">
             <span class="chip">ตั้งค่าบริษัท + ผังบัญชี</span><span class="arrow">→</span>
             <span class="chip core">เอกสารธุรกิจ</span><span class="arrow">→</span>
-            <span class="chip core">สมุดรายวัน / GL</span><span class="arrow">→</span>
+            <span class="chip core">บัญชีเสมือน → Post → สมุดจริง</span><span class="arrow">→</span>
             <span class="chip">งบการเงิน · ภาษี · Dashboard</span><span class="arrow">→</span>
             <span class="chip">Audit Trail / Log Book</span>
         </div>

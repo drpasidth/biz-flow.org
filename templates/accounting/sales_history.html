@@ -21,7 +21,9 @@
                     <td>{{ invoice.idate }}</td>
                     <td>{{ invoice.customer.name }}</td>
                     <td>
-                        {% if invoice.status == 'paid' %}
+                        {% if invoice.status == 'voided' %}
+                            <span class="badge text-bg-secondary">ยกเลิก</span>
+                        {% elif invoice.status == 'paid' %}
                             <span class="badge text-bg-success">ชำระแล้ว</span>
                         {% else %}
                             <span class="badge text-bg-warning">ค้างชำระ</span>
@@ -30,6 +32,7 @@
                     <td>{{ invoice.total|currency }}</td>
                     <td>
                         <div class="d-flex flex-wrap gap-2">
+                            {% if invoice.status != 'voided' %}
                             {% if not invoice.journal %}
                             <form method="post" class="d-inline">
                                 {% csrf_token %}
@@ -63,7 +66,8 @@
                                     {% endwith %}
                                 </ul>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')">ยกเลิก</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')" title="Cancel">ยกเลิก</button>
+                            {% endif %}
                             <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:billing_note_print' invoice.id %}" target="_blank">ใบวางบิล</a>
                             <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}" target="_blank">ใบส่งของ</a>
                             <a class="btn btn-sm btn-outline-teal" href="{% tenant_url 'accounting:warehouse_issue_print' invoice.id %}" target="_blank" style="border-color:#0f766e;color:#0f766e;">ใบเบิกของ</a>
@@ -81,7 +85,7 @@
                                     </form>
                                     {% endif %}
                                 {% else %}
-                                    {% if invoice.status != 'paid' %}
+                                    {% if invoice.status != 'paid' and invoice.status != 'voided' %}
                                         <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#paymentModal{{ invoice.id }}" onclick="fillPaymentModal({{ invoice.id }}, '{{ invoice.total }}', '{{ invoice.withholding_tax|default:'0' }}', '{{ invoice.other_fees|default:'0' }}', '{{ invoice.subtotal|default:'0' }}')">รับชำระเงิน</button>
                                     {% endif %}
                                     <span class="text-muted small align-self-center">ยังไม่มีใบเสร็จ</span>
@@ -97,7 +101,7 @@
 </div>
 
 {% for invoice in sales_invoices %}
-{% if invoice.status != 'paid' and not invoice.receipt_set.first %}
+{% if invoice.status != 'paid' and invoice.status != 'voided' and not invoice.receipt_set.first %}
 <div class="modal fade" id="paymentModal{{ invoice.id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">

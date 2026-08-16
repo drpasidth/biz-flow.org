@@ -4020,7 +4020,6 @@ def create_sales_invoice(request):
     customer = get_object_or_404(Customer, pk=request.POST.get('customer_id'))
     sale_date = request.POST.get('idate')
     due_date = request.POST.get('due_date') or sale_date
-    discount = Decimal(request.POST.get('discount', '0') or '0')
     use_vat = request.POST.get('use_vat') == 'on'
     from .tax_compliance import resolve_document_use_vat
     use_vat = resolve_document_use_vat(request.tenant, use_vat)
@@ -4082,6 +4081,9 @@ def create_sales_invoice(request):
         item_rows.append((product, line_desc, qty_value, price_value, amount, line_warehouse, unit_val))
     if not item_rows:
         raise ValueError('กรุณาเลือกรายการสินค้าหรือกรอกรายละเอียดอย่างน้อย 1 รายการ')
+    discount_type, discount_percent, discount = _resolve_sales_discount(
+        request.POST, subtotal_before_discount,
+    )
     subtotal = subtotal_before_discount - discount
     vat = subtotal * vat_rate if use_vat else Decimal('0.00')
     total = subtotal + vat
@@ -4106,6 +4108,8 @@ def create_sales_invoice(request):
         warehouse=warehouse,
         subtotal=subtotal_before_discount,
         discount=discount,
+        discount_type=discount_type,
+        discount_percent=discount_percent,
         vat=vat,
         total=total,
         withholding_tax=withholding_tax,
@@ -5342,6 +5346,8 @@ def convert_quotation_to_invoice_view(request, quot_id):
                 warehouse=sale_wh,
                 subtotal=quotation.subtotal,
                 discount=quotation.discount,
+                discount_type=quotation.discount_type or 'amount',
+                discount_percent=quotation.discount_percent or Decimal('0.00'),
                 vat=quotation.vat,
                 total=quotation.total,
                 project_name=quotation.project_name or '',
@@ -8580,7 +8586,6 @@ def invoices_view(request):
         customer = get_object_or_404(Customer, pk=request.POST.get('customer_id'), tenant=tenant)
         idate = request.POST.get('idate')
         due_date = request.POST.get('due_date')
-        discount = Decimal(request.POST.get('discount', '0') or '0')
         use_vat = request.POST.get('use_vat') == 'on'
         from .tax_compliance import resolve_document_use_vat
         use_vat = resolve_document_use_vat(tenant, use_vat)
@@ -8598,10 +8603,19 @@ def invoices_view(request):
             amount = qty_value * price_value
             subtotal_before_discount += amount
             item_rows.append((product, line_desc or product.name, qty_value, price_value, amount))
+        discount_type, discount_percent, discount = _resolve_sales_discount(
+            request.POST, subtotal_before_discount,
+        )
         subtotal = subtotal_before_discount - discount
         vat = subtotal * vat_rate if use_vat else Decimal('0.00')
         total = subtotal + vat
-        invoice = Invoice.objects.create(tenant=tenant, inv_no=next_no('INV', Invoice, 'inv_no', tenant), idate=idate, due_date=due_date, customer=customer, subtotal=subtotal_before_discount, discount=discount, vat=vat, total=total, status='issued', note=note)
+        invoice = Invoice.objects.create(
+            tenant=tenant, inv_no=next_no('INV', Invoice, 'inv_no', tenant),
+            idate=idate, due_date=due_date, customer=customer,
+            subtotal=subtotal_before_discount, discount=discount,
+            discount_type=discount_type, discount_percent=discount_percent,
+            vat=vat, total=total, status='issued', note=note,
+        )
         for product, line_desc, qty_value, price_value, amount in item_rows:
             InvoiceItem.objects.create(invoice=invoice, product=product, description=line_desc, qty=qty_value, price=price_value, amount=amount)
             if product and product.product_type == 'product':
@@ -10105,6 +10119,31 @@ def _sales_form_account_fields(tenant):
         account_field(tenant, 'journal_cogs_account', 'ต้นทุนขาย (เดบิต)', ['cogs'], _resolve_cogs_account, 'cogs', required=False),
         account_field(tenant, 'journal_inventory_cogs_account', 'สินค้าคงเหลือ — COGS (เครดิต)', ['asset'], _resolve_inventory_account, 'cogs_inv', required=False),
     ]
+
+
+def _resolve_sales_discount(post_data, subtotal_before_discount):
+    """Return (discount_type, discount_percent, discount_baht) from sales form POST."""
+    discount_type = (post_data.get('discount_type') or 'amount').strip()
+    if discount_type not in ('amount', 'percent'):
+        discount_type = 'amount'
+    try:
+        discount_input = Decimal(str(post_data.get('discount') or '0').replace(',', ''))
+    except (InvalidOperation, ValueError, TypeError):
+        discount_input = Decimal('0.00')
+    if discount_input < 0:
+        discount_input = Decimal('0.00')
+    subtotal_before_discount = Decimal(str(subtotal_before_discount or 0))
+    if discount_type == 'percent':
+        if discount_input > Decimal('100'):
+            discount_input = Decimal('100')
+        discount_percent = discount_input.quantize(Decimal('0.01'))
+        discount = (subtotal_before_discount * discount_percent / Decimal('100')).quantize(Decimal('0.01'))
+    else:
+        discount_percent = Decimal('0.00')
+        discount = discount_input.quantize(Decimal('0.01'))
+    if discount > subtotal_before_discount:
+        discount = subtotal_before_discount
+    return discount_type, discount_percent, discount
 
 
 def _parse_sales_withholding(post_data, subtotal):
@@ -14661,7 +14700,6 @@ def edit_invoice_view(request, invoice_id):
         customer = get_object_or_404(Customer, pk=request.POST.get('customer_id'), tenant=tenant)
         idate = request.POST.get('idate')
         due_date = request.POST.get('due_date')
-        discount = Decimal(request.POST.get('discount', '0') or '0')
         use_vat = request.POST.get('use_vat') == 'on'
         from .tax_compliance import resolve_document_use_vat
         use_vat = resolve_document_use_vat(tenant, use_vat)
@@ -14710,6 +14748,9 @@ def edit_invoice_view(request, invoice_id):
         if not item_rows:
             messages.error(request, 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ')
             return tenant_redirect(request, 'accounting:edit_invoice', invoice_id=invoice_id)
+        discount_type, discount_percent, discount = _resolve_sales_discount(
+            request.POST, subtotal_before_discount,
+        )
         subtotal = subtotal_before_discount - discount
         if use_vat:
             if vat_type == 'exclusive':
@@ -14736,6 +14777,8 @@ def edit_invoice_view(request, invoice_id):
         invoice.due_date = due_date
         invoice.subtotal = subtotal
         invoice.discount = discount
+        invoice.discount_type = discount_type
+        invoice.discount_percent = discount_percent
         invoice.vat = vat
         invoice.total = total
         invoice.project_name = project_name
@@ -15259,7 +15302,6 @@ def build_sales_preview(post_data, tenant=None):
     customer = get_object_or_404(Customer, pk=post_data.get('customer_id'), tenant=tenant) if tenant else get_object_or_404(Customer, pk=post_data.get('customer_id'))
     sale_date = post_data.get('idate')
     due_date = post_data.get('due_date') or sale_date
-    discount = Decimal(post_data.get('discount', '0') or '0')
     use_vat = post_data.get('use_vat') == 'on'
     vat_type = post_data.get('vat_type', 'exclusive')
     note = post_data.get('note', '')
@@ -15347,6 +15389,12 @@ def build_sales_preview(post_data, tenant=None):
     if not item_rows:
         raise ValueError('กรุณาเลือกรายการสินค้าหรือกรอกรายละเอียดอย่างน้อย 1 รายการ')
     warehouse = next((row.get('warehouse') for row in item_rows if row.get('warehouse')), default_warehouse)
+    discount_type, discount_percent, discount = _resolve_sales_discount(
+        post_data, subtotal_before_discount,
+    )
+    discount_input = Decimal(str(post_data.get('discount') or '0').replace(',', '') or '0')
+    if discount_input < 0:
+        discount_input = Decimal('0.00')
     subtotal = subtotal_before_discount - discount
     vat = subtotal * vat_rate if use_vat else Decimal('0.00')
     total = subtotal + vat
@@ -15386,6 +15434,9 @@ def build_sales_preview(post_data, tenant=None):
         'sale_date': sale_date,
         'due_date': due_date,
         'discount': discount,
+        'discount_type': discount_type,
+        'discount_percent': discount_percent,
+        'discount_input': discount_input,
         'use_vat': use_vat,
         'note': note,
         'project_name': project_name,

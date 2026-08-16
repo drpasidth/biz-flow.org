@@ -6,7 +6,13 @@ from django.contrib.auth.decorators import user_passes_test
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Package
-from .permissions import FEATURES, FEATURE_GROUPS, FEATURE_KEYS, invalidate_tenant_permissions
+from .permissions import (
+    FEATURES,
+    FEATURE_GROUPS,
+    FEATURE_KEYS,
+    invalidate_tenant_permissions,
+    sync_tenant_package_permissions,
+)
 
 _CODE_RE = re.compile(r'^[a-z][a-z0-9_-]{1,29}$')
 
@@ -112,6 +118,7 @@ def packages_view(request):
             package.save()
 
             for tenant in package.tenants.all():
+                sync_tenant_package_permissions(tenant)
                 invalidate_tenant_permissions(tenant)
 
             messages.success(request, f'บันทึกแพ็กเกจ {package.name} แล้ว ({len(package.feature_keys)} ฟีเจอร์)')
@@ -124,6 +131,7 @@ def packages_view(request):
                 package.feature_keys = list(defaults)
                 package.save(update_fields=['feature_keys', 'updated_at'])
                 for tenant in package.tenants.all():
+                    sync_tenant_package_permissions(tenant)
                     invalidate_tenant_permissions(tenant)
                 messages.success(request, f'รีเซ็ตฟีเจอร์ {package.name} เป็นค่าเริ่มต้นแล้ว')
             else:

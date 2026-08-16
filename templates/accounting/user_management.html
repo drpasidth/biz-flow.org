@@ -13,6 +13,16 @@
 
     </div>
 
+    <div class="text-end small">
+
+        <div class="fw-semibold">{% ui "user_mgmt.quota" %}: {{ user_count }}/{{ max_users }}</div>
+
+        {% if package_name %}<div class="text-muted">{{ package_name }} · {{ feature_count }} ฟีเจอร์</div>{% endif %}
+
+        {% if not can_add_user %}<div class="text-danger">{% ui "user_mgmt.quota_full" %}</div>{% endif %}
+
+    </div>
+
 </div>
 
 
@@ -24,6 +34,8 @@
         <div class="panel p-3">
 
             <h5 class="mb-3">{% ui "user_mgmt.add_user" %}</h5>
+
+            {% if can_add_user %}
 
             <form method="post">
 
@@ -41,9 +53,19 @@
 
                 <div class="mb-2">
 
-                    <label class="form-label small">{% ui "user_mgmt.password" %}</label>
+                    <label class="form-label small" for="createPassword">{% ui "user_mgmt.password" %}</label>
 
-                    <input type="password" name="password" class="form-control form-control-sm" required>
+                    <div class="input-group input-group-sm">
+
+                        <input type="password" name="password" id="createPassword" class="form-control" required autocomplete="new-password">
+
+                        <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="createPassword" aria-label="{% ui "user_mgmt.show_password" %}" title="{% ui "user_mgmt.show_password" %}">
+
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+
+                        </button>
+
+                    </div>
 
                 </div>
 
@@ -88,6 +110,12 @@
                 <button type="submit" class="btn btn-primary btn-sm w-100">{% ui "user_mgmt.create_btn" %}</button>
 
             </form>
+
+            {% else %}
+
+            <div class="alert alert-warning small mb-0">{% ui "user_mgmt.quota_full" %}</div>
+
+            {% endif %}
 
         </div>
 
@@ -185,14 +213,6 @@
 
                             </div>
 
-                            <div class="col-md-6">
-
-                                <label class="form-label small">{% ui "user_mgmt.new_password" %}</label>
-
-                                <input type="password" name="password" class="form-control form-control-sm">
-
-                            </div>
-
                             <div class="col-md-6 d-flex align-items-end">
 
                                 <div class="form-check mb-2">
@@ -204,6 +224,52 @@
                                 </div>
 
                             </div>
+
+                        </div>
+
+                        <div class="border rounded p-3 mb-3 bg-light-subtle">
+
+                            <div class="fw-semibold small mb-2">{% ui "user_mgmt.change_password" %}</div>
+
+                            <div class="mb-3">
+
+                                <label class="form-label small" for="currentPassword{{ row.profile.id }}">{% ui "user_mgmt.current_password" %}</label>
+
+                                <div class="input-group input-group-sm" style="max-width:28rem;">
+
+                                    <input type="password" id="currentPassword{{ row.profile.id }}" class="form-control" value="{{ row.profile.login_password }}" readonly autocomplete="off"{% if not row.profile.login_password %} placeholder="{% ui "user_mgmt.current_password_empty" %}"{% endif %}>
+
+                                    <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="currentPassword{{ row.profile.id }}" aria-label="{% ui "user_mgmt.show_password" %}" title="{% ui "user_mgmt.show_password" %}"{% if not row.profile.login_password %} disabled{% endif %}>
+
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+
+                                    </button>
+
+                                </div>
+
+                                {% if not row.profile.login_password %}
+
+                                <div class="form-text text-warning">{% ui "user_mgmt.current_password_empty" %}</div>
+
+                                {% endif %}
+
+                            </div>
+
+                            <label class="form-label small" for="editPassword{{ row.profile.id }}">{% ui "user_mgmt.new_password" %}</label>
+
+                            <div class="input-group input-group-sm" style="max-width:28rem;">
+
+                                <input type="password" name="password" id="editPassword{{ row.profile.id }}" class="form-control" autocomplete="new-password" placeholder="••••••••">
+
+                                <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="editPassword{{ row.profile.id }}" aria-label="{% ui "user_mgmt.show_password" %}" title="{% ui "user_mgmt.show_password" %}">
+
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+
+                                </button>
+
+                            </div>
+
+                            <div class="form-text">{% ui "user_mgmt.new_password_hint" %}</div>
 
                         </div>
 
@@ -322,6 +388,40 @@
             if (matrix) matrix.classList.toggle('d-none', isAdmin);
 
             if (note) note.classList.toggle('d-none', !isAdmin);
+
+        });
+
+    });
+
+    const showLabel = '{% ui "user_mgmt.show_password" %}';
+
+    const hideLabel = '{% ui "user_mgmt.hide_password" %}';
+
+    document.querySelectorAll('.pw-toggle').forEach(function (btn) {
+
+        btn.addEventListener('click', function () {
+
+            const input = document.getElementById(btn.getAttribute('data-target'));
+
+            if (!input) return;
+
+            const show = input.type === 'password';
+
+            input.type = show ? 'text' : 'password';
+
+            const icon = btn.querySelector('i');
+
+            if (icon) {
+
+                icon.classList.toggle('bi-eye', !show);
+
+                icon.classList.toggle('bi-eye-slash', show);
+
+            }
+
+            btn.setAttribute('aria-label', show ? hideLabel : showLabel);
+
+            btn.setAttribute('title', show ? hideLabel : showLabel);
 
         });
 

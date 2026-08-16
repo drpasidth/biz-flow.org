@@ -158,7 +158,9 @@
             {% if invoice.discount %}
             <tr>
                 <td class="text-primary-soft text-end pe-3">
-                    <span class="lang-th">ส่วนลด</span><span class="lang-en">Discount</span><span class="lang-both-only">ส่วนลด / Discount</span>
+                    <span class="lang-th">ส่วนลด{% if invoice.discount_type == 'percent' %} ({{ invoice.discount_percent }}%){% endif %}</span>
+                    <span class="lang-en">Discount{% if invoice.discount_type == 'percent' %} ({{ invoice.discount_percent }}%){% endif %}</span>
+                    <span class="lang-both-only">ส่วนลด{% if invoice.discount_type == 'percent' %} ({{ invoice.discount_percent }}%){% endif %} / Discount</span>
                 </td>
                 <td class="text-end fw-semibold">{{ invoice.discount|currency }}</td>
             </tr>

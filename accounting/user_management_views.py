@@ -6,6 +6,7 @@ from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .activity_log import ACTION_LABELS, CAT_USER, log_activity
 from .models import UserFeaturePermission, UserProfile
 from .permission_middleware import tenant_admin_required
 from .permissions import (
@@ -26,6 +27,23 @@ def _tenant_users(tenant):
         UserProfile.objects.filter(tenant=tenant)
         .select_related('user')
         .order_by('user__username')
+    )
+
+
+def _log_user_action(request, tenant, *, action, target_user, detail=''):
+    label = ACTION_LABELS.get(action, action)
+    log_activity(
+        tenant=tenant,
+        user=request.user,
+        category=CAT_USER,
+        action=action,
+        summary=f'{label}: {target_user.username}',
+        object_type='User',
+        object_id=str(target_user.pk),
+        object_label=target_user.username,
+        detail=detail,
+        request=request,
+        write_tax_audit=False,
     )
 
 
@@ -73,6 +91,12 @@ def user_management_view(request):
             email = (request.POST.get('email') or '').strip()
             role = request.POST.get('role') or 'user'
 
+            if not tenant.can_add_user():
+                messages.error(
+                    request,
+                    f'ครบโควต้าผู้ใช้แล้ว ({tenant.user_count()}/{tenant.max_users_allowed()}) — อัปเกรดแพ็กเกจเพื่อเพิ่มผู้ใช้',
+                )
+                return tenant_redirect(request, 'accounting:user_management')
             if not username:
                 messages.error(request, 'กรุณาระบุชื่อผู้ใช้')
                 return tenant_redirect(request, 'accounting:user_management')
@@ -92,7 +116,12 @@ def user_management_view(request):
                     first_name=first_name,
                     email=email,
                 )
-                UserProfile.objects.create(user=user, tenant=tenant, role=role)
+                UserProfile.objects.create(
+                    user=user,
+                    tenant=tenant,
+                    role=role,
+                    login_password=password,
+                )
                 if role != 'tenant_admin':
                     has_perm_input = any(
                         request.POST.get(f'perm_{feature_key}_{action}') == 'on'
@@ -104,6 +133,12 @@ def user_management_view(request):
                     else:
                         provision_user_package_permissions(tenant, user, overwrite_empty=True)
 
+            _log_user_action(
+                request, tenant,
+                action='user.create',
+                target_user=user,
+                detail=f'role={role}',
+            )
             messages.success(request, f'สร้างผู้ใช้ {username} เรียบร้อยแล้ว')
             return tenant_redirect(request, 'accounting:user_management')
 
@@ -134,10 +169,11 @@ def user_management_view(request):
                     messages.error(request, ' '.join(exc.messages))
                     return tenant_redirect(request, 'accounting:user_management')
                 user.set_password(new_password)
+                profile.login_password = new_password
             user.save()
 
             profile.role = role
-            profile.save(update_fields=['role'])
+            profile.save(update_fields=['role', 'login_password'] if new_password else ['role'])
 
             UserFeaturePermission.objects.filter(tenant=tenant, user=user).delete()
             if role == 'tenant_admin':
@@ -145,6 +181,12 @@ def user_management_view(request):
             else:
                 _save_permissions(tenant, user, request.POST)
 
+            _log_user_action(
+                request, tenant,
+                action='user.update',
+                target_user=user,
+                detail=f'role={role}; active={is_active}',
+            )
             messages.success(request, f'บันทึกผู้ใช้ {user.username} เรียบร้อยแล้ว')
             return tenant_redirect(request, 'accounting:user_management')
 
@@ -158,8 +200,22 @@ def user_management_view(request):
                 if admin_count <= 1:
                     messages.error(request, 'ต้องมี Tenant Admin อย่างน้อย 1 คน')
                     return tenant_redirect(request, 'accounting:user_management')
-            username = profile.user.username
-            profile.user.delete()
+            user = profile.user
+            username = user.username
+            _log_user_action(
+                request, tenant,
+                action='user.delete',
+                target_user=user,
+                detail='removed from tenant',
+            )
+            with transaction.atomic():
+                UserFeaturePermission.objects.filter(tenant=tenant, user=user).delete()
+                profile.delete()
+                # Keep Django User if still linked to other tenants
+                if not UserProfile.objects.filter(user=user).exists():
+                    user.delete()
+                else:
+                    invalidate_user_permissions(user, tenant)
             messages.success(request, f'ลบผู้ใช้ {username} เรียบร้อยแล้ว')
             return tenant_redirect(request, 'accounting:user_management')
 
@@ -190,6 +246,10 @@ def user_management_view(request):
         'create_permissions': _full_permission_defaults(tenant),
         'package_name': tenant.package.name if tenant.package_id else None,
         'package_entitled': tenant.is_package_entitled,
+        'feature_count': len(tenant.enabled_feature_keys()),
+        'user_count': tenant.user_count(),
+        'max_users': tenant.max_users_allowed(),
+        'can_add_user': tenant.can_add_user(),
         'edit_profile_id': request.GET.get('edit'),
     }
     return render(request, 'accounting/user_management.html', context)
