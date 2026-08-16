@@ -72,6 +72,7 @@
                             <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}" target="_blank">ใบส่งของ</a>
                             <a class="btn btn-sm btn-outline-teal" href="{% tenant_url 'accounting:warehouse_issue_print' invoice.id %}" target="_blank" style="border-color:#0f766e;color:#0f766e;">ใบเบิกของ</a>
                             <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:invoice_print' invoice.id %}" target="_blank">ใบกำกับภาษี</a>
+                            <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:abb_tax_invoice_print' invoice.id %}" target="_blank" title="ใบกำกับภาษีอย่างย่อ">ใบกำกับอย่างย่อ</a>
                             {% with receipt=invoice.receipt_set.first %}
                                 {% if receipt %}
                                     <a class="btn btn-sm btn-success" href="{% tenant_url 'accounting:receipt_voucher_print' receipt.id %}?back=sales_history" target="_blank" title="พิมพ์ใบสำคัญรับเงิน">ใบสำคัญรับเงิน</a>

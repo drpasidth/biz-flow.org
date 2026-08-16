@@ -1,0 +1,571 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">💵 เงินสดย่อย (Petty Cash)</h1>
+        <small class="text-muted">ระบบ Imprest — วงเงินคงที่ · เก็บใบสำคัญก่อน · เบิกชดเชยแล้วค่อยลงบัญชี</small>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if not fund %}
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createFundModal">ตั้งวงเงินใหม่</button>
+        {% else %}
+        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createFundModal">ตั้งวงเงินเพิ่ม</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#adjustFloatModal">ปรับวงเงิน</button>
+        {% endif %}
+    </div>
+</div>
+
+{% if funds|length > 1 %}
+<div class="mb-3">
+    <label class="form-label small mb-1">เลือกวงเงิน</label>
+    <select class="form-select form-select-sm" style="max-width:360px;"
+            onchange="location.href='?fund_id='+this.value+'&ry={{ report_year }}&rm={{ report_month }}'">
+        {% for f in funds %}
+        <option value="{{ f.id }}" {% if fund and f.id == fund.id %}selected{% endif %}>
+            {{ f.name }} — {{ f.float_amount|currency }} {% if f.status != 'active' %}(ปิด){% endif %}
+        </option>
+        {% endfor %}
+    </select>
+</div>
+{% endif %}
+
+{% if fund %}
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">วงเงินคงที่</div>
+            <div class="fs-4 fw-bold">{{ fund.float_amount|currency }}</div>
+            <div class="small text-muted">{{ fund.petty_cash_account.code }} {{ fund.petty_cash_account.name }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">ใบสำคัญรอเคลียร์</div>
+            <div class="fs-4 fw-bold text-warning">{{ open_total|currency }}</div>
+            <div class="small text-muted">{{ open_vouchers|length }} ใบ</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">เงินสดในมือ (ประมาณ)</div>
+            <div class="fs-4 fw-bold text-success">{{ cash_est|currency }}</div>
+            <div class="small text-muted">วงเงิน − ใบสำคัญรอเคลียร์</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">ผู้ดูแล / สูงสุดต่อใบ</div>
+            <div class="fw-semibold">{{ fund.custodian_name|default:'—' }}</div>
+            <div class="small text-muted">ไม่เกิน {{ fund.max_per_voucher|currency }} / ใบ</div>
+        </div>
+    </div>
+</div>
+
+<div class="alert alert-info small">
+    <strong>หลัก Imprest:</strong>
+    เงินสดในมือ + ใบสำคัญรอเคลียร์ = วงเงินคงที่เสมอ ·
+    ตอนเบิกจ่ายแต่ละครั้ง<strong>ไม่ลงบัญชี</strong> ·
+    ตอนเบิกชดเชย Dr ค่าใช้จ่าย / Cr เงินสดหรือธนาคาร — บัญชีเงินสดย่อย<strong>ไม่เปลี่ยนยอด</strong>
+</div>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabVouchers" type="button">ใบสำคัญจ่าย</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabReplenish" type="button">เบิกชดเชย</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCount" type="button">นับเงินสด</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabReport" type="button">รายงานประจำเดือน</button></li>
+</ul>
+
+<div class="tab-content">
+    {# ─── Vouchers ─── #}
+    <div class="tab-pane fade show active" id="tabVouchers">
+        <div class="panel">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h3 class="mb-0">ใบสำคัญจ่ายเงินสดย่อย</h3>
+                <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#createVoucherModal">+ เบิกจ่าย</button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>เลขที่</th>
+                            <th>วันที่</th>
+                            <th>ผู้ขอเบิก</th>
+                            <th>รายการ / บัญชี</th>
+                            <th class="text-end">จำนวนเงิน</th>
+                            <th>หลักฐาน</th>
+                            <th>สถานะ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in all_vouchers %}
+                        <tr class="{% if v.status == 'open' %}{% elif v.status == 'void' %}table-secondary{% endif %}">
+                            <td class="fw-semibold">{{ v.voucher_no }}</td>
+                            <td>{{ v.vdate|date:'d/m/Y' }}</td>
+                            <td>{{ v.requester_name }}</td>
+                            <td>
+                                <div>{{ v.description }}</div>
+                                <div class="small text-muted">{{ v.expense_account.code }} {{ v.expense_account.name }}</div>
+                            </td>
+                            <td class="text-end">{{ v.amount|currency }}</td>
+                            <td class="small">
+                                {% if v.has_tax_invoice %}<span class="badge text-bg-success">VAT</span>{% endif %}
+                                {% if v.has_receipt %}<span class="badge text-bg-secondary">ใบเสร็จ</span>
+                                {% else %}<span class="badge text-bg-warning">ไม่มีใบเสร็จ</span>{% endif %}
+                                {% for a in v.attachments.all %}
+                                <a href="{{ a.file.url }}" target="_blank" class="d-block">📎 {{ a.original_name|truncatechars:18 }}</a>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% if v.status == 'open' %}<span class="badge text-bg-warning">รอเบิกชดเชย</span>
+                                {% elif v.status == 'replenished' %}<span class="badge text-bg-success">เบิกชดเชยแล้ว</span>
+                                {% else %}<span class="badge text-bg-dark">ยกเลิก</span>{% endif %}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% tenant_url 'accounting:petty_cash_voucher_print' v.id %}" class="btn btn-sm btn-outline-secondary" target="_blank">พิมพ์</a>
+                                {% if v.status == 'open' %}
+                                <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิก {{ v.voucher_no }}?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="void_voucher">
+                                    <input type="hidden" name="voucher_id" value="{{ v.id }}">
+                                    <button class="btn btn-sm btn-outline-danger">ยกเลิก</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" class="text-center text-muted py-4">ยังไม่มีใบสำคัญ</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# ─── Replenish ─── #}
+    <div class="tab-pane fade" id="tabReplenish">
+        <div class="panel mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h3 class="mb-0">เบิกชดเชยคืนวงเงิน</h3>
+            </div>
+            {% if open_vouchers %}
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="replenish">
+                <input type="hidden" name="fund_id" value="{{ fund.id }}">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label">วันที่เบิกชดเชย</label>
+                        <input type="date" name="rdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label">จ่ายจากบัญชี (เงินสด/ธนาคาร)</label>
+                        <select name="source_account_code" class="form-select" required>
+                            {% for acc in cash_bank_accounts %}
+                            <option value="{{ acc.code }}" {% if acc.code == fund.source_account.code %}selected{% endif %}>
+                                {{ acc.code }} — {{ acc.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">หมายเหตุ</label>
+                        <input type="text" name="note" class="form-control" placeholder="เช่น สิ้นเดือน">
+                    </div>
+                </div>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:40px;"><input type="checkbox" id="checkAllOpen" checked></th>
+                                <th>เลขที่</th>
+                                <th>วันที่</th>
+                                <th>รายการ</th>
+                                <th>บัญชี</th>
+                                <th class="text-end">จำนวน</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in open_vouchers %}
+                            <tr>
+                                <td><input type="checkbox" class="open-check" name="voucher_ids" value="{{ v.id }}" checked></td>
+                                <td>{{ v.voucher_no }}</td>
+                                <td>{{ v.vdate|date:'d/m/Y' }}</td>
+                                <td>{{ v.description }}</td>
+                                <td class="small">{{ v.expense_account.code }}</td>
+                                <td class="text-end">{{ v.amount|currency }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <button type="submit" class="btn btn-primary"
+                        onclick="return confirm('ยืนยันเบิกชดเชยรายการที่เลือก? จะลงบัญชี Dr ค่าใช้จ่าย / Cr เงินสดหรือธนาคาร');">
+                    ✅ เบิกชดเชยรายการที่เลือก
+                </button>
+            </form>
+            {% else %}
+            <p class="text-muted mb-0">ไม่มีใบสำคัญรอเบิกชดเชย</p>
+            {% endif %}
+        </div>
+
+        <div class="panel">
+            <h3 class="mb-3">ประวัติเบิกชดเชย</h3>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>เลขที่</th>
+                            <th>วันที่</th>
+                            <th>จ่ายจาก</th>
+                            <th class="text-end">ยอดรวม</th>
+                            <th>สมุดรายวัน</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in replenishments %}
+                        <tr>
+                            <td>{{ r.rep_no }}</td>
+                            <td>{{ r.rdate|date:'d/m/Y' }}</td>
+                            <td class="small">{{ r.source_account.code }} {{ r.source_account.name }}</td>
+                            <td class="text-end">{{ r.total_amount|currency }}</td>
+                            <td class="small">{% if r.journal %}{{ r.journal.entry_no }}{% else %}—{% endif %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">ยังไม่มีประวัติ</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# ─── Cash count ─── #}
+    <div class="tab-pane fade" id="tabCount">
+        <div class="panel mb-3">
+            <h3 class="mb-3">นับเงินสดกระทบยอด</h3>
+            <form method="post" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="cash_count">
+                <input type="hidden" name="fund_id" value="{{ fund.id }}">
+                <div class="col-md-2">
+                    <label class="form-label">วันที่นับ</label>
+                    <input type="date" name="count_date" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">เงินสดในมือ</label>
+                    <input type="number" step="0.01" name="cash_on_hand" class="form-control" required
+                           placeholder="{{ cash_est }}">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">ผู้นับ / ผู้ตรวจ</label>
+                    <input type="text" name="counted_by" class="form-control">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">หมายเหตุ</label>
+                    <input type="text" name="note" class="form-control">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">บันทึกการนับ</button>
+                </div>
+            </form>
+            <p class="small text-muted mt-2 mb-0">
+                ระบบจะเทียบ: เงินสดในมือ + ใบสำคัญรอเคลียร์ ({{ open_total|currency }}) กับวงเงิน {{ fund.float_amount|currency }}
+            </p>
+        </div>
+        <div class="panel">
+            <h3 class="mb-3">ประวัติการนับ</h3>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>วันที่</th>
+                            <th class="text-end">เงินสดในมือ</th>
+                            <th class="text-end">ใบสำคัญ</th>
+                            <th class="text-end">วงเงิน</th>
+                            <th class="text-end">ผลต่าง</th>
+                            <th>ผู้นับ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in counts %}
+                        <tr class="{% if c.difference %}table-warning{% endif %}">
+                            <td>{{ c.count_date|date:'d/m/Y' }}</td>
+                            <td class="text-end">{{ c.cash_on_hand|currency }}</td>
+                            <td class="text-end">{{ c.vouchers_open_total|currency }}</td>
+                            <td class="text-end">{{ c.float_amount|currency }}</td>
+                            <td class="text-end fw-semibold">{% if c.difference %}{{ c.difference|currency }}{% else %}0.00{% endif %}</td>
+                            <td>{{ c.counted_by|default:'—' }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-3">ยังไม่มีการนับ</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {# ─── Monthly report ─── #}
+    <div class="tab-pane fade" id="tabReport">
+        <div class="panel">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h3 class="mb-0">รายงานเงินสดย่อยประจำเดือน</h3>
+                <form method="get" class="d-flex gap-2 align-items-end">
+                    <input type="hidden" name="fund_id" value="{{ fund.id }}">
+                    <div>
+                        <label class="form-label small mb-0">เดือน</label>
+                        <select name="rm" class="form-select form-select-sm">
+                            <option value="1" {% if report_month == 1 %}selected{% endif %}>ม.ค.</option>
+                            <option value="2" {% if report_month == 2 %}selected{% endif %}>ก.พ.</option>
+                            <option value="3" {% if report_month == 3 %}selected{% endif %}>มี.ค.</option>
+                            <option value="4" {% if report_month == 4 %}selected{% endif %}>เม.ย.</option>
+                            <option value="5" {% if report_month == 5 %}selected{% endif %}>พ.ค.</option>
+                            <option value="6" {% if report_month == 6 %}selected{% endif %}>มิ.ย.</option>
+                            <option value="7" {% if report_month == 7 %}selected{% endif %}>ก.ค.</option>
+                            <option value="8" {% if report_month == 8 %}selected{% endif %}>ส.ค.</option>
+                            <option value="9" {% if report_month == 9 %}selected{% endif %}>ก.ย.</option>
+                            <option value="10" {% if report_month == 10 %}selected{% endif %}>ต.ค.</option>
+                            <option value="11" {% if report_month == 11 %}selected{% endif %}>พ.ย.</option>
+                            <option value="12" {% if report_month == 12 %}selected{% endif %}>ธ.ค.</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label small mb-0">ปี</label>
+                        <input type="number" name="ry" class="form-control form-control-sm" style="width:90px;" value="{{ report_year }}">
+                    </div>
+                    <button class="btn btn-sm btn-outline-primary">ดู</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary no-print-hide" onclick="window.print()">พิมพ์</button>
+                </form>
+            </div>
+
+            {% if month_report %}
+            <div class="row g-3 mb-3">
+                <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">จ่ายจริงเดือนนี้</div><div class="fw-bold">{{ month_report.paid|currency }}</div></div></div>
+                <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">เบิกชดเชยเดือนนี้</div><div class="fw-bold">{{ month_report.replenished|currency }}</div></div></div>
+                <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">ใบสำคัญรอเคลียร์</div><div class="fw-bold">{{ month_report.open_total|currency }}</div></div></div>
+                <div class="col-md-3"><div class="border rounded p-2"><div class="small text-muted">เงินสดประมาณการ</div><div class="fw-bold">{{ month_report.cash_est|currency }}</div></div></div>
+            </div>
+            <h5 class="mt-3">สรุปตามบัญชีค่าใช้จ่าย</h5>
+            <table class="table table-sm">
+                <thead><tr><th>บัญชี</th><th class="text-end">จำนวน</th></tr></thead>
+                <tbody>
+                    {% for name, amt in month_report.by_expense %}
+                    <tr><td>{{ name }}</td><td class="text-end">{{ amt|currency }}</td></tr>
+                    {% empty %}
+                    <tr><td colspan="2" class="text-muted">ไม่มีรายการในเดือนนี้</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <div class="mt-4 small text-muted border-top pt-3">
+                วงเงินคงที่ {{ month_report.float_amount|currency }} =
+                เงินสดประมาณการ {{ month_report.cash_est|currency }} +
+                ใบสำคัญรอเคลียร์ {{ month_report.open_total|currency }}
+                <div class="mt-3">ลงชื่อผู้บริหารรับทราบ ________________________ วันที่ ____/____/________</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% else %}
+<div class="panel text-center py-5">
+    <p class="text-muted mb-3">ยังไม่มีวงเงินสดย่อย — เริ่มต้นด้วยการตั้งวงเงินคงที่ (เช่น 10,000 บาท)</p>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createFundModal">ตั้งวงเงินใหม่</button>
+</div>
+{% endif %}
+
+{# ─── Modals ─── #}
+<div class="modal fade" id="createFundModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_fund">
+            <div class="modal-header">
+                <h5 class="modal-title">ตั้งวงเงินสดย่อย</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label">ชื่อวงเงิน</label>
+                    <input type="text" name="name" class="form-control" value="เงินสดย่อยสำนักงาน" required>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label">วงเงินคงที่ (บาท)</label>
+                        <input type="number" step="0.01" name="float_amount" class="form-control" value="10000" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">สูงสุดต่อใบ (บาท)</label>
+                        <input type="number" step="0.01" name="max_per_voucher" class="form-control" value="3000" required>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">วันที่ตั้งวงเงิน</label>
+                    <input type="date" name="jdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">ดึงเงินจากบัญชี</label>
+                    <select name="source_account_code" class="form-select" required>
+                        {% for acc in cash_bank_accounts %}
+                        <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">ระบบจะ Dr {{ petty_account.code|default:'1103' }} เงินสดย่อย / Cr บัญชีที่เลือก</div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">ผู้ดูแลเงินสดย่อย</label>
+                    <input type="text" name="custodian_name" class="form-control">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">หมายเหตุ</label>
+                    <textarea name="note" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-primary">บันทึกตั้งวงเงิน</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if fund %}
+<div class="modal fade" id="adjustFloatModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="adjust_float">
+            <input type="hidden" name="fund_id" value="{{ fund.id }}">
+            <div class="modal-header">
+                <h5 class="modal-title">ปรับวงเงิน</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">วงเงินปัจจุบัน {{ fund.float_amount|currency }} — บัญชีเงินสดย่อยจะเปลี่ยนยอดเฉพาะตอนปรับวงเงิน</p>
+                <div class="mb-2">
+                    <label class="form-label">วงเงินใหม่</label>
+                    <input type="number" step="0.01" name="new_float_amount" class="form-control" value="{{ fund.float_amount }}" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">วันที่</label>
+                    <input type="date" name="jdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">บัญชีคู่ (เงินสด/ธนาคาร)</label>
+                    <select name="source_account_code" class="form-select" required>
+                        {% for acc in cash_bank_accounts %}
+                        <option value="{{ acc.code }}" {% if acc.code == fund.source_account.code %}selected{% endif %}>
+                            {{ acc.code }} — {{ acc.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">หมายเหตุ</label>
+                    <input type="text" name="note" class="form-control">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-primary">บันทึก</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="createVoucherModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_voucher">
+            <input type="hidden" name="fund_id" value="{{ fund.id }}">
+            <div class="modal-header">
+                <h5 class="modal-title">เบิกจ่ายเงินสดย่อย</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-secondary small py-2">
+                    คงเหลือประมาณ {{ cash_est|currency }} · สูงสุดต่อใบ {{ fund.max_per_voucher|currency }} ·
+                    <strong>ยังไม่ลงบัญชี</strong> จนกว่าจะเบิกชดเชย
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="vdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ผู้ขอเบิก</label>
+                        <input type="text" name="requester_name" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ผู้อนุมัติ</label>
+                        <input type="text" name="approved_by_name" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">รายการ</label>
+                    <input type="text" name="description" class="form-control" required placeholder="เช่น ค่าไปรษณีย์ / ค่าเครื่องเขียน">
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label">จำนวนเงิน</label>
+                        <input type="number" step="0.01" name="amount" class="form-control" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">บัญชีค่าใช้จ่าย</label>
+                        <select name="expense_account_code" class="form-select" required>
+                            <option value="">— เลือก —</option>
+                            {% for acc in expense_accounts %}
+                            <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-3 mb-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="has_receipt" id="hasReceipt" checked>
+                        <label class="form-check-label" for="hasReceipt">มีใบเสร็จ/ใบรับรอง</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="has_tax_invoice" id="hasTaxInv">
+                        <label class="form-check-label" for="hasTaxInv">มีใบกำกับภาษี (เคลม VAT ได้)</label>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">แนบหลักฐาน</label>
+                    <input type="file" name="attachments" class="form-control" multiple>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">หมายเหตุ</label>
+                    <input type="text" name="note" class="form-control">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-success">บันทึกใบสำคัญ</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+  const all = document.getElementById('checkAllOpen');
+  all?.addEventListener('change', () => {
+    document.querySelectorAll('.open-check').forEach(c => { c.checked = all.checked; });
+  });
+  // เปิดแท็บรายงานถ้ามีพารามิเตอร์เดือนใน URL
+  const params = new URLSearchParams(location.search);
+  if (params.get('rm') || params.get('ry')) {
+    const btn = document.querySelector('[data-bs-target="#tabReport"]');
+    if (btn && window.bootstrap) {
+      new bootstrap.Tab(btn).show();
+    }
+  }
+})();
+</script>
+{% endblock %}

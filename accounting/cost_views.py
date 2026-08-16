@@ -318,6 +318,7 @@ def job_order_detail_view(request, job_id):
         'employee_rate_map': employee_rate_map,
         'invoices': job.invoices.select_related('customer').order_by('-idate'),
         'purchases': job.purchases.select_related('supplier').order_by('-pdate'),
+        'payment_vouchers': job.payment_vouchers.select_related('supplier').order_by('-vdate', '-id')[:50],
         'available_invoices': available_invoices,
         'available_purchases': Purchase.objects.filter(
             tenant=tenant,

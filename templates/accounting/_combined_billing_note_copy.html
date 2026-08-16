@@ -1,0 +1,125 @@
+{% load accounting_extras %}
+<div class="document document-copy card border-0 shadow-sm{% if page_break %} page-break{% endif %}">
+    <div class="card-body">
+        <div class="doc-header mb-3">
+            <div class="doc-header-left">
+                {% include "accounting/_doc_logo.html" %}
+                <div class="fw-bold fs-5">
+                    <span class="lang-th">{{ company_print.name_th }}</span>
+                    <span class="lang-en">{{ company_print.name_en }}</span>
+                </div>
+                <div class="small mt-2" style="white-space: pre-line;">
+                    <span class="lang-th">{{ company_print.address_th }}</span>
+                    <span class="lang-en">{{ company_print.address_en }}</span>
+                </div>
+                <div class="small">
+                    <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span>
+                    {{ company_settings.tax_id|default:'-' }}
+                </div>
+                <div class="section-divider"></div>
+                <div class="small-label fw-semibold mt-2">
+                    <span class="lang-th">ลูกค้า</span><span class="lang-en">Customer</span>
+                </div>
+                <div class="fw-bold">{{ billing_note.customer.name }}</div>
+                <div class="small" style="white-space: pre-line;">{{ billing_note.customer.address|default:'-' }}</div>
+                <div class="small">
+                    <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span>
+                    {{ billing_note.customer.tax_id|default:'-' }}
+                </div>
+            </div>
+            <div class="doc-header-right">
+                <div class="text-lg-end">
+                    <div class="h2 mb-1 title-primary fw-bold">
+                        <span class="lang-th">{{ doc_title_th }}</span>
+                        <span class="lang-en">{{ doc_title_en }}</span>
+                    </div>
+                    <div class="text-primary-soft fw-semibold mt-1">
+                        {% if copy_kind == 'original' %}
+                        <span class="lang-th">ต้นฉบับ</span><span class="lang-en">Original</span>
+                        {% else %}
+                        <span class="lang-th">สำเนา</span><span class="lang-en">Copy</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="section-divider"></div>
+                <div class="row g-2 small">
+                    <div class="col-5 small-label"><span class="lang-th">เลขที่เอกสาร</span><span class="lang-en">Document No.</span></div>
+                    <div class="col-7 small-value">{{ billing_note.bn_no }}</div>
+                    <div class="col-5 small-label"><span class="lang-th">วันที่</span><span class="lang-en">Date</span></div>
+                    <div class="col-7 small-value">{{ billing_note.bdate|date:'d/m/Y' }}</div>
+                    <div class="col-5 small-label"><span class="lang-th">วันครบกำหนด</span><span class="lang-en">Due Date</span></div>
+                    <div class="col-7 small-value">{{ billing_note.due_date|date:'d/m/Y'|default:'—' }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive mb-3">
+            <table class="table doc-table">
+                <thead>
+                    <tr>
+                        <th style="width:50px;">#</th>
+                        <th><span class="lang-th">เลขที่ใบกำกับ</span><span class="lang-en">Invoice No.</span></th>
+                        <th><span class="lang-th">วันที่</span><span class="lang-en">Date</span></th>
+                        <th><span class="lang-th">กำหนดชำระ</span><span class="lang-en">Due</span></th>
+                        <th class="text-end"><span class="lang-th">ยอดวางบิล</span><span class="lang-en">Amount</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for line in lines %}
+                    <tr>
+                        <td>{{ forloop.counter }}</td>
+                        <td>{{ line.invoice.inv_no }}</td>
+                        <td>{{ line.invoice.idate|date:'d/m/Y' }}</td>
+                        <td>{{ line.invoice.due_date|date:'d/m/Y'|default:'—' }}</td>
+                        <td class="text-end">{{ line.amount|currency }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-6">
+                {% if billing_note.note %}
+                <div class="small text-muted">{{ billing_note.note }}</div>
+                {% endif %}
+                <div class="fw-semibold mt-2">
+                    <span class="lang-th">({{ billing_note.total|bahttext }})</span>
+                    <span class="lang-en">({{ billing_note.total|amounttext_en }})</span>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <table class="w-100 totals-table">
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3 fw-semibold">
+                            <span class="lang-th">ยอดรวมทั้งสิ้น</span><span class="lang-en">Grand Total</span>
+                        </td>
+                        <td class="text-end fw-bold fs-5">{{ billing_note.total|currency }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <div class="row mt-5 pt-4">
+            <div class="col-6 text-center">
+                <div class="doc-sign-wrap">
+                    {% if show_doc_signature or show_doc_stamp %}
+                    <div class="doc-sign-images">
+                        {% if show_doc_signature and company_settings.signature_image %}
+                        <img src="{{ company_settings.signature_image.url }}" class="doc-signature-img" alt="">
+                        {% endif %}
+                        {% if show_doc_stamp and company_settings.stamp_image %}
+                        <img src="{{ company_settings.stamp_image.url }}" class="doc-stamp-img" alt="">
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="signature-line mx-auto">ผู้วางบิล / Issuer</div>
+            </div>
+            <div class="col-6 text-center">
+                <div class="doc-sign-wrap"></div>
+                <div class="signature-line mx-auto">ผู้รับวางบิล / Received By</div>
+            </div>
+        </div>
+    </div>
+</div>

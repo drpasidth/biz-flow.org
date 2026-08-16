@@ -556,7 +556,7 @@
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.journals" %}</div>
                         {% if nav_can.journals %}<a href="{% tenant_url 'accounting:journals' %}" class="nav-link {% if section == 'journals' %}active{% endif %}">{% ui_nav_item "nav.journals" %}</a>{% endif %}
-                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_pending %} <span class="badge text-bg-warning">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
+                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_stale %} <span class="badge text-bg-danger" title="รายการค้างเกิน 10 วัน ควร Post">{{ virtual_journal_stale }}!</span>{% elif virtual_journal_pending %} <span class="badge text-bg-warning">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.auto_journal %}<a href="{% tenant_url 'accounting:auto_journal' %}" class="nav-link {% if section == 'auto_journal' %}active{% endif %}">{% ui_nav_item "nav.auto_journal" %}</a>{% endif %}
                     </div>
                 </div>
@@ -584,6 +584,7 @@
                         <div class="nav-flyout-title">{% ui "nav.group.sales" %}</div>
                         {% if nav_can.sales %}<a href="{% tenant_url 'accounting:sales' %}" class="nav-link {% if section == 'sales' %}active{% endif %}">{% ui_nav_item "nav.sales" %}</a>{% endif %}
                         {% if nav_can.sales_receivables %}<a href="{% tenant_url 'accounting:sales_receivables' %}" class="nav-link {% if section == 'sales_receivables' %}active{% endif %}">{% ui_nav_item "nav.sales_receivables" %}</a>{% endif %}
+                        {% if nav_can.installment_plans %}<a href="{% tenant_url 'accounting:installment_plans' %}" class="nav-link {% if section == 'installment_plans' %}active{% endif %}">{% ui_nav_item "nav.installment_plans" %}</a>{% endif %}
                         {% if nav_can.quotations %}<a href="{% tenant_url 'accounting:quotations' %}" class="nav-link {% if section == 'quotations' %}active{% endif %}">{% ui_nav_item "nav.quotations" %}</a>{% endif %}
                         {% if nav_can.sales_history %}<a href="{% tenant_url 'accounting:sales_history' %}" class="nav-link {% if section == 'sales_history' %}active{% endif %}">{% ui_nav_item "nav.sales_history" %}</a>{% endif %}
                         {% if nav_can.credit_debit_notes %}<a href="{% tenant_url 'accounting:credit_debit_notes' %}" class="nav-link {% if section == 'credit_debit_notes' %}active{% endif %}">{% ui_nav_item "nav.credit_debit_notes" %}</a>{% endif %}
@@ -652,6 +653,8 @@
                         {% if nav_can.payments %}<a href="{% tenant_url 'accounting:payments' %}" class="nav-link {% if section == 'payments' %}active{% endif %}">{% ui_nav_item "nav.payments" %}</a>{% endif %}
                         {% if nav_can.customer_deposits %}<a href="{% tenant_url 'accounting:customer_deposits' %}" class="nav-link {% if section == 'customer_deposits' %}active{% endif %}">{% ui_nav_item "nav.customer_deposits" %}</a>{% endif %}
                         {% if nav_can.vendor_deposits %}<a href="{% tenant_url 'accounting:vendor_deposits' %}" class="nav-link {% if section == 'vendor_deposits' %}active{% endif %}">{% ui_nav_item "nav.vendor_deposits" %}</a>{% endif %}
+                        {% if nav_can.petty_cash %}<a href="{% tenant_url 'accounting:petty_cash' %}" class="nav-link {% if section == 'petty_cash' %}active{% endif %}">{% ui_nav_item "nav.petty_cash" %}</a>{% endif %}
+                        {% if nav_can.payment_vouchers %}<a href="{% tenant_url 'accounting:payment_vouchers' %}" class="nav-link {% if section == 'payment_vouchers' %}active{% endif %}">{% ui_nav_item "nav.payment_vouchers" %}</a>{% endif %}
                         {% if nav_can.payroll %}<a href="{% tenant_url 'accounting:payroll' %}" class="nav-link {% if section == 'payroll' %}active{% endif %}">{% ui_nav_item "nav.payroll" %}</a>{% endif %}
                         {% if nav_can.wht_reports %}<a href="{% tenant_url 'accounting:wht_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'wht_reports' %}active{% endif %}">{% ui_nav_item "nav.wht_reports" %}</a>{% endif %}
                         {% if is_tenant_admin or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}

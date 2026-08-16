@@ -2581,10 +2581,182 @@ class Receipt(models.Model):
     project_name = models.CharField(max_length=255, blank=True, default='', verbose_name='ชื่อโครงการ')
     reference_doc = models.CharField(max_length=255, blank=True, default='', verbose_name='เอกสารอ้างอิง')
     note = models.TextField(blank=True)
+    is_combined = models.BooleanField(default=False, verbose_name='ใบเสร็จรวมหลายใบกำกับ')
 
     class Meta:
         ordering = ['-id']
         unique_together = [['tenant', 'rec_no']]
+
+
+class ReceiptAllocation(models.Model):
+    """Allocate one receipt amount across one or more invoices (ใบเสร็จรับเงินรวม)."""
+    receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, related_name='allocations')
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name='receipt_allocations')
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    line_no = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ['line_no', 'id']
+        unique_together = [['receipt', 'invoice']]
+
+    def __str__(self):
+        return f'{self.receipt.rec_no} → {self.invoice.inv_no}: {self.amount}'
+
+
+class CombinedBillingNote(models.Model):
+    """ใบวางบิลรวม — รวมหลายใบกำกับของลูกค้าเดียวกัน"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='combined_billing_notes',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    bn_no = models.CharField(max_length=30, verbose_name='เลขที่ใบวางบิลรวม')
+    bdate = models.DateField(verbose_name='วันที่')
+    due_date = models.DateField(null=True, blank=True, verbose_name='กำหนดชำระ')
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='combined_billing_notes')
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    note = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-id']
+        unique_together = [['tenant', 'bn_no']]
+        verbose_name = 'ใบวางบิลรวม'
+        verbose_name_plural = 'ใบวางบิลรวม'
+
+    def __str__(self):
+        return self.bn_no
+
+
+class CombinedBillingNoteLine(models.Model):
+    billing_note = models.ForeignKey(
+        CombinedBillingNote, on_delete=models.CASCADE, related_name='lines',
+    )
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name='billing_note_lines')
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    line_no = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ['line_no', 'id']
+        unique_together = [['billing_note', 'invoice']]
+
+
+class SalesContract(models.Model):
+    """แผนเรียกเก็บเงินลูกค้าเป็นงวด ๆ"""
+    STATUS_DRAFT = 'draft'
+    STATUS_ACTIVE = 'active'
+    STATUS_COMPLETED = 'completed'
+    STATUS_CANCELLED = 'cancelled'
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, 'แบบร่าง'),
+        (STATUS_ACTIVE, 'ใช้งาน'),
+        (STATUS_COMPLETED, 'ครบงวดแล้ว'),
+        (STATUS_CANCELLED, 'ยกเลิก'),
+    ]
+    DOC_BILLING_NOTE = 'billing_note'
+    DOC_TAX_INVOICE = 'tax_invoice'
+    DOC_INVOICE_RECEIPT = 'invoice_receipt'
+    DOC_MODE_CHOICES = [
+        (DOC_BILLING_NOTE, 'แบ่งจ่ายใบวางบิล'),
+        (DOC_TAX_INVOICE, 'แบ่งจ่ายใบส่งสินค้า / ใบแจ้งหนี้ / ใบกำกับภาษี'),
+        (DOC_INVOICE_RECEIPT, 'แบ่งจ่ายใบกำกับภาษี / ใบเสร็จรับเงิน'),
+    ]
+
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='sales_contracts',
+        null=True, blank=True,
+    )
+    contract_no = models.CharField(max_length=30, verbose_name='เลขที่แผน')
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='sales_contracts')
+    title = models.CharField(max_length=255, verbose_name='ชื่อแผน / โครงการ')
+    contract_date = models.DateField(verbose_name='วันที่แผน')
+    total = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='ยอดรวมทั้งสัญญา')
+    use_vat = models.BooleanField(default=True, verbose_name='คิด VAT')
+    doc_mode = models.CharField(
+        max_length=30, choices=DOC_MODE_CHOICES, default=DOC_TAX_INVOICE,
+        verbose_name='รูปแบบเอกสารต่องวด',
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
+    project_name = models.CharField(max_length=255, blank=True, default='')
+    reference_doc = models.CharField(max_length=255, blank=True, default='')
+    note = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-id']
+        unique_together = [['tenant', 'contract_no']]
+        verbose_name = 'แผนเรียกเก็บเป็นงวด'
+        verbose_name_plural = 'แผนเรียกเก็บเป็นงวด'
+
+    def __str__(self):
+        return f'{self.contract_no} — {self.title}'
+
+    @property
+    def billed_total(self):
+        return sum(
+            (line.amount for line in self.installments.all() if line.status in ('billed', 'paid')),
+            Decimal('0.00'),
+        )
+
+    @property
+    def paid_total(self):
+        return sum(
+            (line.amount for line in self.installments.all() if line.status == 'paid'),
+            Decimal('0.00'),
+        )
+
+
+class InstallmentLine(models.Model):
+    """งวดเรียกเก็บภายใต้แผนขาย"""
+    STATUS_PLANNED = 'planned'
+    STATUS_BILLED = 'billed'
+    STATUS_PAID = 'paid'
+    STATUS_SKIPPED = 'skipped'
+    STATUS_CHOICES = [
+        (STATUS_PLANNED, 'รอออกเอกสาร'),
+        (STATUS_BILLED, 'ออกเอกสารแล้ว'),
+        (STATUS_PAID, 'รับชำระแล้ว'),
+        (STATUS_SKIPPED, 'ข้าม'),
+    ]
+
+    contract = models.ForeignKey(SalesContract, on_delete=models.CASCADE, related_name='installments')
+    seq = models.PositiveIntegerField(verbose_name='ลำดับงวด')
+    label = models.CharField(max_length=255, blank=True, default='', verbose_name='ชื่องวด')
+    due_date = models.DateField(verbose_name='กำหนดเรียกเก็บ')
+    amount = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='ยอดงวด')
+    doc_mode = models.CharField(
+        max_length=30, choices=SalesContract.DOC_MODE_CHOICES, blank=True, default='',
+        verbose_name='รูปแบบเอกสาร (ว่าง=ใช้ของแผน)',
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PLANNED)
+    invoice = models.ForeignKey(
+        Invoice, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='installment_lines',
+    )
+    receipt = models.ForeignKey(
+        Receipt, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='installment_lines',
+    )
+    issued_at = models.DateField(null=True, blank=True)
+    note = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['seq', 'id']
+        unique_together = [['contract', 'seq']]
+        verbose_name = 'งวดเรียกเก็บ'
+        verbose_name_plural = 'งวดเรียกเก็บ'
+
+    def __str__(self):
+        return f'{self.contract.contract_no} งวด {self.seq}'
+
+    def effective_doc_mode(self):
+        return self.doc_mode or self.contract.doc_mode
+
+    def display_label(self):
+        if self.label:
+            return self.label
+        total = self.contract.installments.count()
+        return f'งวดที่ {self.seq}/{total}'
 
 
 # แบบ 50 ทวิ / หนังสือรับรองหัก ณ ที่จ่าย — 6 ประเภทตามแบบฟอร์ม
@@ -2640,6 +2812,11 @@ class WithholdingTaxCertificate(models.Model):
     income_description = models.CharField(max_length=255, blank=True)
     receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, null=True, blank=True)
     purchase = models.ForeignKey(Purchase, on_delete=models.CASCADE, null=True, blank=True)
+    payment_voucher = models.ForeignKey(
+        'PaymentVoucher', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='withholding_certificates',
+        verbose_name='ใบสำคัญจ่าย',
+    )
     gross_amount = models.DecimalField(max_digits=14, decimal_places=2)
     withheld_amount = models.DecimalField(max_digits=14, decimal_places=2)
     tax_rate = models.DecimalField(max_digits=5, decimal_places=2)
@@ -3270,3 +3447,389 @@ class OverheadAllocationLine(models.Model):
     allocation_rate = models.DecimalField(max_digits=8, decimal_places=4, default=Decimal('0.0000'))
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     job_cost = models.ForeignKey(JobCost, null=True, blank=True, on_delete=models.SET_NULL)
+
+
+# ─── เงินสดย่อย (Petty Cash / Imprest) ───────────────────────────────────────
+
+PETTY_CASH_FUND_STATUS = [
+    ('active', 'ใช้งาน'),
+    ('closed', 'ปิดวงเงิน'),
+]
+PETTY_CASH_VOUCHER_STATUS = [
+    ('open', 'รอเบิกชดเชย'),
+    ('replenished', 'เบิกชดเชยแล้ว'),
+    ('void', 'ยกเลิก'),
+]
+
+
+class PettyCashFund(models.Model):
+    """วงเงินสดย่อยแบบ Imprest — ยอดบัญชีเงินสดย่อยคงที่จนกว่าจะปรับวงเงิน"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='petty_cash_funds',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    name = models.CharField(max_length=120, default='เงินสดย่อยสำนักงาน', verbose_name='ชื่อวงเงิน')
+    float_amount = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='วงเงินคงที่')
+    max_per_voucher = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('3000.00'),
+        verbose_name='วงเงินสูงสุดต่อใบสำคัญ',
+        help_text='รายการที่สูงกว่านี้ควรจ่ายผ่านเช็ค/โอนแทน',
+    )
+    petty_cash_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, related_name='petty_cash_funds',
+        verbose_name='บัญชีเงินสดย่อย',
+    )
+    source_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, related_name='petty_cash_source_funds',
+        verbose_name='บัญชีเงินสด/ธนาคาร (ตั้งวงเงิน/เบิกชดเชย)',
+    )
+    custodian_name = models.CharField(max_length=120, blank=True, verbose_name='ผู้ดูแลเงินสดย่อย')
+    status = models.CharField(max_length=20, choices=PETTY_CASH_FUND_STATUS, default='active')
+    setup_journal = models.ForeignKey(
+        Journal, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='petty_cash_setups', verbose_name='รายการตั้งวงเงิน',
+    )
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_petty_cash_funds',
+    )
+
+    class Meta:
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'{self.name} ({self.float_amount})'
+
+    def open_vouchers_total(self):
+        total = (
+            self.vouchers.filter(status='open')
+            .aggregate(t=Sum('amount'))['t']
+            or Decimal('0.00')
+        )
+        return Decimal(total).quantize(Decimal('0.01'))
+
+    def estimated_cash_on_hand(self):
+        return (self.float_amount - self.open_vouchers_total()).quantize(Decimal('0.01'))
+
+
+def petty_cash_voucher_upload_to(instance, filename):
+    from django.utils.text import get_valid_filename
+    tenant_slug = 'default'
+    if instance.voucher and instance.voucher.tenant:
+        tenant_slug = instance.voucher.tenant.slug
+    safe_name = get_valid_filename(Path(filename).name)
+    return f'petty_cash/{tenant_slug}/{safe_name}'
+
+
+class PettyCashVoucher(models.Model):
+    """ใบสำคัญจ่ายเงินสดย่อย — ไม่ลงบัญชีทันที รอรวมตอนเบิกชดเชย"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='petty_cash_vouchers',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    fund = models.ForeignKey(PettyCashFund, on_delete=models.CASCADE, related_name='vouchers')
+    voucher_no = models.CharField(max_length=30, verbose_name='เลขที่ใบสำคัญ')
+    vdate = models.DateField(verbose_name='วันที่')
+    requester_name = models.CharField(max_length=120, verbose_name='ผู้ขอเบิก')
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    expense_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, related_name='petty_cash_vouchers',
+        verbose_name='บัญชีค่าใช้จ่าย',
+    )
+    description = models.CharField(max_length=255, verbose_name='รายการ')
+    has_receipt = models.BooleanField(default=True, verbose_name='มีใบเสร็จ/ใบกำกับ')
+    has_tax_invoice = models.BooleanField(default=False, verbose_name='มีใบกำกับภาษี (VAT)')
+    approved_by_name = models.CharField(max_length=120, blank=True, verbose_name='ผู้อนุมัติ')
+    status = models.CharField(max_length=20, choices=PETTY_CASH_VOUCHER_STATUS, default='open')
+    replenishment = models.ForeignKey(
+        'PettyCashReplenishment', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='vouchers',
+    )
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_petty_cash_vouchers',
+    )
+
+    class Meta:
+        ordering = ['-vdate', '-id']
+        unique_together = [['tenant', 'voucher_no']]
+
+    def __str__(self):
+        return self.voucher_no
+
+
+class PettyCashVoucherAttachment(models.Model):
+    voucher = models.ForeignKey(PettyCashVoucher, related_name='attachments', on_delete=models.CASCADE)
+    file = models.FileField(upload_to=petty_cash_voucher_upload_to)
+    original_name = models.CharField(max_length=255)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+
+class PettyCashReplenishment(models.Model):
+    """เบิกชดเชยคืนวงเงิน — Dr ค่าใช้จ่าย / Cr เงินสดหรือธนาคาร (บัญชีเงินสดย่อยไม่เปลี่ยน)"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='petty_cash_replenishments',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    fund = models.ForeignKey(PettyCashFund, on_delete=models.CASCADE, related_name='replenishments')
+    rep_no = models.CharField(max_length=30, verbose_name='เลขที่เบิกชดเชย')
+    rdate = models.DateField(verbose_name='วันที่เบิกชดเชย')
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    source_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, related_name='petty_cash_replenishments',
+        verbose_name='จ่ายจากบัญชี',
+    )
+    journal = models.ForeignKey(
+        Journal, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='petty_cash_replenishments',
+    )
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_petty_cash_replenishments',
+    )
+
+    class Meta:
+        ordering = ['-rdate', '-id']
+        unique_together = [['tenant', 'rep_no']]
+
+    def __str__(self):
+        return self.rep_no
+
+
+class PettyCashCount(models.Model):
+    """นับเงินสดกระทบยอด — เงินสดในมือ + ใบสำคัญรอเคลียร์ ควรเท่ากับวงเงินคงที่"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='petty_cash_counts',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    fund = models.ForeignKey(PettyCashFund, on_delete=models.CASCADE, related_name='counts')
+    count_date = models.DateField(verbose_name='วันที่นับ')
+    cash_on_hand = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='เงินสดในมือ')
+    vouchers_open_total = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ใบสำคัญรอเคลียร์ (ณ วันนับ)',
+    )
+    float_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='วงเงินคงที่ (ณ วันนับ)',
+    )
+    difference = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ผลต่าง (เงินสด+ใบสำคัญ − วงเงิน)',
+    )
+    counted_by = models.CharField(max_length=120, blank=True, verbose_name='ผู้นับ/ผู้ตรวจ')
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_petty_cash_counts',
+    )
+
+    class Meta:
+        ordering = ['-count_date', '-id']
+
+
+PAYMENT_VOUCHER_KIND = [
+    ('expense', 'จ่ายค่าใช้จ่าย'),
+    ('ap', 'จ่ายเจ้าหนี้'),
+]
+PAYMENT_VOUCHER_STATUS = [
+    ('open', 'รอจ่าย'),
+    ('partial', 'จ่ายบางส่วน'),
+    ('paid', 'จ่ายครบ'),
+    ('void', 'ยกเลิก'),
+]
+PAYMENT_VOUCHER_METHODS = [
+    ('โอนเงิน', 'โอนเงิน'),
+    ('เงินสด', 'เงินสด'),
+    ('เช็ค', 'เช็ค'),
+]
+
+
+def payment_voucher_attachment_upload_to(instance, filename):
+    from django.utils.text import get_valid_filename
+    tenant_slug = 'default'
+    if instance.voucher and instance.voucher.tenant:
+        tenant_slug = instance.voucher.tenant.slug
+    safe_name = get_valid_filename(Path(filename).name)
+    return f'payment_vouchers/{tenant_slug}/{safe_name}'
+
+
+def payment_voucher_settlement_upload_to(instance, filename):
+    from django.utils.text import get_valid_filename
+    tenant_slug = instance.tenant.slug if getattr(instance, 'tenant', None) else 'default'
+    safe_name = get_valid_filename(Path(filename).name)
+    pdate = _coerce_date_for_upload(instance.pdate)
+    pay_no = instance.pay_no or 'PVP'
+    return f'payment_vouchers/{tenant_slug}/{pdate:%Y/%m}/{pay_no}_{safe_name}'
+
+
+class PaymentVoucher(models.Model):
+    """ใบสำคัญจ่าย — จ่ายจากบัญชีเงินสด/ธนาคารใดก็ได้ (ไม่ใช่เงินสดย่อย) พร้อมประวัติทยอยจ่าย"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='payment_vouchers',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    voucher_no = models.CharField(max_length=30, verbose_name='เลขที่ใบสำคัญ')
+    vdate = models.DateField(verbose_name='วันที่')
+    kind = models.CharField(max_length=20, choices=PAYMENT_VOUCHER_KIND, default='expense')
+    supplier = models.ForeignKey(
+        'Supplier', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='payment_vouchers',
+    )
+    customer = models.ForeignKey(
+        'Customer', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='payment_vouchers', verbose_name='ลูกค้าผู้รับเงิน',
+    )
+    purchase = models.ForeignKey(
+        'Purchase', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='payment_vouchers',
+    )
+    job_order = models.ForeignKey(
+        'JobOrder', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='payment_vouchers', verbose_name='ใบสั่งงาน',
+    )
+    payee_name = models.CharField(max_length=120, blank=True, verbose_name='ผู้รับเงิน')
+    requester_name = models.CharField(max_length=120, blank=True, verbose_name='ผู้ขอเบิก')
+    approved_by_name = models.CharField(max_length=120, blank=True, verbose_name='ผู้อนุมัติ')
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='ยอดที่ต้องจ่าย')
+    paid_amount = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'), verbose_name='ยอดจ่ายแล้ว',
+    )
+    status = models.CharField(max_length=20, choices=PAYMENT_VOUCHER_STATUS, default='open')
+    description = models.CharField(max_length=255, verbose_name='รายการ')
+    expense_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='payment_vouchers', verbose_name='บัญชีค่าใช้จ่าย',
+    )
+    ap_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='ap_payment_vouchers', verbose_name='บัญชีเจ้าหนี้',
+    )
+    # ค่าใช้จ่ายอาจมี VAT + หัก ณ ที่จ่าย
+    subtotal = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='มูลค่าก่อน VAT',
+    )
+    vat = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='VAT',
+    )
+    vat_type = models.CharField(
+        max_length=10,
+        choices=[('none', 'ไม่มี VAT'), ('exclusive', 'แยกนอก'), ('inclusive', 'รวมใน')],
+        default='none',
+        verbose_name='ประเภท VAT',
+    )
+    withholding_tax = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ภาษีหัก ณ ที่จ่าย',
+    )
+    wht_rate_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='อัตราหัก ณ ที่จ่าย (%)',
+    )
+    tax_invoice_no = models.CharField(max_length=50, blank=True, default='', verbose_name='เลขที่ใบกำกับภาษี')
+    tax_invoice_date = models.DateField(null=True, blank=True, verbose_name='วันที่ใบกำกับภาษี')
+    has_receipt = models.BooleanField(default=True, verbose_name='มีใบเสร็จ/ใบกำกับ')
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_payment_vouchers',
+    )
+
+    class Meta:
+        ordering = ['-vdate', '-id']
+        unique_together = [['tenant', 'voucher_no']]
+
+    def __str__(self):
+        return self.voucher_no
+
+    @property
+    def gross_amount(self):
+        """ยอดรวมก่อนหัก ณ ที่จ่าย (subtotal + vat)"""
+        sub = Decimal(str(self.subtotal or 0))
+        vat = Decimal(str(self.vat or 0))
+        if sub > 0 or vat > 0:
+            return (sub + vat).quantize(Decimal('0.01'))
+        return Decimal(str(self.total_amount or 0)).quantize(Decimal('0.01'))
+
+    @property
+    def balance(self):
+        return (self.total_amount - self.paid_amount).quantize(Decimal('0.01'))
+
+    def refresh_status(self, save=True):
+        if self.status == 'void':
+            return self.status
+        paid = Decimal(str(self.paid_amount or 0)).quantize(Decimal('0.01'))
+        total = Decimal(str(self.total_amount or 0)).quantize(Decimal('0.01'))
+        if paid <= 0:
+            self.status = 'open'
+        elif paid < total:
+            self.status = 'partial'
+        else:
+            self.status = 'paid'
+        if save:
+            self.save(update_fields=['status', 'paid_amount'])
+        return self.status
+
+
+class PaymentVoucherAttachment(models.Model):
+    voucher = models.ForeignKey(PaymentVoucher, related_name='attachments', on_delete=models.CASCADE)
+    file = models.FileField(upload_to=payment_voucher_attachment_upload_to)
+    original_name = models.CharField(max_length=255)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+
+class PaymentVoucherPayment(models.Model):
+    """ประวัติการจ่ายเงินของใบสำคัญจ่าย — ทยอยจ่ายเป็นเงินสด/โอน/เช็ค"""
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='payment_voucher_payments',
+        verbose_name='Tenant', null=True, blank=True,
+    )
+    voucher = models.ForeignKey(PaymentVoucher, related_name='settlements', on_delete=models.CASCADE)
+    pay_no = models.CharField(max_length=30, verbose_name='เลขที่การจ่าย')
+    pdate = models.DateField(verbose_name='วันที่จ่าย')
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    method = models.CharField(max_length=50, choices=PAYMENT_VOUCHER_METHODS, default='โอนเงิน')
+    source_account = models.ForeignKey(
+        Account, on_delete=models.PROTECT, related_name='payment_voucher_payments',
+        verbose_name='จ่ายจากบัญชี',
+    )
+    journal = models.ForeignKey(
+        Journal, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='payment_voucher_payments',
+    )
+    note = models.TextField(blank=True)
+    attachment = models.FileField(
+        upload_to=payment_voucher_settlement_upload_to, blank=True, null=True,
+        verbose_name='หลักฐานการจ่าย',
+    )
+    attachment_name = models.CharField(max_length=255, blank=True)
+    is_void = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='created_payment_voucher_payments',
+    )
+
+    class Meta:
+        ordering = ['-pdate', '-id']
+        unique_together = [['tenant', 'pay_no']]
+
+    def __str__(self):
+        return self.pay_no
+

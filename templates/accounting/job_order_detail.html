@@ -13,7 +13,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
         <h1 class="mb-0">🏭 {{ job.job_no }}</h1>
-        <small class="text-muted">{{ job.description|default:job.product.name|default:'งานผลิต' }}</small>
+        <small class="text-muted">{% firstof job.description job.product.name "งานผลิต" %}</small>
     </div>
     <div class="d-flex gap-2">
         <a href="{% tenant_url 'accounting:job_orders' %}" class="btn btn-outline-secondary">← กลับ</a>
@@ -332,6 +332,29 @@
                             </div>
                         </div>
                     {% empty %}<div class="text-muted">ยังไม่มี</div>{% endfor %}
+                </div>
+            </div>
+            <div class="col-md-12 mt-3">
+                <div class="card panel p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                        <h6 class="mb-0">ใบสำคัญจ่ายที่เชื่อม (ต้นทุนค่าใช้จ่าย)</h6>
+                        <a href="{% tenant_url 'accounting:payment_vouchers' %}" class="btn btn-sm btn-outline-success">ไปหน้าใบสำคัญจ่าย</a>
+                    </div>
+                    {% for pv in payment_vouchers %}
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 {% if not forloop.last %}mb-2 pb-2 border-bottom{% endif %}">
+                            <div>
+                                <div class="fw-semibold">{{ pv.voucher_no }} — {% firstof pv.payee_name pv.supplier.name '—' %}</div>
+                                <div class="small text-muted">{{ pv.vdate|date:'d/m/Y' }} — {{ pv.description }} — {{ pv.total_amount|currency }}
+                                    {% if pv.status == 'paid' %}<span class="badge bg-success">จ่ายครบ</span>
+                                    {% elif pv.status == 'void' %}<span class="badge bg-dark">ยกเลิก</span>
+                                    {% else %}<span class="badge bg-warning text-dark">{{ pv.get_status_display }}</span>{% endif %}
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <a href="{% tenant_url 'accounting:payment_voucher_print' pv.id %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">พิมพ์</a>
+                            </div>
+                        </div>
+                    {% empty %}<div class="text-muted">ยังไม่มี — สร้างใบสำคัญจ่ายแล้วเลือกใบสั่งงานนี้</div>{% endfor %}
                 </div>
             </div>
         </div>

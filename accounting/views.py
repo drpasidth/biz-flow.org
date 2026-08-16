@@ -1919,9 +1919,43 @@ def build_monthly_vat_report(tenant, month_value=None):
             'status': purchase.get_status_display(),
             'doc_kind': 'purchase',
         })
+    # ใบสำคัญจ่ายค่าใช้จ่ายที่มี VAT
+    from .models import PaymentVoucher, PaymentVoucherPayment
+    pv_qs = (
+        PaymentVoucher.objects.filter(
+            tenant=tenant,
+            kind='expense',
+            vat__gt=0,
+            vdate__gte=start_date,
+            vdate__lt=end_date,
+        )
+        .exclude(status='void')
+        .select_related('supplier')
+        .order_by('vdate', 'voucher_no')
+    )
+    for pv in pv_qs:
+        party = pv.supplier
+        purchase_rows.append({
+            'date': pv.tax_invoice_date or pv.vdate,
+            'doc_no': (pv.tax_invoice_no or '').strip() or pv.voucher_no,
+            'party_name': pv.payee_name or (party.name if party else ''),
+            'tax_id': getattr(party, 'tax_id', '') if party else '',
+            'branch_code': party_branch_code(party) if party else '00000',
+            'taxable_amount': pv.subtotal or Decimal('0.00'),
+            'vat': pv.vat or Decimal('0.00'),
+            'total': (Decimal(str(pv.subtotal or 0)) + Decimal(str(pv.vat or 0))).quantize(Decimal('0.01')),
+            'status': pv.get_status_display(),
+            'doc_kind': 'payment_voucher',
+        })
     purchase_journal_ids = set(
         purchase_qs.filter(vat__gt=0).exclude(journal__isnull=True).values_list('journal_id', flat=True)
     )
+    pv_journal_ids = set(
+        PaymentVoucherPayment.objects.filter(
+            voucher__in=pv_qs, is_void=False,
+        ).exclude(journal__isnull=True).values_list('journal_id', flat=True)
+    )
+    purchase_journal_ids |= pv_journal_ids
 
     linked_journal_ids = invoice_journal_ids | purchase_journal_ids
     tax_lines_qs = (
@@ -2043,6 +2077,28 @@ def _guess_wht_form_type_for_supplier(supplier) -> str:
     return 'pnd3'
 
 
+def _wht_suppliers_form_context(tenant, selected_supplier_id=None):
+    """รายชื่อคู่ค้าสำหรับเลือกผู้ถูกหักในฟอร์มใบหัก ณ ที่จ่าย"""
+    suppliers = list(
+        Supplier.objects.filter(tenant=tenant).order_by('name')[:800]
+    )
+    suppliers_json = {
+        str(s.id): {
+            'name': s.name or '',
+            'tax_id': s.tax_id or '',
+            'address': s.address or '',
+            'branch_code': (s.branch_code or '00000'),
+            'form_type': _guess_wht_form_type_for_supplier(s),
+        }
+        for s in suppliers
+    }
+    return {
+        'suppliers': suppliers,
+        'suppliers_json': suppliers_json,
+        'selected_supplier_id': int(selected_supplier_id) if selected_supplier_id else None,
+    }
+
+
 def _purchase_wht_effective_pay_date(purchase):
     """Date used for ภ.ง.ด. month: actual AP payment date, else purchase date."""
     pay = (
@@ -2109,7 +2165,7 @@ def build_monthly_wht_report(tenant, month_value=None, month_to=None):
         .filter(tenant=tenant, receipt__isnull=True)
         .annotate(effective_pay_date=Coalesce('payment_date', 'certificate_date'))
         .filter(effective_pay_date__gte=start_date, effective_pay_date__lt=end_date)
-        .select_related('purchase__supplier', 'purchase')
+        .select_related('purchase__supplier', 'purchase', 'payment_voucher__supplier')
         .order_by('effective_pay_date', 'certificate_no', 'id')
     )
 
@@ -2162,6 +2218,75 @@ def build_monthly_wht_report(tenant, month_value=None, month_to=None):
         else:
             pnd3_certificates.append(synthetic)
 
+    # ใบสำคัญจ่ายที่มีหัก ณ ที่จ่ายแต่ยังไม่ออกหนังสือรับรอง
+    certed_pv_ids = set(
+        WithholdingTaxCertificate.objects
+        .filter(tenant=tenant, payment_voucher__isnull=False)
+        .values_list('payment_voucher_id', flat=True)
+    )
+    from .models import PaymentVoucher as _PaymentVoucher
+    for pv in (
+        _PaymentVoucher.objects
+        .filter(tenant=tenant, withholding_tax__gt=0)
+        .exclude(status='void')
+        .exclude(id__in=certed_pv_ids)
+        .select_related('supplier')
+        .order_by('vdate', 'voucher_no')
+    ):
+        last_pay = (
+            pv.settlements.filter(is_void=False)
+            .order_by('-pdate', '-id')
+            .only('pdate')
+            .first()
+        )
+        pay_date = last_pay.pdate if last_pay and last_pay.pdate else pv.vdate
+        if not pay_date or pay_date < start_date or pay_date >= end_date:
+            continue
+        form_type = _guess_wht_form_type_for_supplier(pv.supplier) if pv.supplier_id else 'pnd3'
+        wht = Decimal(str(pv.withholding_tax or 0)).quantize(Decimal('0.01'))
+        gross = pv.gross_amount
+        if gross <= 0:
+            gross = (Decimal(str(pv.total_amount or 0)) + wht).quantize(Decimal('0.01'))
+        rate = Decimal(str(pv.wht_rate_percent or 0)).quantize(Decimal('0.01'))
+        if rate <= 0 and gross > 0 and wht > 0:
+            rate = (wht * Decimal('100') / gross).quantize(Decimal('0.01'))
+        synthetic = type('SyntheticPvWht', (), {})()
+        synthetic.id = None
+        synthetic.pk = None
+        synthetic.is_synthetic = True
+        synthetic.purchase = None
+        synthetic.purchase_id = None
+        synthetic.payment_voucher = pv
+        synthetic.payment_voucher_id = pv.id
+        synthetic.receipt = None
+        synthetic.receipt_id = None
+        synthetic.form_type = form_type
+        synthetic.certificate_no = f'รอออกใบ/{pv.voucher_no}'
+        synthetic.certificate_date = pay_date
+        synthetic.payment_date = pay_date
+        synthetic.income_type = '2'
+        synthetic.income_description = pv.description or ''
+        synthetic.gross_amount = gross
+        synthetic.withheld_amount = wht
+        synthetic.tax_rate = rate or Decimal('3.00')
+        synthetic.payee_name = (pv.payee_name or '').strip() or (pv.supplier.name if pv.supplier else '')
+        synthetic.payee_tax_id = (pv.supplier.tax_id if pv.supplier else '') or ''
+        synthetic.payee_branch_code = getattr(pv.supplier, 'branch_code', None) or '00000'
+        synthetic.payee_address = (pv.supplier.address if pv.supplier else '') or ''
+        synthetic.payer_name = (company_setting.company_name if company_setting else '') or ''
+        synthetic.payer_tax_id = (company_setting.tax_id if company_setting else '') or ''
+        synthetic.payer_branch_code = '00000'
+        synthetic.payer_address = (company_setting.address if company_setting else '') or ''
+        synthetic.payer_condition = 'withhold'
+        if form_type == 'pnd53':
+            pnd53_certificates.append(synthetic)
+        elif form_type == 'pnd54':
+            pnd54_certificates.append(synthetic)
+        elif form_type == 'pnd2':
+            pnd2_certificates.append(synthetic)
+        else:
+            pnd3_certificates.append(synthetic)
+
     # ภ.ง.ด.1 — เงินเดือนในช่วงเดือนที่เลือก
     pnd1_period_q = Q()
     cursor = date(start_date.year, start_date.month, 1)
@@ -2205,6 +2330,7 @@ def build_monthly_wht_report(tenant, month_value=None, month_to=None):
             'tax_rate': cert.tax_rate,
             'is_synthetic': is_synthetic,
             'purchase_id': getattr(cert, 'purchase_id', None),
+            'payment_voucher_id': getattr(cert, 'payment_voucher_id', None),
         }
 
     pnd2_rows = [certificate_row(cert) for cert in pnd2_certificates]
@@ -7878,14 +8004,27 @@ def virtual_journals_view(request):
             messages.success(request, f'แก้ไขรายการเสมือน {journal.entry_no} แล้ว')
             return tenant_redirect(request, 'accounting:virtual_journals')
 
+    # รายการเสมือนที่วันที่เอกสารเกินเกณฑ์นี้ยังไม่ Post → เตือนให้ Post
+    VJ_STALE_DAYS = 10
+    today = timezone.localdate()
+    stale_cutoff = today - timedelta(days=VJ_STALE_DAYS)
+
     rows = list(
         Journal.objects.filter(tenant=tenant, is_posted=False)
         .prefetch_related('lines__account', 'attachments')
-        .order_by('-id')[:300]
+        .order_by('jdate', 'id')[:300]
     )
+    stale_count = 0
+    oldest_stale_days = 0
     for journal in rows:
         journal.total_debit = sum((ln.debit or Decimal('0')) for ln in journal.lines.all())
         journal.total_credit = sum((ln.credit or Decimal('0')) for ln in journal.lines.all())
+        age_days = (today - journal.jdate).days if journal.jdate else 0
+        journal.age_days = max(0, age_days)
+        journal.is_stale = journal.jdate is not None and journal.jdate <= stale_cutoff
+        if journal.is_stale:
+            stale_count += 1
+            oldest_stale_days = max(oldest_stale_days, journal.age_days)
 
     if not feature_on and not rows:
         messages.info(request, 'สมุดรายวันเสมือนยังไม่ได้เปิดใช้ — เปิดได้ที่ตั้งค่าบริษัท')
@@ -7899,6 +8038,10 @@ def virtual_journals_view(request):
         'feature_on': feature_on,
         'thb': thb,
         'pending_count': len(rows),
+        'stale_count': stale_count,
+        'stale_days': VJ_STALE_DAYS,
+        'oldest_stale_days': oldest_stale_days,
+        'stale_cutoff': stale_cutoff,
     })
 
 
@@ -12652,6 +12795,7 @@ def _print_accent_color(doc_type, company_settings):
         'billing_note': '#FFFACD',
         'delivery_note': '#D2B48C',
         'tax_invoice': '#2495db',
+        'abb_tax_invoice': '#1d4ed8',
         'receipt': '#FFC0CB',
         'receipt_voucher': '#059669',
         'payment': '#0d6efd',
@@ -12662,6 +12806,7 @@ def _print_accent_color(doc_type, company_settings):
         'billing_note': company_settings.billing_note_color,
         'delivery_note': company_settings.delivery_note_color,
         'tax_invoice': company_settings.tax_invoice_color,
+        'abb_tax_invoice': company_settings.tax_invoice_color or '#1d4ed8',
         'receipt': company_settings.receipt_color,
         'receipt_voucher': getattr(company_settings, 'receipt_voucher_color', None) or '#059669',
         'payment': getattr(company_settings, 'payment_voucher_color', None)
@@ -12714,6 +12859,7 @@ def _invoice_print_context(request, tenant, invoice, doc_type):
             and print_stamp
         ),
         'is_copy': request.GET.get('copy') == '1',
+        'autoprint': request.GET.get('autoprint') == '1',
     }
 
 
@@ -12734,6 +12880,20 @@ def invoice_print_view(request, invoice_id):
         pk=invoice_id, tenant=tenant,
     )
     return render(request, 'accounting/invoice_print.html', _invoice_print_context(request, tenant, invoice, 'tax_invoice'))
+
+
+def abb_tax_invoice_print_view(request, invoice_id):
+    """ใบกำกับภาษีอย่างย่อ — รูปแบบกระชับสำหรับขายปลีก/รับเงินสด."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    invoice = get_object_or_404(
+        Invoice.objects.select_related('customer', 'salesperson').prefetch_related('items__product'),
+        pk=invoice_id, tenant=tenant,
+    )
+    ctx = _invoice_print_context(request, tenant, invoice, 'abb_tax_invoice')
+    ctx['back_url'] = tenant_path(request, 'accounting:sales_history')
+    return render(request, 'accounting/abb_tax_invoice_print.html', ctx)
 
 
 def billing_note_print_view(request, invoice_id):
@@ -12840,12 +13000,21 @@ def receipt_print_view(request, receipt_id):
         Receipt.objects.select_related('invoice', 'customer').prefetch_related(
             'invoice__items__product',
             'invoice__deposit_applications__deposit',
+            'allocations__invoice',
         ),
         pk=receipt_id,
         tenant=tenant,
     )
     is_copy = request.GET.get('copy') == '1'
-    back_url = f'/{tenant.slug}/sales/'
+    back = (request.GET.get('back') or '').strip()
+    if back == 'sales_receivables':
+        back_url = f'/{tenant.slug}/sales/receivables/'
+    elif back == 'sales_history':
+        back_url = f'/{tenant.slug}/sales/history/'
+    elif back == 'installments':
+        back_url = f'/{tenant.slug}/sales/installments/'
+    else:
+        back_url = f'/{tenant.slug}/sales/'
     deposit_applications = []
     deposit_total = Decimal('0.00')
     if receipt.invoice:
@@ -12867,14 +13036,20 @@ def receipt_print_view(request, receipt_id):
     inv = receipt.invoice
     print_signature = bool(getattr(inv, 'print_signature', True)) if inv else True
     print_stamp = bool(getattr(inv, 'print_stamp', True)) if inv else True
+    allocations = list(receipt.allocations.select_related('invoice').order_by('line_no', 'id'))
+    is_combined = bool(receipt.is_combined) or len(allocations) > 1
+    doc_key = 'combined_receipt' if is_combined else 'receipt'
+    invoice_nos = ', '.join(
+        a.invoice.inv_no for a in allocations if a.invoice_id
+    ) if allocations else (receipt.invoice.inv_no if receipt.invoice_id else '-')
     return render(request, 'accounting/receipt_print.html', {
         'receipt': receipt,
         'thb': thb,
         'back_url': back_url,
         'company_settings': company_settings,
         'company_print': company_print_names(company_settings),
-        'doc_title_th': doc_title('receipt', 'th'),
-        'doc_title_en': doc_title('receipt', 'en'),
+        'doc_title_th': doc_title(doc_key, 'th'),
+        'doc_title_en': doc_title(doc_key, 'en'),
         'accent_color': _print_accent_color('receipt', company_settings),
         'show_doc_signature': bool(
             company_settings and company_settings.signature_image and print_signature
@@ -12888,6 +13063,10 @@ def receipt_print_view(request, receipt_id):
         'withholding_tax': withholding_tax,
         'other_fees': other_fees,
         'net_received': net_received,
+        'allocations': allocations,
+        'is_combined_receipt': is_combined,
+        'invoice_nos': invoice_nos,
+        'autoprint': request.GET.get('autoprint') == '1',
     })
 
 
@@ -14642,10 +14821,21 @@ def sales_receivables_view(request):
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
 
+    if request.method == 'POST':
+        from . import combined_docs_views
+        action = request.POST.get('action')
+        if action == 'create_combined_billing_note':
+            return combined_docs_views.create_combined_billing_note(request)
+        if action == 'create_combined_receipt':
+            return combined_docs_views.create_combined_receipt(request)
+
+    from .combined_docs_views import _invoice_outstanding, invoice_paid_amount, receivables_context_extras
+
     invoices = (
         Invoice.objects.filter(tenant=tenant)
+        .exclude(status='voided')
         .select_related('customer')
-        .prefetch_related('receipt_set')
+        .prefetch_related('receipt_set', 'receipt_allocations')
         .order_by('due_date', 'idate', 'id')
     )
 
@@ -14656,10 +14846,10 @@ def sales_receivables_view(request):
     today = date.today()
     for invoice in invoices:
         total_amount = Decimal(invoice.total or Decimal('0.00'))
-        paid_amount = sum((Decimal(receipt.amount or Decimal('0.00')) for receipt in invoice.receipt_set.all()), Decimal('0.00'))
-        outstanding_amount = (total_amount - paid_amount).quantize(Decimal('0.01'))
+        outstanding_amount = _invoice_outstanding(invoice)
         if outstanding_amount <= 0:
             continue
+        paid_amount = invoice_paid_amount(invoice)
         days_overdue = (today - invoice.due_date).days if invoice.due_date else None
         receivable_rows.append({
             'invoice': invoice,
@@ -14667,6 +14857,7 @@ def sales_receivables_view(request):
             'paid_amount': paid_amount,
             'outstanding_amount': outstanding_amount,
             'days_overdue': days_overdue if days_overdue is not None and days_overdue > 0 else 0,
+            'customer_id': invoice.customer_id or 0,
         })
         total_amount_sum += total_amount
         paid_amount_sum += paid_amount
@@ -14680,7 +14871,9 @@ def sales_receivables_view(request):
         'outstanding_sum': outstanding_sum,
         'today': today,
         'thb': thb,
+        'payment_methods': PAYMENT_METHODS,
     }
+    context.update(receivables_context_extras(tenant))
     return render(request, 'accounting/sales_receivables.html', context)
 
 
@@ -15132,6 +15325,7 @@ def withholding_tax_certificate_form_view(request, receipt_id):
         'form': form,
         'company_settings': get_company_setting_safe(tenant),
         'suggested_wht_no': next_wht_certificate_no(tenant, receipt.rdate),
+        **_wht_suppliers_form_context(tenant),
     })
 
 
@@ -15241,6 +15435,7 @@ def purchase_withholding_tax_view(request, purchase_id):
         'form': form,
         'company_settings': get_company_setting_safe(tenant),
         'suggested_wht_no': next_wht_certificate_no(tenant, purchase.pdate),
+        **_wht_suppliers_form_context(tenant, purchase.supplier_id),
     })
 
 
@@ -15249,6 +15444,10 @@ def _wht_print_error_redirect(request, certificate=None):
     referer = (request.META.get('HTTP_REFERER') or '').strip()
     if referer and request.get_host() in referer:
         return redirect(referer)
+    if certificate and getattr(certificate, 'payment_voucher_id', None):
+        return tenant_redirect(
+            request, 'accounting:payment_voucher_withholding_tax', certificate.payment_voucher_id,
+        )
     if certificate and getattr(certificate, 'purchase_id', None):
         return tenant_redirect(request, 'accounting:purchase_withholding_tax', certificate.purchase_id)
     return tenant_redirect(request, 'accounting:wht_reports')
@@ -15262,7 +15461,9 @@ def withholding_tax_certificate_print_view(request, certificate_id):
         messages.error(request, 'กรุณารัน migrate ก่อนใช้งานใบหัก ณ ที่จ่าย')
         return _wht_print_error_redirect(request)
     certificate = get_object_or_404(
-        WithholdingTaxCertificate.objects.select_related('receipt__invoice', 'receipt__customer', 'purchase'),
+        WithholdingTaxCertificate.objects.select_related(
+            'receipt__invoice', 'receipt__customer', 'purchase', 'payment_voucher',
+        ),
         pk=certificate_id,
         tenant=tenant,
     )

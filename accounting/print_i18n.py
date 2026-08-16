@@ -2,10 +2,13 @@
 
 DOC_TYPES = {
     'billing_note': {'title_th': 'ใบวางบิล', 'title_en': 'Billing Note'},
+    'combined_billing_note': {'title_th': 'ใบวางบิลรวม', 'title_en': 'Combined Billing Note'},
     'tax_invoice': {'title_th': 'ใบกำกับภาษี', 'title_en': 'Tax Invoice'},
+    'abb_tax_invoice': {'title_th': 'ใบกำกับภาษีอย่างย่อ', 'title_en': 'Abbreviated Tax Invoice'},
     'delivery_note': {'title_th': 'ใบส่งของ', 'title_en': 'Delivery Note'},
     'warehouse_issue': {'title_th': 'ใบเบิกของจากคลังสินค้า', 'title_en': 'Warehouse Issue / Pick List'},
     'receipt': {'title_th': 'ใบเสร็จรับเงิน', 'title_en': 'Receipt'},
+    'combined_receipt': {'title_th': 'ใบเสร็จรับเงินรวม', 'title_en': 'Combined Receipt'},
     'receipt_voucher': {'title_th': 'ใบสำคัญรับเงิน', 'title_en': 'Receipt Voucher'},
 }
 

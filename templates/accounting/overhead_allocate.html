@@ -49,7 +49,7 @@
             <tbody>
             {% for line in preview.lines %}
                 <tr>
-                    <td>{{ line.job_order.job_no }} — {{ line.job_order.description|default:line.job_order.product.name|default:'—' }}</td>
+                    <td>{{ line.job_order.job_no }} — {% firstof line.job_order.description line.job_order.product.name "—" %}</td>
                     <td class="text-end">{{ line.base_amount|currency }}</td>
                     <td class="text-end">{{ line.allocation_rate|floatformat:4 }}</td>
                     <td class="text-end fw-bold">{{ line.amount|currency }}</td>

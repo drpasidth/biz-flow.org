@@ -1,0 +1,450 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ invoice.inv_no }} — {{ doc_title_th }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --sheet-w: 190mm; --inner-w: 190mm; }
+        body { font-family: Tahoma, Arial, sans-serif; background: #f3f4f6; color: #111827; }
+        @page { size: A4 portrait; margin: 10mm; }
+        html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; height: auto; }
+        /* กรอบนอกกว้างเท่าพื้นที่พิมพ์และตัดส่วนเกินทิ้ง จึงไม่มีทางล้นไปสร้างหน้าใหม่ */
+        .sheet-fit {
+            width: var(--sheet-w);
+            max-width: 100%;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+        .sheet {
+            width: var(--inner-w);
+            transform-origin: top left;
+            background: #fff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 16px 18px;
+        }
+        .title {
+            color: {{ accent_color }};
+            font-size: 1.15rem;
+            font-weight: 800;
+            text-align: center;
+            margin: 0;
+        }
+        .sub { text-align: center; color: #6b7280; font-size: 12px; }
+        .meta { font-size: 12px; }
+        .meta td { padding: 2px 0; vertical-align: top; }
+        .meta .k { color: {{ accent_color }}; width: 42%; }
+        .items { width: 100%; font-size: 12px; margin-top: 10px; }
+        .items th {
+            background: {{ accent_color }};
+            color: #fff;
+            padding: 6px 8px;
+            font-weight: 600;
+        }
+        .items td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
+        .totals { width: 100%; font-size: 12px; margin-top: 8px; }
+        .totals td { padding: 3px 0; }
+        .grand { font-size: 14px; font-weight: 800; border-top: 2px solid {{ accent_color }}; }
+        .footer-note { font-size: 11px; color: #6b7280; margin-top: 10px; }
+        .sign { margin-top: 18px; text-align: center; font-size: 12px; }
+        .sign-line { border-top: 1px solid #cbd5e1; margin: 28px auto 6px; width: 70%; }
+        .paper-settings {
+            display: flex;
+            align-items: end;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 8px 10px;
+            background: #fff;
+            border: 1px solid #dbe3ea;
+            border-radius: 8px;
+        }
+        .paper-settings label { font-size: 11px; color: #475569; }
+        .paper-settings .form-control,
+        .paper-settings .form-select { min-width: 82px; height: 31px; font-size: 12px; }
+        .paper-warning { font-size: 11px; color: #b45309; }
+        /* กระดาษม้วน/สลิปแคบ: ยกเลิกความกว้างคอลัมน์แบบตายตัว และบีบระยะห่างลง */
+        .sheet.narrow { padding: 8px 10px; }
+        .sheet.narrow .title { font-size: 1rem; }
+        .sheet.narrow .items { font-size: 10px; }
+        .sheet.narrow .items th,
+        .sheet.narrow .items td { padding: 2px 3px; width: auto !important; }
+        .sheet.narrow .totals { font-size: 10px; }
+        .sheet.narrow .totals td { width: auto !important; }
+        .sheet.narrow .meta { font-size: 10px; }
+        .sheet.narrow .grand { font-size: 12px; }
+        .sheet.narrow .footer-note { font-size: 9px; }
+        .sheet.narrow .sign { margin-top: 8px; font-size: 10px; }
+        .sheet.narrow .sign-line { margin: 14px auto 4px; }
+        .sheet.narrow .doc-logo { max-height: 40px !important; }
+        .sheet.narrow .sign-images { min-height: 0 !important; }
+        .sheet.narrow .sign-images img { max-height: 34px !important; max-width: 60px !important; }
+        @media print {
+            .no-print { display: none !important; }
+            html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+            .container { padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
+            .sheet-fit {
+                width: var(--sheet-w) !important;
+                max-width: var(--sheet-w) !important;
+                margin: 0 !important;
+                overflow: hidden !important;
+            }
+            .sheet {
+                border: 0 !important;
+                border-radius: 0 !important;
+                width: var(--inner-w) !important;
+                max-width: none !important;
+                padding: 0 !important;
+            }
+            .sign { margin-top: 12px !important; }
+            .sign-line { margin-top: 20px !important; }
+            .sheet.narrow .sign { margin-top: 6px !important; }
+            .sheet.narrow .sign-line { margin-top: 12px !important; }
+            .sheet > *:last-child { margin-bottom: 0 !important; }
+            .items th { background: {{ accent_color }} !important; color: #fff !important; }
+            .items, .totals, .meta { break-inside: avoid; page-break-inside: avoid; }
+        }
+    </style>
+    {% include 'accounting/_print_lang_assets.html' %}
+</head>
+<body data-print-lang="th">
+<div class="container py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 no-print flex-wrap gap-2">
+        <a href="{{ back_url }}" class="btn btn-outline-secondary btn-sm">ย้อนกลับ</a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% include 'accounting/_print_lang_toolbar.html' %}
+            <div class="paper-settings">
+                <div>
+                    <label for="paperPreset" class="d-block">ขนาดกระดาษ</label>
+                    <select id="paperPreset" class="form-select form-select-sm">
+                        <option value="a4">A4</option>
+                        <option value="a5">A5</option>
+                        <option value="roll80">ม้วน 80 มม.</option>
+                        <option value="custom">กำหนดเอง</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="paperWidth" class="d-block">กว้าง (มม.)</label>
+                    <input id="paperWidth" class="form-control form-control-sm" type="number"
+                           min="40" max="300" step="1" value="210">
+                </div>
+                <div>
+                    <label for="paperHeight" class="d-block">ยาว (มม.)</label>
+                    <input id="paperHeight" class="form-control form-control-sm" type="number"
+                           min="50" max="1000" step="1" value="297">
+                </div>
+                <div>
+                    <label for="paperMargin" class="d-block">ขอบ (มม.)</label>
+                    <input id="paperMargin" class="form-control form-control-sm" type="number"
+                           min="0" max="30" step="1" value="10">
+                </div>
+                <div id="paperInfo" class="paper-warning" style="max-width:200px;"></div>
+            </div>
+            <button id="printButton" type="button" class="btn btn-primary btn-sm">พิมพ์ใบกำกับภาษีอย่างย่อ</button>
+        </div>
+    </div>
+
+    <div class="sheet-fit">
+    <div class="sheet">
+        <div class="text-center mb-2">
+            {% include "accounting/_doc_logo.html" %}
+            <div class="fw-bold">
+                <span class="lang-th">{{ company_print.name_th|default:company_settings.company_name }}</span>
+                <span class="lang-en">{{ company_print.name_en|default:company_settings.company_name }}</span>
+            </div>
+            <div class="small" style="white-space:pre-line;">
+                <span class="lang-th">{{ company_print.address_th|default:company_settings.address }}</span>
+                <span class="lang-en">{{ company_print.address_en|default:company_settings.address }}</span>
+            </div>
+            <div class="small">
+                <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span>
+                <span class="lang-en">Tax ID</span>
+                {{ company_settings.tax_id|default:'-' }}
+                {% if company_settings.phone %} · {{ company_settings.phone }}{% endif %}
+            </div>
+        </div>
+
+        <h1 class="title">
+            <span class="lang-th">{{ doc_title_th }}</span>
+            <span class="lang-en">{{ doc_title_en }}</span>
+        </h1>
+        <div class="sub">
+            <span class="lang-th">{{ doc_title_en }}</span>
+            <span class="lang-en">{{ doc_title_th }}</span>
+        </div>
+
+        <table class="meta w-100 mt-3">
+            <tr>
+                <td class="k"><span class="lang-th">เลขที่</span><span class="lang-en">No.</span></td>
+                <td class="fw-semibold">{{ invoice.inv_no }}</td>
+            </tr>
+            <tr>
+                <td class="k"><span class="lang-th">วันที่</span><span class="lang-en">Date</span></td>
+                <td>{{ invoice.idate|date:'d/m/Y' }}</td>
+            </tr>
+            <tr>
+                <td class="k"><span class="lang-th">ลูกค้า</span><span class="lang-en">Customer</span></td>
+                <td>{{ invoice.customer.name|default:'ลูกค้าทั่วไป' }}</td>
+            </tr>
+            {% if invoice.customer.tax_id %}
+            <tr>
+                <td class="k"><span class="lang-th">เลขผู้เสียภาษีลูกค้า</span><span class="lang-en">Buyer Tax ID</span></td>
+                <td>{{ invoice.customer.tax_id }}</td>
+            </tr>
+            {% endif %}
+        </table>
+
+        <table class="items">
+            <thead>
+                <tr>
+                    <th style="width:28px;">#</th>
+                    <th><span class="lang-th">รายการ</span><span class="lang-en">Item</span></th>
+                    <th class="text-end" style="width:56px;"><span class="lang-th">จำนวน</span><span class="lang-en">Qty</span></th>
+                    <th class="text-end" style="width:90px;"><span class="lang-th">เป็นเงิน</span><span class="lang-en">Amount</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td>{{ item.description }}</td>
+                    <td class="text-end">{% if item.qty %}{{ item.qty|floatformat:2 }}{% endif %}</td>
+                    <td class="text-end">{% if item.amount %}{{ item.amount|currency }}{% endif %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted">—</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <table class="totals">
+            <tr>
+                <td class="text-end pe-2"><span class="lang-th">มูลค่าสินค้า</span><span class="lang-en">Value</span></td>
+                <td class="text-end fw-semibold" style="width:100px;">{{ invoice.subtotal|currency }}</td>
+            </tr>
+            {% if invoice.discount %}
+            <tr>
+                <td class="text-end pe-2"><span class="lang-th">ส่วนลด</span><span class="lang-en">Discount</span></td>
+                <td class="text-end">{{ invoice.discount|currency }}</td>
+            </tr>
+            {% endif %}
+            <tr>
+                <td class="text-end pe-2"><span class="lang-th">ภาษีมูลค่าเพิ่ม {{ company_settings.vat_rate|default:'7.00' }}%</span><span class="lang-en">VAT</span></td>
+                <td class="text-end fw-semibold">{{ invoice.vat|currency }}</td>
+            </tr>
+            <tr class="grand">
+                <td class="text-end pe-2 pt-2"><span class="lang-th">รวมทั้งสิ้น</span><span class="lang-en">Total</span></td>
+                <td class="text-end pt-2">{{ invoice.total|currency }}</td>
+            </tr>
+        </table>
+
+        <div class="footer-note">
+            <div>({{ invoice.total|bahttext }})</div>
+            <div class="mt-1">
+                <span class="lang-th">เอกสารนี้เป็นใบกำกับภาษีอย่างย่อตามประมวลรัษฎากร</span>
+                <span class="lang-en">This is an abbreviated tax invoice.</span>
+            </div>
+            {% if invoice.note %}<div class="mt-1">{{ invoice.note }}</div>{% endif %}
+        </div>
+
+        <div class="sign">
+            {% if show_doc_signature or show_doc_stamp %}
+            <div class="sign-images d-flex justify-content-center align-items-end gap-3 mb-1" style="min-height:70px;">
+                {% if show_doc_signature and company_settings.signature_image %}
+                <img src="{{ company_settings.signature_image.url }}" alt="" style="max-height:55px;max-width:140px;">
+                {% endif %}
+                {% if show_doc_stamp and company_settings.stamp_image %}
+                <img src="{{ company_settings.stamp_image.url }}" alt="" style="max-height:70px;max-width:70px;">
+                {% endif %}
+            </div>
+            {% endif %}
+            <div class="sign-line"></div>
+            <div><span class="lang-th">ผู้ขาย / ผู้รับเงิน</span><span class="lang-en">Seller / Cashier</span></div>
+        </div>
+    </div>
+    </div>
+</div>
+<script>
+// ตั้งขนาดหน้ากระดาษจริงและย่อเอกสารให้จบภายในความยาวที่ผู้ใช้กำหนด
+(function () {
+    var STORAGE_KEY = 'abb_tax_invoice_paper';
+    var MM_TO_PX = 96 / 25.4;
+    var SAFETY = 0.98;
+    var presets = {
+        a4: { width: 210, height: 297, margin: 10 },
+        a5: { width: 148, height: 210, margin: 8 },
+        roll80: { width: 80, height: 200, margin: 4 }
+    };
+    var MIN_SCALE = 0.2;
+    var NARROW_MM = 110;
+    var sheet = document.querySelector('.sheet');
+    var sheetFit = document.querySelector('.sheet-fit');
+    var presetInput = document.getElementById('paperPreset');
+    var widthInput = document.getElementById('paperWidth');
+    var heightInput = document.getElementById('paperHeight');
+    var marginInput = document.getElementById('paperMargin');
+    var printButton = document.getElementById('printButton');
+    var paperInfo = document.getElementById('paperInfo');
+    var pageStyle = document.createElement('style');
+    pageStyle.id = 'customPaperPageStyle';
+    document.head.appendChild(pageStyle);
+
+    function numberInRange(input, fallback, min, max) {
+        var value = parseFloat(input.value);
+        if (!isFinite(value)) value = fallback;
+        return Math.min(max, Math.max(min, value));
+    }
+
+    function getPaper() {
+        var width = numberInRange(widthInput, 210, 40, 300);
+        var height = numberInRange(heightInput, 297, 50, 1000);
+        var margin = numberInRange(marginInput, 10, 0, 30);
+        margin = Math.min(margin, (width - 20) / 2, (height - 20) / 2);
+        return { preset: presetInput.value, width: width, height: height, margin: margin };
+    }
+
+    // แก้ค่าที่ผู้ใช้พิมพ์ให้อยู่ในช่วงเฉพาะตอนออกจากช่อง เพื่อไม่ให้ตัวเลขถูกเขียนทับระหว่างพิมพ์
+    function normalizeInputs() {
+        var paper = getPaper();
+        widthInput.value = paper.width;
+        heightInput.value = paper.height;
+        marginInput.value = paper.margin;
+    }
+
+    function savePaper(paper) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(paper)); } catch (e) {}
+    }
+
+    function applyPreset() {
+        var preset = presets[presetInput.value];
+        if (!preset) return;
+        widthInput.value = preset.width;
+        heightInput.value = preset.height;
+        marginInput.value = preset.margin;
+    }
+
+    function applyPaper() {
+        var paper = getPaper();
+        paper.printableWidth = Math.max(20, paper.width - (paper.margin * 2));
+        paper.printableHeight = Math.max(20, paper.height - (paper.margin * 2));
+
+        pageStyle.textContent = '@page { size: ' + paper.width + 'mm ' + paper.height +
+            'mm; margin: ' + paper.margin + 'mm; }';
+        // กรอบนอกกว้างเท่าพื้นที่พิมพ์เสมอ ส่วนกรอบในกว้างขึ้นตามอัตราย่อเพื่อให้เนื้อหาเต็มหน้า
+        setVar('--sheet-w', paper.printableWidth + 'mm');
+        setVar('--inner-w', paper.printableWidth + 'mm');
+        if (sheet) sheet.classList.toggle('narrow', paper.printableWidth < NARROW_MM);
+        savePaper(paper);
+        return paper;
+    }
+
+    function setVar(name, value) {
+        document.documentElement.style.setProperty(name, value);
+    }
+
+    function fitOnePage() {
+        if (!sheet || !sheetFit) return null;
+        var paper = applyPaper();
+        var heightLimit = paper.printableHeight * MM_TO_PX * SAFETY;
+        var scale = 1;
+        var naturalHeight = 0;
+
+        // ความกว้างที่เปลี่ยนทำให้การตัดบรรทัดเปลี่ยนตาม จึงวัดซ้ำจนอัตราย่อลงตัว
+        for (var i = 0; i < 5; i++) {
+            sheet.style.transform = 'none';
+            sheetFit.style.height = '';
+            setVar('--inner-w', (paper.printableWidth / scale) + 'mm');
+            naturalHeight = sheet.getBoundingClientRect().height;
+            var next = Math.min(1, heightLimit / naturalHeight);
+            if (Math.abs(next - scale) < 0.005) { scale = next; break; }
+            scale = next;
+        }
+
+        scale = Math.max(MIN_SCALE, scale);
+        setVar('--inner-w', (paper.printableWidth / scale) + 'mm');
+        naturalHeight = sheet.getBoundingClientRect().height;
+        if (scale >= 0.999) {
+            sheet.style.transform = 'none';
+            sheetFit.style.height = '';
+        } else {
+            // ใช้ transform ย่อ แล้วกำหนดความสูงกรอบนอกเท่าที่ย่อแล้ว กระดาษจึงไม่มีเนื้อหาเกินขอบ
+            sheet.style.transform = 'scale(' + scale.toFixed(4) + ')';
+            sheetFit.style.height = Math.ceil(naturalHeight * scale) + 'px';
+        }
+        paper.scale = scale;
+        return paper;
+    }
+
+    function updateInfo() {
+        if (!paperInfo) return;
+        var paper = fitOnePage();
+        if (!paper) return;
+        if (paper.scale <= MIN_SCALE) {
+            paperInfo.textContent = 'เนื้อหายาวเกินกระดาษ ' + paper.width + '×' + paper.height +
+                ' มม. มาก บางส่วนจะถูกตัด แนะนำเพิ่มความยาวกระดาษ';
+        } else if (paper.scale < 1) {
+            paperInfo.textContent = 'ย่อเนื้อหาเหลือ ' + Math.round(paper.scale * 100) +
+                '% เพื่อให้จบใน 1 หน้า — ในหน้าต่างพิมพ์ตั้งขอบกระดาษ (Margins) = None';
+        } else {
+            paperInfo.textContent = 'ในหน้าต่างพิมพ์ตั้งขอบกระดาษ (Margins) = None และมาตราส่วน 100%';
+        }
+    }
+
+    presetInput.addEventListener('change', function () {
+        applyPreset();
+        updateInfo();
+    });
+    var typingTimer = null;
+    [widthInput, heightInput, marginInput].forEach(function (input) {
+        input.addEventListener('input', function () {
+            presetInput.value = 'custom';
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(updateInfo, 500);
+        });
+        input.addEventListener('change', function () {
+            clearTimeout(typingTimer);
+            normalizeInputs();
+            updateInfo();
+        });
+    });
+    printButton.addEventListener('click', function () {
+        fitOnePage();
+        window.print();
+    });
+
+    try {
+        var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved && saved.width && saved.height) {
+            presetInput.value = saved.preset || 'custom';
+            widthInput.value = saved.width;
+            heightInput.value = saved.height;
+            marginInput.value = saved.margin;
+        }
+    } catch (e) {}
+
+    // รองรับกำหนดกระดาษจาก URL เช่น ?pw=80&ph=100&pm=4 สำหรับลิงก์พิมพ์จากจุดขาย
+    var query = new URLSearchParams(window.location.search);
+    if (query.get('pw') || query.get('ph') || query.get('pm')) {
+        if (query.get('pw')) widthInput.value = query.get('pw');
+        if (query.get('ph')) heightInput.value = query.get('ph');
+        if (query.get('pm')) marginInput.value = query.get('pm');
+        presetInput.value = 'custom';
+    }
+    updateInfo();
+
+    window.addEventListener('beforeprint', fitOnePage);
+    if (window.matchMedia) {
+        var mql = window.matchMedia('print');
+        var onChange = function (e) { if (e.matches) fitOnePage(); };
+        if (mql.addEventListener) mql.addEventListener('change', onChange);
+        else if (mql.addListener) mql.addListener(onChange);
+    }
+    {% if autoprint %}
+    window.addEventListener('load', function () { fitOnePage(); window.print(); });
+    {% endif %}
+})();
+</script>
+</body>
+</html>

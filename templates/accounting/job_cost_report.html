@@ -46,7 +46,7 @@
                 <option value="">ทุกงาน</option>
                 {% for job in jobs %}
                 <option value="{{ job.id }}" {% if job_filter == job.id|stringformat:'s' %}selected{% endif %}>
-                    {{ job.job_no }} — {{ job.description|default:job.product.name|default:'—' }}
+                    {{ job.job_no }} — {% firstof job.description job.product.name "—" %}
                 </option>
                 {% endfor %}
             </select>
@@ -141,7 +141,7 @@
             {% for row in rows %}
                 <tr>
                     <td>{{ row.job.job_no }}</td>
-                    <td>{{ row.job.description|default:row.job.product.name|default:'—' }}</td>
+                    <td>{% firstof row.job.description row.job.product.name "—" %}</td>
                     <td class="text-end">{{ row.material|currency }}</td>
                     <td class="text-end">{{ row.labor|currency }}</td>
                     <td class="text-end">{{ row.overhead|currency }}</td>

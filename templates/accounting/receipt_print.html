@@ -97,6 +97,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 {% endif %}
+{% if autoprint %}
+window.addEventListener('load', function(){ window.print(); });
+{% endif %}
 </script>
 </body>
 </html>

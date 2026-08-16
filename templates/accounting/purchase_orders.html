@@ -149,7 +149,7 @@
                 <select name="job_order_id" class="form-select">
                     <option value="">— ไม่ระบุงาน —</option>
                     {% for job in open_job_orders %}
-                    <option value="{{ job.id }}" {% if po_prefill and job.id == po_prefill.job_order_id %}selected{% endif %}>{{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}</option>
+                    <option value="{{ job.id }}" {% if po_prefill and job.id == po_prefill.job_order_id %}selected{% endif %}>{{ job.job_no }} — {% firstof job.description job.product.name "งานผลิต" %}</option>
                     {% endfor %}
                 </select>
                 <div class="form-text">เลือกงานที่เปิดอยู่ เพื่อผูกต้นทุนซื้อเข้าใบสั่งงาน</div>

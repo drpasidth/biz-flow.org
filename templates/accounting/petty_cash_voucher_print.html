@@ -1,0 +1,69 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <title>{{ voucher.voucher_no }} — {{ doc_title_th }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { font-family: Tahoma, Arial, sans-serif; background: #f3f4f6; color: #111; }
+        @page { size: A5 portrait; margin: 10mm; }
+        .sheet { max-width: 520px; margin: 0 auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px 20px; }
+        .title { color: {{ accent_color }}; font-size: 1.2rem; font-weight: 800; text-align: center; }
+        .meta td { padding: 3px 0; font-size: 13px; vertical-align: top; }
+        .meta .k { color: {{ accent_color }}; width: 38%; }
+        .amount { font-size: 1.35rem; font-weight: 800; color: {{ accent_color }}; }
+        .sign-box { border-top: 1px solid #cbd5e1; margin-top: 36px; padding-top: 6px; text-align: center; font-size: 12px; }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #fff; }
+            .sheet { border: 0; max-width: 100%; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+<div class="container py-3">
+    <div class="d-flex justify-content-between mb-3 no-print">
+        <a href="{{ back_url }}" class="btn btn-outline-secondary btn-sm">ย้อนกลับ</a>
+        <button onclick="window.print()" class="btn btn-primary btn-sm">พิมพ์</button>
+    </div>
+    <div class="sheet">
+        <div class="text-center mb-2">
+            {% if company_settings and company_settings.logo %}
+            <img src="{{ company_settings.logo.url }}" alt="" style="max-height:56px;">
+            {% endif %}
+            <div class="fw-bold">{{ company_settings.company_name|default:'' }}</div>
+            <div class="small text-muted" style="white-space:pre-line;">{{ company_settings.address|default:'' }}</div>
+        </div>
+        <h1 class="title">{{ doc_title_th }}</h1>
+        <div class="text-center small text-muted mb-3">{{ doc_title_en }}</div>
+        <table class="meta w-100">
+            <tr><td class="k">เลขที่</td><td class="fw-semibold">{{ voucher.voucher_no }}</td></tr>
+            <tr><td class="k">วันที่</td><td>{{ voucher.vdate|date:'d/m/Y' }}</td></tr>
+            <tr><td class="k">วงเงิน</td><td>{{ fund.name }}</td></tr>
+            <tr><td class="k">ผู้ขอเบิก</td><td>{{ voucher.requester_name }}</td></tr>
+            <tr><td class="k">รายการ</td><td>{{ voucher.description }}</td></tr>
+            <tr><td class="k">บัญชีค่าใช้จ่าย</td><td>{{ voucher.expense_account.code }} — {{ voucher.expense_account.name }}</td></tr>
+            <tr><td class="k">จำนวนเงิน</td><td class="amount">{{ voucher.amount|currency }}</td></tr>
+            <tr><td class="k">ตัวอักษร</td><td>({{ voucher.amount|bahttext }})</td></tr>
+            <tr>
+                <td class="k">หลักฐาน</td>
+                <td>
+                    {% if voucher.has_receipt %}มีใบเสร็จ/ใบรับรอง{% else %}ไม่มีใบเสร็จ{% endif %}
+                    {% if voucher.has_tax_invoice %} · มีใบกำกับภาษี{% endif %}
+                </td>
+            </tr>
+            {% if voucher.note %}
+            <tr><td class="k">หมายเหตุ</td><td>{{ voucher.note }}</td></tr>
+            {% endif %}
+        </table>
+        <div class="row mt-4">
+            <div class="col-4"><div class="sign-box">ผู้ขอเบิก<br>{{ voucher.requester_name }}</div></div>
+            <div class="col-4"><div class="sign-box">ผู้อนุมัติ<br>{{ voucher.approved_by_name|default:'&nbsp;' }}</div></div>
+            <div class="col-4"><div class="sign-box">ผู้จ่าย / ผู้ดูแล<br>{{ fund.custodian_name|default:'&nbsp;' }}</div></div>
+        </div>
+        <div class="small text-muted mt-3">เอกสารนี้เป็นใบสำคัญจ่ายเงินสดย่อย — ลงบัญชีตอนเบิกชดเชยคืนวงเงิน</div>
+    </div>
+</div>
+</body>
+</html>

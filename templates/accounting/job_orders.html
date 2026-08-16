@@ -44,7 +44,7 @@
                 <tr>
                     <td><span class="badge bg-primary">{{ job.job_no }}</span></td>
                     <td>{{ job.customer.name|default:'—' }}</td>
-                    <td>{{ job.product.name|default:job.description|default:'—' }}</td>
+                    <td>{% firstof job.product.name job.description "—" %}</td>
                     <td>
                         {% for row in job.employee_assignments.all %}
                             <span class="badge bg-light text-dark me-1">{{ row.employee.name }}</span>

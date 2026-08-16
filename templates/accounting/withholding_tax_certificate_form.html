@@ -8,11 +8,15 @@
         <div class="text-muted">ใบเสร็จ {{ receipt.rec_no }}{% if receipt.invoice %} | อ้างอิง {{ receipt.invoice.inv_no }}{% endif %}</div>
         {% elif purchase %}
         <div class="text-muted">ซื้อสินค้า {{ purchase.pur_no }} | {{ purchase.supplier.name }}</div>
+        {% elif payment_voucher %}
+        <div class="text-muted">ใบสำคัญจ่าย {{ payment_voucher.voucher_no }} | {% firstof payment_voucher.payee_name payment_voucher.supplier.name '—' %}</div>
         {% endif %}
     </div>
     <div class="d-flex gap-2">
         {% if section == 'purchases' %}
         <a href="{% tenant_url 'accounting:purchases' %}" class="btn btn-outline-secondary">ย้อนกลับ</a>
+        {% elif section == 'payment_vouchers' %}
+        <a href="{% tenant_url 'accounting:payment_vouchers' %}" class="btn btn-outline-secondary">ย้อนกลับ</a>
         {% else %}
         <a href="{% tenant_url 'accounting:sales_history' %}" class="btn btn-outline-secondary">ย้อนกลับ</a>
         {% endif %}
@@ -111,8 +115,22 @@
                     {{ form.payer_address }}
                     {% if form.payer_address.errors %}<div class="text-danger small mt-1">{{ form.payer_address.errors|striptags }}</div>{% endif %}
                 </div>
+                <div class="col-12">
+                    <label class="form-label">ผู้ถูกหักภาษี ณ ที่จ่าย — เลือกจากคู่ค้า</label>
+                    <select id="whtPayeeSupplierSelect" class="form-select">
+                        <option value="">— พิมพ์เอง / ไม่เลือกจากรายชื่อ —</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.id }}"
+                                {% if selected_supplier_id and selected_supplier_id == s.id %}selected{% endif %}>
+                            {{ s.code }} — {{ s.name }}{% if s.tax_id %} ({{ s.tax_id }}){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {{ suppliers_json|json_script:"wht-suppliers-data" }}
+                    <div class="form-text">เลือกคู่ค้าเพื่อเติมชื่อ/เลขผู้เสียภาษี/ที่อยู่อัตโนมัติ หรือเว้นว่างแล้วพิมพ์เองด้านล่าง</div>
+                </div>
                 <div class="col-md-6">
-                    <label class="form-label">ผู้ถูกหักภาษี ณ ที่จ่าย</label>
+                    <label class="form-label">ชื่อผู้ถูกหัก (พิมพ์เองได้)</label>
                     {{ form.payee_name }}
                     {% if form.payee_name.errors %}<div class="text-danger small mt-1">{{ form.payee_name.errors|striptags }}</div>{% endif %}
                 </div>
@@ -121,7 +139,12 @@
                     {{ form.payee_tax_id }}
                     {% if form.payee_tax_id.errors %}<div class="text-danger small mt-1">{{ form.payee_tax_id.errors|striptags }}</div>{% endif %}
                 </div>
-                <div class="col-12">
+                <div class="col-md-4">
+                    <label class="form-label">รหัสสาขาผู้ถูกหัก</label>
+                    {{ form.payee_branch_code }}
+                    {% if form.payee_branch_code.errors %}<div class="text-danger small mt-1">{{ form.payee_branch_code.errors|striptags }}</div>{% endif %}
+                </div>
+                <div class="col-md-8">
                     <label class="form-label">ที่อยู่ผู้ถูกหัก</label>
                     {{ form.payee_address }}
                     {% if form.payee_address.errors %}<div class="text-danger small mt-1">{{ form.payee_address.errors|striptags }}</div>{% endif %}
@@ -201,6 +224,9 @@
             </div>
             <div class="mt-4 d-flex gap-2">
                 <button type="submit" class="btn btn-success">บันทึกข้อมูล</button>
+                {% if section == 'payment_vouchers' %}
+                <button type="submit" name="save_and_print" value="1" class="btn btn-primary">บันทึกและพิมพ์</button>
+                {% endif %}
                 {% if certificate %}
                 <a href="{% tenant_url 'accounting:withholding_tax_certificate_print' certificate.id %}?download=1" class="btn btn-outline-primary" download>พิมพ์แบบฟอร์ม</a>
                 {% endif %}
@@ -262,6 +288,32 @@
     }
     if (dateInput) {
         dateInput.addEventListener('change', refreshSuggestedNo);
+    }
+
+    // ผู้ถูกหัก: เลือกจากคู่ค้า หรือพิมพ์เอง
+    const payeeSupplierSel = document.getElementById('whtPayeeSupplierSelect');
+    const payeeName = document.getElementById('id_payee_name');
+    const payeeTax = document.getElementById('id_payee_tax_id');
+    const payeeAddr = document.getElementById('id_payee_address');
+    const payeeBranch = document.getElementById('id_payee_branch_code');
+    const formType = document.getElementById('id_form_type');
+    let suppliersMap = {};
+    const suppliersEl = document.getElementById('wht-suppliers-data');
+    if (suppliersEl) {
+        try { suppliersMap = JSON.parse(suppliersEl.textContent) || {}; } catch (e) { suppliersMap = {}; }
+    }
+    if (payeeSupplierSel) {
+        payeeSupplierSel.addEventListener('change', function () {
+            const id = payeeSupplierSel.value;
+            if (!id) return;
+            const s = suppliersMap[id];
+            if (!s) return;
+            if (payeeName) payeeName.value = s.name || '';
+            if (payeeTax) payeeTax.value = s.tax_id || '';
+            if (payeeAddr) payeeAddr.value = s.address || '';
+            if (payeeBranch) payeeBranch.value = s.branch_code || '00000';
+            if (formType && s.form_type) formType.value = s.form_type;
+        });
     }
 })();
 </script>

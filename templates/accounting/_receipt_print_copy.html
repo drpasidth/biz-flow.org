@@ -66,15 +66,15 @@
                     <div class="col-4 small-label">
                         <span class="lang-th">ใบกำกับภาษี</span><span class="lang-en">Tax Invoice</span><span class="lang-both-only">ใบกำกับภาษี / Tax Invoice</span>
                     </div>
-                    <div class="col-8 small-value">{{ receipt.invoice.inv_no|default:receipt.note|default:'-' }}</div>
+                    <div class="col-8 small-value">{% if is_combined_receipt %}{{ invoice_nos }}{% else %}{{ receipt.invoice.inv_no|default:receipt.note|default:'-' }}{% endif %}</div>
                     <div class="col-4 small-label">
                         <span class="lang-th">ชื่อโครงการ</span><span class="lang-en">Project</span><span class="lang-both-only">ชื่อโครงการ / Project</span>
                     </div>
-                    <div class="col-8 small-value">{{ receipt.invoice.project_name|default:'—' }}</div>
+                    <div class="col-8 small-value">{{ receipt.invoice.project_name|default:receipt.project_name|default:'—' }}</div>
                     <div class="col-4 small-label">
                         <span class="lang-th">หมายเลขอ้างอิง</span><span class="lang-en">Reference No.</span><span class="lang-both-only">หมายเลขอ้างอิง / Reference No.</span>
                     </div>
-                    <div class="col-8 small-value">{{ receipt.invoice.reference_doc|default:'—' }}</div>
+                    <div class="col-8 small-value">{{ receipt.invoice.reference_doc|default:receipt.reference_doc|default:'—' }}</div>
                 </div>
             </div>
         </div>
@@ -102,7 +102,23 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% if receipt.invoice %}
+                    {% if is_combined_receipt and allocations %}
+                        {% for alloc in allocations %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>
+                                <span class="lang-th">รับชำระใบกำกับ {{ alloc.invoice.inv_no }} วันที่ {{ alloc.invoice.idate|date:'d/m/Y' }}</span>
+                                <span class="lang-en">Payment for invoice {{ alloc.invoice.inv_no }} ({{ alloc.invoice.idate|date:'d/m/Y' }})</span>
+                            </td>
+                            <td class="text-end">1.00</td>
+                            <td>
+                                <span class="lang-th">ใบ</span><span class="lang-en">Doc</span>
+                            </td>
+                            <td class="text-end">{{ alloc.amount|currency }}</td>
+                            <td class="text-end">{{ alloc.amount|currency }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% elif receipt.invoice %}
                         {% for item in receipt.invoice.items.all %}
                         <tr>
                             <td>{{ forloop.counter }}</td>
@@ -149,8 +165,9 @@
                         <td class="text-primary-soft text-end pe-3">
                             <span class="lang-th">รวมเป็นเงิน</span><span class="lang-en">Subtotal</span><span class="lang-both-only">รวมเป็นเงิน / Subtotal</span>
                         </td>
-                        <td class="text-end fw-semibold">{{ receipt.invoice.total|default:receipt.amount|currency }}</td>
+                        <td class="text-end fw-semibold">{% if is_combined_receipt %}{{ receipt.amount|currency }}{% else %}{{ receipt.invoice.total|default:receipt.amount|currency }}{% endif %}</td>
                     </tr>
+                    {% if not is_combined_receipt %}
                     <tr>
                         <td class="text-primary-soft text-end pe-3">
                             <span class="lang-th">ภาษีมูลค่าเพิ่ม {{ company_settings.vat_rate|default:'7.00' }}%</span>
@@ -165,6 +182,7 @@
                         </td>
                         <td class="text-end fw-semibold">{{ receipt.invoice.subtotal|default:receipt.amount|currency }}</td>
                     </tr>
+                    {% endif %}
                     {% if deposit_total > 0 %}
                     <tr>
                         <td class="text-primary-soft text-end pe-3">

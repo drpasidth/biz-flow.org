@@ -20,11 +20,33 @@
 </div>
 {% endif %}
 
+{% if stale_count %}
+<div class="alert alert-danger d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+    <div>
+        <strong>⚠️ ควร Post ด่วน</strong>
+        มีรายการในสมุดเสมือน <strong>{{ stale_count }}</strong> รายการ
+        ที่วันที่เอกสารเกิน <strong>{{ stale_days }}</strong> วันแล้ว
+        {% if oldest_stale_days %}
+        (เก่าสุดค้างมาแล้ว {{ oldest_stale_days }} วัน · วันที่เอกสารถึง {{ stale_cutoff|date:"d/m/Y" }} หรือเก่ากว่า)
+        {% endif %}
+        — กรุณา Post ลงสมุดรายวันทั่วไปเพื่อให้ยอดบัญชีเป็นปัจจุบัน
+    </div>
+    {% if can_post %}
+    <button type="button" class="btn btn-danger btn-sm flex-shrink-0" id="selectStaleBtn">
+        เลือกเฉพาะรายการเกิน {{ stale_days }} วัน
+    </button>
+    {% endif %}
+</div>
+{% endif %}
+
 <form method="post" id="bulkForm">
     {% csrf_token %}
     <div class="panel">
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <h3 class="mb-0">รอ Post {% if pending_count %}<span class="badge text-bg-warning">{{ pending_count }}</span>{% endif %}</h3>
+            <h3 class="mb-0">
+                รอ Post {% if pending_count %}<span class="badge text-bg-warning">{{ pending_count }}</span>{% endif %}
+                {% if stale_count %}<span class="badge text-bg-danger">เกิน {{ stale_days }} วัน: {{ stale_count }}</span>{% endif %}
+            </h3>
             <div class="d-flex gap-2 flex-wrap">
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="toggleSelectAll">เลือกทั้งหมด</button>
                 {% if can_post %}
@@ -57,15 +79,22 @@
                 </thead>
                 <tbody>
                     {% for j in rows %}
-                    <tr>
+                    <tr class="{% if j.is_stale %}table-danger{% endif %}" {% if j.is_stale %}data-stale="1"{% endif %}>
                         <td>
-                            <input type="checkbox" class="row-check" name="selected_ids" value="{{ j.id }}" form="bulkForm">
+                            <input type="checkbox" class="row-check{% if j.is_stale %} stale-check{% endif %}" name="selected_ids" value="{{ j.id }}" form="bulkForm">
                         </td>
                         <td>
                             <div class="fw-semibold">{{ j.entry_no }}</div>
                             <div class="small text-muted">{{ j.ref_type }}{% if j.ref_id %} #{{ j.ref_id }}{% endif %}</div>
                         </td>
-                        <td>{{ j.jdate|date:"d/m/Y" }}</td>
+                        <td>
+                            {{ j.jdate|date:"d/m/Y" }}
+                            {% if j.is_stale %}
+                            <div class="small text-danger fw-semibold">ค้าง {{ j.age_days }} วัน</div>
+                            {% elif j.age_days %}
+                            <div class="small text-muted">{{ j.age_days }} วัน</div>
+                            {% endif %}
+                        </td>
                         <td>
                             <div class="fw-semibold mb-1">{{ j.description }}</div>
                             <ul class="list-unstyled small mb-0">
@@ -208,6 +237,7 @@
 (function () {
   const checkAll = document.getElementById('checkAll');
   const toggleBtn = document.getElementById('toggleSelectAll');
+  const selectStaleBtn = document.getElementById('selectStaleBtn');
   const boxes = () => Array.from(document.querySelectorAll('.row-check'));
   function setAll(on) {
     boxes().forEach(b => { b.checked = on; });
@@ -217,6 +247,12 @@
   toggleBtn?.addEventListener('click', () => {
     const allOn = boxes().length && boxes().every(b => b.checked);
     setAll(!allOn);
+  });
+  selectStaleBtn?.addEventListener('click', () => {
+    boxes().forEach(b => { b.checked = b.classList.contains('stale-check'); });
+    if (checkAll) checkAll.checked = false;
+    const form = document.getElementById('bulkForm');
+    if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 })();
 </script>

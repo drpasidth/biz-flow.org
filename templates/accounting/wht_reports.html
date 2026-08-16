@@ -199,9 +199,13 @@
                                 <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
                                 {% if row.purchase_id %}
                                 <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">แก้ไข</a>
                                 {% endif %}
                                 {% elif row.purchase_id %}
                                 <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">ออกใบรับรอง</a>
                                 {% else %}
                                 <span class="text-muted small">—</span>
                                 {% endif %}
@@ -239,9 +243,13 @@
                                 <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
                                 {% if row.purchase_id %}
                                 <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">แก้ไข</a>
                                 {% endif %}
                                 {% elif row.purchase_id %}
                                 <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">ออกใบรับรอง</a>
                                 {% else %}
                                 <span class="text-muted small">—</span>
                                 {% endif %}
@@ -279,9 +287,13 @@
                                 <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
                                 {% if row.purchase_id %}
                                 <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">แก้ไข</a>
                                 {% endif %}
                                 {% elif row.purchase_id %}
                                 <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">ออกใบรับรอง</a>
                                 {% else %}
                                 <span class="text-muted small">—</span>
                                 {% endif %}
@@ -319,9 +331,13 @@
                                 <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:withholding_tax_certificate_print' row.certificate_id %}?inline=1" target="_blank" rel="noopener">🖨️ พิมพ์</a>
                                 {% if row.purchase_id %}
                                 <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">แก้ไข</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">แก้ไข</a>
                                 {% endif %}
                                 {% elif row.purchase_id %}
                                 <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:purchase_withholding_tax' row.purchase_id %}">ออกใบรับรอง</a>
+                                {% elif row.payment_voucher_id %}
+                                <a class="btn btn-sm btn-warning" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' row.payment_voucher_id %}">ออกใบรับรอง</a>
                                 {% else %}
                                 <span class="text-muted small">—</span>
                                 {% endif %}

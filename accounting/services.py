@@ -275,6 +275,18 @@ def copy_related_attachments_to_journal(journal):
                 original_name=payment.purchase.payment_proof_name or Path(payment.purchase.payment_proof.name).name,
                 content_type=payment.purchase.payment_proof_content_type or '',
             )
+    if ref_type == 'payment_voucher' and ref_id:
+        from .models import PaymentVoucherPayment
+        settlement = PaymentVoucherPayment.objects.filter(
+            tenant_id=journal.tenant_id, pay_no=ref_id,
+        ).first()
+        if settlement and settlement.attachment:
+            copied += _attach_filefield_to_journal(
+                journal,
+                settlement.attachment,
+                original_name=settlement.attachment_name or Path(settlement.attachment.name).name,
+                content_type='',
+            )
     return copied
 
 

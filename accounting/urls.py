@@ -9,6 +9,10 @@ from . import audit_trail_views
 from . import package_renewal_views
 from . import package_payment_views
 from . import contact_views
+from . import combined_docs_views
+from . import installment_views
+from . import petty_cash_views
+from . import payment_voucher_views
 
 app_name = 'accounting'
 
@@ -75,6 +79,8 @@ urlpatterns = [
     path('sales/online/checkout/', views.online_checkout_view),
     path('sales/online/payment/<int:order_id>/', views.online_payment_view),
     path('sales/receivables/', views.sales_receivables_view, name='sales_receivables'),
+    path('sales/installments/', installment_views.installment_plans_view, name='installment_plans'),
+    path('sales/installments/<int:plan_id>/', installment_views.installment_plan_detail_view, name='installment_plan_detail'),
     path('sales/history/', views.sales_history_view, name='sales_history'),
     path('sales/history/<int:invoice_id>/edit/', views.edit_invoice_view, name='edit_invoice'),
     path('sales/history/receipt/<int:receipt_id>/edit/', views.edit_receipt_view, name='edit_receipt'),
@@ -82,7 +88,9 @@ urlpatterns = [
     path('sales/history/<int:certificate_id>/withholding-tax/print/', views.withholding_tax_certificate_print_view, name='withholding_tax_certificate_print'),
     path('withholding-tax/next-no/', views.wht_next_certificate_no_view, name='wht_next_certificate_no'),
     path('sales/history/<int:invoice_id>/invoice-print/', views.invoice_print_view, name='invoice_print'),
+    path('sales/history/<int:invoice_id>/abb-tax-invoice/', views.abb_tax_invoice_print_view, name='abb_tax_invoice_print'),
     path('sales/history/<int:invoice_id>/billing-note/', views.billing_note_print_view, name='billing_note_print'),
+    path('sales/receivables/combined-billing-note/<int:note_id>/print/', combined_docs_views.combined_billing_note_print_view, name='combined_billing_note_print'),
     path('sales/history/<int:invoice_id>/delivery-note/', views.delivery_note_print_view, name='delivery_note_print'),
     path('sales/history/<int:invoice_id>/warehouse-issue/', views.warehouse_issue_print_view, name='warehouse_issue_print'),
     path('sales/history/<int:receipt_id>/receipt-print/', views.receipt_print_view, name='receipt_print'),
@@ -106,6 +114,15 @@ urlpatterns = [
     path('customer-deposits/<int:deposit_id>/print/', views.customer_deposit_print_view, name='customer_deposit_print'),
     path('vendor-deposits/', views.vendor_deposits_view, name='vendor_deposits'),
     path('vendor-deposits/<int:deposit_id>/print/', views.vendor_deposit_print_view, name='vendor_deposit_print'),
+    path('petty-cash/', petty_cash_views.petty_cash_view, name='petty_cash'),
+    path('petty-cash/vouchers/<int:voucher_id>/print/', petty_cash_views.petty_cash_voucher_print_view, name='petty_cash_voucher_print'),
+    path('payment-vouchers/', payment_voucher_views.payment_vouchers_view, name='payment_vouchers'),
+    path('payment-vouchers/<int:voucher_id>/print/', payment_voucher_views.payment_voucher_print_view, name='payment_voucher_print'),
+    path(
+        'payment-vouchers/<int:voucher_id>/withholding-tax/',
+        payment_voucher_views.payment_voucher_withholding_tax_view,
+        name='payment_voucher_withholding_tax',
+    ),
     path('reports/', views.reports_view, name='reports'),
     path('reports/xbrl/', views.dbd_xbrl_view, name='dbd_xbrl'),
     path('reports/xbrl/dbd-xbrl.zip', views.export_dbd_xbrl_zip_view, name='export_dbd_xbrl_zip'),

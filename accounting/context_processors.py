@@ -109,12 +109,20 @@ def fiscal_year(request):
         company_setting and getattr(company_setting, 'virtual_journal_enabled', False)
     )
     virtual_journal_pending = 0
+    virtual_journal_stale = 0
     if tenant:
         try:
+            from datetime import timedelta
+            from django.utils import timezone
             from .models import Journal
-            virtual_journal_pending = Journal.objects.filter(tenant=tenant, is_posted=False).count()
+            pending_qs = Journal.objects.filter(tenant=tenant, is_posted=False)
+            virtual_journal_pending = pending_qs.count()
+            # เตือนเมื่อวันที่เอกสาร (jdate) ค้างในสมุดเสมือนเกิน 10 วัน
+            stale_cutoff = timezone.localdate() - timedelta(days=10)
+            virtual_journal_stale = pending_qs.filter(jdate__lte=stale_cutoff).count()
         except (ProgrammingError, Exception):
             virtual_journal_pending = 0
+            virtual_journal_stale = 0
     show_virtual_journals_nav = bool(nav_can.get('virtual_journals'))
     return {
         'current_tenant': tenant,
@@ -141,6 +149,7 @@ def fiscal_year(request):
         'ecommerce_inbox_unread': ecommerce_inbox_unread,
         'virtual_journal_enabled': virtual_journal_enabled,
         'virtual_journal_pending': virtual_journal_pending,
+        'virtual_journal_stale': virtual_journal_stale,
         'show_virtual_journals_nav': show_virtual_journals_nav,
         'tenant_pending_payment': pending_payment,
     }

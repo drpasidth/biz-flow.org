@@ -280,7 +280,7 @@
                     <div class="node"><strong>ผังบัญชี</strong><span>COA · ยอดยกมา · Mapping งบ</span></div>
                     <div class="node"><strong>ลูกค้า / คู่ค้า</strong><span>เลขผู้เสียภาษี · สาขา · บัญชีโอน</span></div>
                     <div class="node stock"><strong>สินค้า / คลัง</strong><span>สินค้า · บริการ · หน่วย · คลัง</span></div>
-                    <div class="node"><strong>ผู้ใช้ / สิทธิ์</strong><span>เมนู · แพ็กเกจ · Admin</span></div>
+                    <div class="node"><strong>ผู้ใช้ / สิทธิ์ CRUD</strong><span>ดู · สร้าง · แก้ · ลบ รายฟีเจอร์</span></div>
                 </div>
             </div>
 
@@ -288,15 +288,17 @@
                 <div class="layer-label">2<br>เอกสาร<br>ธุรกิจ</div>
                 <div class="layer-body">
                     <div class="node sales"><strong>ใบเสนอราคา</strong><span>→ แปลงเป็นใบกำกับ</span></div>
-                    <div class="node sales"><strong>ใบขาย / ใบกำกับ</strong><span>ตัดสต็อก · สร้าง Journal</span></div>
+                    <div class="node sales"><strong>ใบขาย / กำกับ / อย่างย่อ</strong><span>ตัดสต็อก · สร้าง Journal</span></div>
+                    <div class="node sales"><strong>วางบิลรวม · เสร็จรวม · งวด</strong><span>รวมหลายใบ · เรียกเก็บเป็นงวด</span></div>
                     <div class="node sales"><strong>ใบเสร็จ / รับชำระ</strong><span>ปิดลูกหนี้ · WHT</span></div>
                     <div class="node sales"><strong>เครดิต / เดบิตโน้ต</strong><span>ปรับยอด · VAT ขาย</span></div>
                     <div class="node sales"><strong>Ecommerce</strong><span>ออเดอร์ → อนุมัติเป็นขาย</span></div>
                     <div class="node buy"><strong>ใบสั่งซื้อ / จ้าง / บริการ</strong><span>เอกสารสั่งของ</span></div>
                     <div class="node buy"><strong>รับสินค้า + ใบกำกับ</strong><span>เข้าคลัง · ลงบัญชีซื้อ</span></div>
-                    <div class="node buy"><strong>จ่ายชำระ / ใบสำคัญ</strong><span>ปิดเจ้าหนี้ · WHT ซื้อ</span></div>
+                    <div class="node buy"><strong>จ่ายชำระ / ใบสำคัญจ่าย</strong><span>ปิดเจ้าหนี้ · ค่าใช้จ่าย · WHT</span></div>
+                    <div class="node buy"><strong>เงินสดย่อย</strong><span>Imprest · เบิกชดเชย · รายงาน</span></div>
                     <div class="node"><strong>เงินเดือน</strong><span>ค่าจ้าง · สปส. · ภ.ง.ด.1</span></div>
-                    <div class="node"><strong>Job Costing</strong><span>ต้นทุนงาน · (เปิด GL ได้)</span></div>
+                    <div class="node"><strong>Job Costing</strong><span>ต้นทุนงาน · PV / PO</span></div>
                 </div>
             </div>
 
@@ -305,7 +307,7 @@
                 <div class="layer-body">
                     <div class="node hub gl">
                         <strong>บัญชีเสมือน (VJ) → Post → สมุดจริง (JV)</strong>
-                        <span>บัญชีเสมือนเป็น staging ก่อนลงสมุดจริง · รวมรายการจากเอกสารขาย ซื้อ รับจ่าย เงินเดือน ค่าไฟฟ้า และบันทึกมือ · บังคับเดบิต = เครดิต · รายการโพสต์แล้วใช้ Reverse Entry แทนการลบ</span>
+                        <span>บัญชีเสมือนเป็น staging ก่อนลงสมุดจริง · เตือนรายการค้างเกิน 10 วัน · รวมรายการจากเอกสารขาย ซื้อ รับจ่าย ใบสำคัญจ่าย เงินสดย่อย เงินเดือน ค่าไฟฟ้า และบันทึกมือ · บังคับเดบิต = เครดิต · รายการโพสต์แล้วใช้ Reverse Entry แทนการลบ</span>
                     </div>
                     <div class="node gl"><strong>บัญชีเสมือน</strong><span>ตรวจทานก่อน Post · แก้/ลบได้จนกว่าจะลงสมุดจริง</span></div>
                     <div class="node gl"><strong>บัญชีแยกประเภท</strong><span>ยอดสะสมทุกบัญชีหลัง Post</span></div>

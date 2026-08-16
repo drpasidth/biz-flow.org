@@ -310,20 +310,120 @@ def record_purchase_job_costs(tenant, purchase, job_order, product_subtotal, ser
         )
 
 
+def payment_voucher_job_cost_amount(voucher):
+    """ยอดต้นทุนเข้างานจากใบสำคัญจ่าย (ใช้มูลค่าก่อน VAT ถ้ามี)"""
+    from decimal import Decimal
+    sub = Decimal(str(getattr(voucher, 'subtotal', 0) or 0)).quantize(Decimal('0.01'))
+    if sub > 0:
+        return sub
+    return Decimal(str(getattr(voucher, 'total_amount', 0) or 0)).quantize(Decimal('0.01'))
+
+
+def clear_payment_voucher_job_costs(tenant, voucher):
+    """ลบต้นทุนงานที่ผูกกับใบสำคัญจ่ายนี้"""
+    if not voucher or not voucher.voucher_no:
+        return 0
+    from .models import JobCost
+    deleted, _ = JobCost.objects.filter(
+        tenant=tenant,
+        ref_type='payment_voucher',
+        ref_id=voucher.voucher_no,
+    ).delete()
+    return deleted
+
+
+def sync_payment_voucher_job_cost(tenant, voucher, journal=None):
+    """
+    บันทึก/อัปเดตต้นทุนเข้าใบสั่งงานจากใบสำคัญจ่าย (ค่าใช้จ่าย)
+    — เหมือนใบซื้อที่เลือกงานแล้วบันทึก JobCost
+    กรณีจ่ายเจ้าหนี้ (ap) ไม่บันทึกซ้ำ เพราะต้นทุนถูกบันทึกตอนใบซื้อแล้ว
+    """
+    if not voucher:
+        return None
+    # เคลียร์ของเดิมก่อน แล้วสร้างใหม่ตามสถานะปัจจุบัน
+    clear_payment_voucher_job_costs(tenant, voucher)
+
+    if voucher.status == 'void':
+        return None
+    if voucher.kind != 'expense':
+        return None
+    job_order = getattr(voucher, 'job_order', None)
+    if not job_order:
+        return None
+
+    amount = payment_voucher_job_cost_amount(voucher)
+    if amount <= 0:
+        return None
+
+    payee = (voucher.payee_name or '').strip()
+    if not payee and getattr(voucher, 'supplier_id', None):
+        payee = getattr(voucher.supplier, 'name', '') or ''
+    payee_suffix = f' — {payee}' if payee else ''
+    desc = (voucher.description or 'ค่าใช้จ่าย').strip()
+    description = f'ใบสำคัญจ่าย {voucher.voucher_no}: {desc}{payee_suffix}'[:255]
+
+    if journal is None:
+        # ใช้ journal จากรายการจ่ายล่าสุด (ถ้ามี)
+        last_pay = (
+            voucher.settlements.filter(is_void=False, journal__isnull=False)
+            .order_by('-pdate', '-id')
+            .select_related('journal')
+            .first()
+        )
+        if last_pay:
+            journal = last_pay.journal
+
+    return record_job_cost(
+        tenant,
+        job_order,
+        'other',
+        voucher.vdate,
+        amount,
+        description=description,
+        ref_type='payment_voucher',
+        ref_id=voucher.voucher_no,
+        journal=journal,
+    )
+
+
+def attach_payment_voucher_journal_to_job_cost(tenant, voucher, journal):
+    """ผูก journal จากรายการจ่ายเข้า JobCost ของใบสำคัญ (ถ้ามี)"""
+    if not voucher or not journal:
+        return
+    from .models import JobCost
+    JobCost.objects.filter(
+        tenant=tenant,
+        ref_type='payment_voucher',
+        ref_id=voucher.voucher_no,
+        journal__isnull=True,
+    ).update(journal=journal)
+
+
 def attach_purchase_suppliers_to_costs(tenant, costs):
-    """Annotate JobCost rows with supplier_name when linked to a purchase."""
+    """Annotate JobCost rows with supplier_name when linked to a purchase or payment voucher."""
     cost_list = list(costs)
     pur_nos = {c.ref_id for c in cost_list if c.ref_type == 'purchase' and c.ref_id}
+    pv_nos = {c.ref_id for c in cost_list if c.ref_type == 'payment_voucher' and c.ref_id}
     supplier_by_pur = {}
+    supplier_by_pv = {}
     if pur_nos:
         for pur_no, name in (
             Purchase.objects.filter(tenant=tenant, pur_no__in=pur_nos)
             .values_list('pur_no', 'supplier__name')
         ):
             supplier_by_pur[pur_no] = name or ''
+    if pv_nos:
+        from .models import PaymentVoucher
+        for vno, payee, sname in (
+            PaymentVoucher.objects.filter(tenant=tenant, voucher_no__in=pv_nos)
+            .values_list('voucher_no', 'payee_name', 'supplier__name')
+        ):
+            supplier_by_pv[vno] = (payee or sname or '')
     for cost in cost_list:
         if cost.ref_type == 'purchase' and cost.ref_id:
             cost.supplier_name = supplier_by_pur.get(cost.ref_id, '')
+        elif cost.ref_type == 'payment_voucher' and cost.ref_id:
+            cost.supplier_name = supplier_by_pv.get(cost.ref_id, '')
         else:
             cost.supplier_name = ''
     return cost_list

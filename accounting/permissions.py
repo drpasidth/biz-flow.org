@@ -24,6 +24,8 @@ FEATURES = [
     ('payments', 'รับ-จ่ายชำระ', 'finance'),
     ('customer_deposits', 'เงินมัดจำลูกค้า', 'finance'),
     ('vendor_deposits', 'จ่ายเงินมัดจำ', 'finance'),
+    ('petty_cash', 'เงินสดย่อย', 'finance'),
+    ('payment_vouchers', 'ใบสำคัญจ่าย', 'finance'),
     ('payroll', 'ค่าจ้าง', 'finance'),
     ('finance_hub', 'ศูนย์การเงินและภาษี', 'finance'),
     ('tax_reports', 'รายงานภาษีซื้อ-ขาย', 'finance'),
@@ -48,7 +50,7 @@ DEFAULT_PACKAGE_FEATURES = {
         'journals', 'virtual_journals', 'auto_journal', 'ai_assistant', 'contacts', 'inventory', 'inventory_reports',
         'sales', 'purchases', 'electricity_bills', 'payments', 'customer_deposits',
         'ecommerce',
-        'vendor_deposits', 'payroll', 'finance_hub', 'tax_reports', 'wht_reports', 'audit_trail',
+        'vendor_deposits', 'petty_cash', 'payment_vouchers', 'payroll', 'finance_hub', 'tax_reports', 'wht_reports', 'audit_trail',
         'reports', 'dbd_xbrl', 'business_analysis',
     ],
     'enterprise': sorted(FEATURE_KEYS),
@@ -108,6 +110,8 @@ URL_FEATURE_MAP = {
     'accounting:online_checkout': 'ecommerce',
     'accounting:online_payment': 'ecommerce',
     'accounting:sales_receivables': 'sales',
+    'accounting:installment_plans': 'sales',
+    'accounting:installment_plan_detail': 'sales',
     'accounting:sales_history': 'sales',
     'accounting:edit_invoice': 'sales',
     'accounting:edit_receipt': 'sales',
@@ -115,7 +119,9 @@ URL_FEATURE_MAP = {
     'accounting:withholding_tax_certificate_print': ('sales', 'purchases', 'wht_reports'),
     'accounting:wht_next_certificate_no': ('sales', 'purchases', 'wht_reports'),
     'accounting:invoice_print': 'sales',
+    'accounting:abb_tax_invoice_print': 'sales',
     'accounting:billing_note_print': 'sales',
+    'accounting:combined_billing_note_print': 'sales',
     'accounting:delivery_note_print': 'sales',
     'accounting:warehouse_issue_print': 'sales',
     'accounting:receipt_print': 'sales',
@@ -143,6 +149,11 @@ URL_FEATURE_MAP = {
     'accounting:customer_deposit_print': 'customer_deposits',
     'accounting:vendor_deposits': 'vendor_deposits',
     'accounting:vendor_deposit_print': 'vendor_deposits',
+    'accounting:petty_cash': 'petty_cash',
+    'accounting:petty_cash_voucher_print': 'petty_cash',
+    'accounting:payment_vouchers': 'payment_vouchers',
+    'accounting:payment_voucher_print': 'payment_vouchers',
+    'accounting:payment_voucher_withholding_tax': 'payment_vouchers',
     'accounting:payroll': 'payroll',
     'accounting:payroll_slip_print': 'payroll',
     'accounting:finance_hub': 'finance_hub',
@@ -243,6 +254,7 @@ NAV_FEATURE_MAP = {
     'ecommerce_inbox': 'ecommerce',
     'ecommerce_sales_report': 'ecommerce',
     'sales_receivables': 'sales',
+    'installment_plans': 'sales',
     'quotations': 'sales',
     'sales_history': 'sales',
     'credit_debit_notes': 'sales',
@@ -257,6 +269,8 @@ NAV_FEATURE_MAP = {
     'payments': 'payments',
     'customer_deposits': 'customer_deposits',
     'vendor_deposits': 'vendor_deposits',
+    'petty_cash': 'petty_cash',
+    'payment_vouchers': 'payment_vouchers',
     'payroll': 'payroll',
     'wht_reports': 'wht_reports',
     'audit_trail': 'audit_trail',
@@ -379,7 +393,8 @@ def load_user_permissions(user, tenant):
         provision_user_package_permissions(tenant, user, overwrite_empty=True)
 
     cached = cache.get(_cache_key(user.pk, tenant.pk))
-    if cached is not None:
+    # แคชที่ยังไม่มีฟีเจอร์ใหม่ของแพ็กเกจ (เช่นเพิ่งเพิ่มฟีเจอร์) ต้องคำนวณใหม่ทันที
+    if cached is not None and not (set(package_features) - set(cached)):
         return {key: perms for key, perms in cached.items() if key in package_features}
 
     rows = UserFeaturePermission.objects.filter(tenant=tenant, user=user)

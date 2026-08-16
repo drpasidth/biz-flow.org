@@ -18,7 +18,7 @@
     <div class="alert alert-light border mb-4">
         <div class="row g-2 small">
             <div class="col-md-4"><strong>ใบกำกับภาษี:</strong> {{ invoice.inv_no }}</div>
-            <div class="col-md-4"><strong>ลูกค้า:</strong> {{ receipt.customer.name|default:invoice.customer.name }}</div>
+            <div class="col-md-4"><strong>ลูกค้า:</strong> {% firstof receipt.customer.name invoice.customer.name "—" %}</div>
             <div class="col-md-4"><strong>ยอดใบกำกับ:</strong> {{ invoice.total|currency }}</div>
         </div>
     </div>

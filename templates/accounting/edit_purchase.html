@@ -120,7 +120,7 @@
                                 <option value="">— ไม่ระบุงาน —</option>
                                 {% for job in open_job_orders %}
                                 <option value="{{ job.id }}" {% if purchase.job_order_id == job.id %}selected{% endif %}>
-                                    {{ job.job_no }} — {{ job.description|default:job.product.name|default:'งานผลิต' }}
+                                    {{ job.job_no }} — {% firstof job.description job.product.name "งานผลิต" %}
                                 </option>
                                 {% endfor %}
                             </select>

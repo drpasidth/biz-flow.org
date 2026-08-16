@@ -1,0 +1,1152 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block extra_head %}
+<style>
+.js-sortable-table th.js-sort {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+.js-sortable-table th.js-sort:hover {
+    color: #0d6efd;
+}
+.js-sortable-table th.js-sort::after {
+    content: ' ⇅';
+    opacity: 0.35;
+    font-size: 0.75em;
+}
+.js-sortable-table th.js-sort.sort-asc::after {
+    content: ' ▲';
+    opacity: 1;
+}
+.js-sortable-table th.js-sort.sort-desc::after {
+    content: ' ▼';
+    opacity: 1;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">ใบสำคัญจ่าย</h1>
+        <small class="text-muted">จ่ายจากบัญชีเงินสด/ธนาคารใดก็ได้ · รองรับทยอยจ่ายเจ้าหนี้พร้อมประวัติ</small>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#createExpenseModal">+ จ่ายค่าใช้จ่าย</button>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createApModal">+ จ่ายเจ้าหนี้</button>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">ยอดรอจ่าย / ค้างจ่าย</div>
+            <div class="fs-4 fw-bold text-warning">{{ open_total|currency }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">จ่ายแล้วเดือนนี้</div>
+            <div class="fs-4 fw-bold text-success">{{ paid_month|currency }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">ใบสำคัญทั้งหมด</div>
+            <div class="fs-4 fw-bold">{{ vouchers|length }}</div>
+            <div class="small text-muted">แสดงล่าสุดสูงสุด 200 ใบ</div>
+        </div>
+    </div>
+</div>
+
+<div class="alert alert-info small">
+    <strong>ต่างจากเงินสดย่อย:</strong>
+    ใบสำคัญจ่ายนี้จ่ายจากบัญชีเงินสด/ธนาคารที่เลือก และ<strong>ลงบัญชีทันทีทุกครั้งที่จ่าย</strong>
+    (Dr ค่าใช้จ่ายหรือเจ้าหนี้ / Cr เงินสด-ธนาคาร) ·
+    กรณีเจ้าหนี้สามารถทยอยจ่ายเป็นเงินสดหรือโอนได้ — ประวัติการจ่ายจะถูกเก็บไว้ทุกงวด
+</div>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabVouchers" type="button">ใบสำคัญ</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabHistory" type="button">ประวัติการจ่าย</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAp" type="button">รอจ่ายเจ้าหนี้ <span class="badge text-bg-secondary">{{ open_purchases|length }}</span></button></li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="tabVouchers">
+        <div class="panel">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 js-sortable-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="js-sort" data-sort-key="no" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">เลขที่</th>
+                            <th class="js-sort" data-sort-key="date" data-sort-type="date" role="button" title="คลิกเพื่อเรียง">วันที่</th>
+                            <th class="js-sort" data-sort-key="kind" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">ประเภท</th>
+                            <th class="js-sort" data-sort-key="payee" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">ผู้รับ / รายการ</th>
+                            <th class="js-sort text-end" data-sort-key="total" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">ยอดทั้งสิ้น</th>
+                            <th class="js-sort text-end" data-sort-key="paid" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">จ่ายแล้ว</th>
+                            <th class="js-sort text-end" data-sort-key="balance" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">คงเหลือ</th>
+                            <th class="js-sort" data-sort-key="status" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">สถานะ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in vouchers %}
+                        <tr data-sort-no="{{ v.voucher_no }}"
+                            data-sort-date="{{ v.vdate|date:'Y-m-d' }}"
+                            data-sort-kind="{{ v.kind }}"
+                            data-sort-payee="{% firstof v.payee_name v.supplier.name '' %} {{ v.description }}"
+                            data-sort-total="{{ v.total_amount }}"
+                            data-sort-paid="{{ v.paid_amount }}"
+                            data-sort-balance="{{ v.balance }}"
+                            data-sort-status="{{ v.status }}">
+                            <td class="fw-semibold">{{ v.voucher_no }}</td>
+                            <td>{{ v.vdate|date:'d/m/Y' }}</td>
+                            <td>
+                                {% if v.kind == 'ap' %}
+                                <span class="badge text-bg-primary">เจ้าหนี้</span>
+                                {% else %}
+                                <span class="badge text-bg-secondary">ค่าใช้จ่าย</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div>{% firstof v.payee_name v.supplier.name '—' %}</div>
+                                <div class="small text-muted">{{ v.description }}</div>
+                                {% if v.job_order %}
+                                <div class="small">
+                                    <a href="{% tenant_url 'accounting:job_order_detail' v.job_order_id %}" class="badge text-bg-warning text-decoration-none">{{ v.job_order.job_no }}</a>
+                                </div>
+                                {% endif %}
+                                {% if v.purchase %}<div class="small">อ้างอิง {{ v.purchase.pur_no }}</div>{% endif %}
+                                {% if v.kind == 'expense' %}
+                                  {% if v.vat > 0 or v.withholding_tax > 0 %}
+                                <div class="small">
+                                    {% if v.vat > 0 %}<span class="badge text-bg-info">VAT {{ v.vat }}</span>{% endif %}
+                                    {% if v.withholding_tax > 0 %}<span class="badge text-bg-warning text-dark">หัก ณ ที่จ่าย {{ v.withholding_tax }}</span>{% endif %}
+                                </div>
+                                  {% endif %}
+                                {% endif %}
+                            </td>
+                            <td class="text-end">{{ v.total_amount|currency }}</td>
+                            <td class="text-end text-success">{{ v.paid_amount|currency }}</td>
+                            <td class="text-end {% if v.balance > 0 %}text-warning fw-semibold{% endif %}">{{ v.balance|currency }}</td>
+                            <td>
+                                {% if v.status == 'paid' %}<span class="badge text-bg-success">จ่ายครบ</span>
+                                {% elif v.status == 'partial' %}<span class="badge text-bg-warning text-dark">จ่ายบางส่วน</span>
+                                {% elif v.status == 'void' %}<span class="badge text-bg-dark">ยกเลิก</span>
+                                {% else %}<span class="badge text-bg-light text-dark border">รอจ่าย</span>{% endif %}
+                            </td>
+                            <td class="text-nowrap">
+                                <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:payment_voucher_print' v.id %}" target="_blank">พิมพ์</a>
+                                {% if v.can_print_wht %}
+                                  {% if v.has_wht_certificate %}
+                                <a class="btn btn-warning btn-sm" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' v.id %}">ใบหัก ณ ที่จ่าย</a>
+                                  {% else %}
+                                <a class="btn btn-outline-warning btn-sm" href="{% tenant_url 'accounting:payment_voucher_withholding_tax' v.id %}">ออกใบหัก ณ ที่จ่าย</a>
+                                  {% endif %}
+                                {% endif %}
+                                {% if v.can_edit %}
+                                <button type="button" class="btn btn-outline-primary btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#editVoucherModal"
+                                        data-voucher-id="{{ v.id }}"
+                                        data-voucher-no="{{ v.voucher_no }}"
+                                        data-kind="{{ v.kind }}"
+                                        data-can-edit-amounts="{% if v.can_edit_amounts %}1{% else %}0{% endif %}"
+                                        data-vdate="{{ v.vdate|date:'Y-m-d' }}"
+                                        data-description="{{ v.description }}"
+                                        data-payee="{{ v.payee_name }}"
+                                        data-supplier-id="{{ v.supplier_id|default:'' }}"
+                                        data-requester="{{ v.requester_name }}"
+                                        data-approved="{{ v.approved_by_name }}"
+                                        data-note="{{ v.note }}"
+                                        data-has-receipt="{% if v.has_receipt %}1{% else %}0{% endif %}"
+                                        data-expense-code="{{ v.expense_account.code|default:'' }}"
+                                        data-ap-code="{{ v.ap_account.code|default:'' }}"
+                                        data-total="{{ v.total_amount }}"
+                                        data-subtotal="{{ v.subtotal }}"
+                                        data-vat="{{ v.vat }}"
+                                        data-vat-type="{{ v.vat_type }}"
+                                        data-wht="{{ v.withholding_tax }}"
+                                        data-wht-rate="{{ v.wht_rate_percent }}"
+                                        data-tax-no="{{ v.tax_invoice_no }}"
+                                        data-tax-date="{% if v.tax_invoice_date %}{{ v.tax_invoice_date|date:'Y-m-d' }}{% endif %}"
+                                        data-job-order-id="{{ v.job_order_id|default:'' }}"
+                                        data-base="{{ v.edit_base_amount }}">แก้ไข</button>
+                                {% endif %}
+                                {% if v.status == 'open' or v.status == 'partial' %}
+                                <button type="button" class="btn btn-success btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#payModal"
+                                        data-voucher-id="{{ v.id }}"
+                                        data-voucher-no="{{ v.voucher_no }}"
+                                        data-balance="{{ v.balance }}">จ่าย</button>
+                                {% endif %}
+                                {% if v.can_void %}
+                                <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิกใบสำคัญ {{ v.voucher_no }}?{% if v.active_settlement_count %} จะกลับรายการจ่ายและบัญชีด้วย{% endif %}');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="void_voucher">
+                                    <input type="hidden" name="voucher_id" value="{{ v.id }}">
+                                    <button class="btn btn-outline-warning btn-sm" type="submit">ยกเลิก</button>
+                                </form>
+                                {% endif %}
+                                {% if v.can_delete %}
+                                <form method="post" class="d-inline" onsubmit="return confirm('ลบใบสำคัญ {{ v.voucher_no }} ถาวร? การกระทำนี้ย้อนกลับไม่ได้');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_voucher">
+                                    <input type="hidden" name="voucher_id" value="{{ v.id }}">
+                                    <button class="btn btn-outline-danger btn-sm" type="submit">ลบ</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="9" class="text-center text-muted py-4">ยังไม่มีใบสำคัญจ่าย</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="tabHistory">
+        <div class="panel">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 js-sortable-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="js-sort" data-sort-key="no" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">เลขที่จ่าย</th>
+                            <th class="js-sort" data-sort-key="date" data-sort-type="date" role="button" title="คลิกเพื่อเรียง">วันที่</th>
+                            <th class="js-sort" data-sort-key="voucher" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">ใบสำคัญ</th>
+                            <th class="js-sort" data-sort-key="method" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">วิธี</th>
+                            <th class="js-sort" data-sort-key="account" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">จากบัญชี</th>
+                            <th class="js-sort text-end" data-sort-key="amount" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">จำนวนเงิน</th>
+                            <th class="js-sort" data-sort-key="status" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">สถานะ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in settlements %}
+                        <tr class="{% if s.is_void %}table-secondary text-muted{% endif %}"
+                            data-sort-no="{{ s.pay_no }}"
+                            data-sort-date="{{ s.pdate|date:'Y-m-d' }}"
+                            data-sort-voucher="{{ s.voucher.voucher_no }} {{ s.voucher.description }}"
+                            data-sort-method="{{ s.method }}"
+                            data-sort-account="{{ s.source_account.code }} {{ s.source_account.name }}"
+                            data-sort-amount="{{ s.amount }}"
+                            data-sort-status="{% if s.is_void %}void{% elif s.journal %}posted{% else %}open{% endif %}">
+                            <td class="fw-semibold">{{ s.pay_no }}</td>
+                            <td>{{ s.pdate|date:'d/m/Y' }}</td>
+                            <td>
+                                {{ s.voucher.voucher_no }}
+                                <div class="small text-muted">{{ s.voucher.description }}</div>
+                            </td>
+                            <td>{{ s.method }}</td>
+                            <td>{{ s.source_account.code }} {{ s.source_account.name }}</td>
+                            <td class="text-end">{{ s.amount|currency }}</td>
+                            <td>
+                                {% if s.is_void %}<span class="badge text-bg-dark">ยกเลิก</span>
+                                {% elif s.journal %}<span class="badge text-bg-success">ลงบัญชีแล้ว</span>
+                                {% else %}<span class="badge text-bg-secondary">—</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if not s.is_void %}
+                                <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิกการจ่ายนี้และกลับรายการบัญชี?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="void_payment">
+                                    <input type="hidden" name="payment_id" value="{{ s.id }}">
+                                    <button class="btn btn-outline-danger btn-sm" type="submit">ยกเลิก</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" class="text-center text-muted py-4">ยังไม่มีประวัติการจ่าย</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="tabAp">
+        <div class="panel">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 js-sortable-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="js-sort" data-sort-key="no" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">เลขที่ซื้อ</th>
+                            <th class="js-sort" data-sort-key="date" data-sort-type="date" role="button" title="คลิกเพื่อเรียง">วันที่</th>
+                            <th class="js-sort" data-sort-key="supplier" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">คู่ค้า</th>
+                            <th class="js-sort text-end" data-sort-key="total" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">ยอดสุทธิ</th>
+                            <th class="js-sort text-end" data-sort-key="paid" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">จ่ายแล้ว</th>
+                            <th class="js-sort text-end" data-sort-key="balance" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">คงเหลือ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in open_purchases %}
+                        <tr data-sort-no="{{ p.pur_no }}"
+                            data-sort-date="{{ p.pdate|date:'Y-m-d' }}"
+                            data-sort-supplier="{{ p.supplier.name }}"
+                            data-sort-total="{{ p.net_payable }}"
+                            data-sort-paid="{{ p.pv_paid }}"
+                            data-sort-balance="{{ p.pv_remaining }}">
+                            <td class="fw-semibold">{{ p.pur_no }}</td>
+                            <td>{{ p.pdate|date:'d/m/Y' }}</td>
+                            <td>{{ p.supplier.name }}</td>
+                            <td class="text-end">{{ p.net_payable|currency }}</td>
+                            <td class="text-end text-success">{{ p.pv_paid|currency }}</td>
+                            <td class="text-end text-warning fw-semibold">{{ p.pv_remaining|currency }}</td>
+                            <td>
+                                <button type="button" class="btn btn-primary btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#createApModal"
+                                        data-purchase-id="{{ p.id }}"
+                                        data-purchase-no="{{ p.pur_no }}"
+                                        data-supplier="{{ p.supplier.name }}"
+                                        data-amount="{{ p.pv_remaining }}">สร้างใบสำคัญ / จ่าย</button>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">ไม่มีใบซื้อค้างจ่าย</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ─── Create expense voucher ─── #}
+<div class="modal fade" id="createExpenseModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_voucher">
+            <input type="hidden" name="kind" value="expense">
+            <div class="modal-header">
+                <h5 class="modal-title">สร้างใบสำคัญจ่ายค่าใช้จ่าย</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="vdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">รายการ</label>
+                        <input type="text" name="description" class="form-control" required placeholder="เช่น ค่าซ่อมแซม / ค่าบริการ">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">บัญชีค่าใช้จ่าย</label>
+                        <select name="expense_account_code" class="form-select" required>
+                            <option value="">— เลือก —</option>
+                            {% for a in expense_accounts %}
+                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้รับเงิน (จากคู่ค้า)</label>
+                        <select id="expSupplierSelect" class="form-select">
+                            <option value="">— พิมพ์เอง / ไม่เลือก —</option>
+                            {% for s in suppliers %}
+                            <option value="{{ s.id }}" data-name="{{ s.name }}">{{ s.code }} — {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="hidden" name="supplier_id" id="expSupplierId" value="">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ชื่อผู้รับเงิน</label>
+                        <input type="text" name="payee_name" id="expPayee" class="form-control" placeholder="เลือกจากคู่ค้าด้านบน หรือพิมพ์เอง">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ยอดฐาน</label>
+                        <input type="number" step="0.01" min="0.01" name="base_amount" id="expBase" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">VAT</label>
+                        <select name="vat_type" id="expVatType" class="form-select">
+                            <option value="none">ไม่มี VAT</option>
+                            <option value="exclusive">แยกนอก ({{ vat_rate_pct }}%)</option>
+                            <option value="inclusive">รวมใน ({{ vat_rate_pct }}%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">จำนวน VAT</label>
+                        <input type="number" step="0.01" min="0" name="vat_amount" id="expVatAmt" class="form-control" value="0">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">อัตราหัก ณ ที่จ่าย</label>
+                        <select name="wht_rate_percent" id="expWhtRate" class="form-select">
+                            <option value="0">ไม่หัก</option>
+                            <option value="1">1%</option>
+                            <option value="1.5">1.5%</option>
+                            <option value="2">2%</option>
+                            <option value="3">3%</option>
+                            <option value="5">5%</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ภาษีหัก ณ ที่จ่าย</label>
+                        <input type="number" step="0.01" min="0" name="withholding_tax" id="expWhtAmt" class="form-control" value="0">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">สุทธิจ่ายจากบัญชี</label>
+                        <input type="text" id="expNet" class="form-control" readonly value="0.00">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">เลขที่ใบกำกับภาษี (ถ้ามี VAT)</label>
+                        <input type="text" name="tax_invoice_no" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">วันที่ใบกำกับภาษี</label>
+                        <input type="date" name="tax_invoice_date" class="form-control" value="{{ today|date:'Y-m-d' }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้ขอเบิก</label>
+                        <input type="text" name="requester_name" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check mt-4">
+                            <input class="form-check-input" type="checkbox" name="has_receipt" id="expHasReceipt" checked>
+                            <label class="form-check-label" for="expHasReceipt">มีใบเสร็จ/ใบกำกับ</label>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" name="pay_now" id="expPayNow" checked>
+                            <label class="form-check-label" for="expPayNow">จ่ายทันทีจากบัญชีด้านล่าง</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="alert alert-light border small mb-0" id="expCalcHint">
+                            ลงบัญชี: Dr ค่าใช้จ่าย (+ ภาษีซื้อถ้ามี) / Cr เงินสด-ธนาคาร (+ ภาษีหัก ณ ที่จ่ายค้างจ่ายถ้ามี)
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">วิธีจ่าย</label>
+                        <select name="method" class="form-select">
+                            {% for code, label in methods %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">จ่ายจากบัญชี</label>
+                        <select name="source_account_code" class="form-select">
+                            {% for a in cash_bank_accounts %}
+                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">แนบหลักฐานใบสำคัญ</label>
+                        <input type="file" name="attachments" class="form-control" multiple>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">หลักฐานการจ่าย (สลิป)</label>
+                        <input type="file" name="payment_proof" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">เชื่อมใบสั่งงาน (ต้นทุนเข้างาน)</label>
+                        <select name="job_order_id" class="form-select">
+                            <option value="">— ไม่เชื่อม —</option>
+                            {% for job in open_job_orders %}
+                            <option value="{{ job.id }}">{{ job.job_no }} — {% firstof job.description job.product.name "งานผลิต" %}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">เลือกงานที่เปิดอยู่ เพื่อบันทึกต้นทุนค่าใช้จ่ายเข้าใบสั่งงาน (เหมือนใบสั่งซื้อ)</div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">หมายเหตุ</label>
+                        <textarea name="note" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
+                <button type="submit" class="btn btn-success">บันทึก</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ─── Create AP voucher ─── #}
+<div class="modal fade" id="createApModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="post" enctype="multipart/form-data" class="modal-content" id="createApForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_voucher">
+            <input type="hidden" name="kind" value="ap">
+            <input type="hidden" name="purchase_id" id="apPurchaseId" value="">
+            <div class="modal-header">
+                <h5 class="modal-title">สร้างใบสำคัญจ่ายเจ้าหนี้</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="vdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">รายการ</label>
+                        <input type="text" name="description" id="apDescription" class="form-control" value="จ่ายเจ้าหนี้" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ใบซื้อค้างจ่าย</label>
+                        <select class="form-select" id="apPurchaseSelect">
+                            <option value="">— เลือกใบซื้อ (ถ้ามี) —</option>
+                            {% for p in open_purchases %}
+                            <option value="{{ p.id }}" data-amount="{{ p.pv_remaining }}" data-supplier="{{ p.supplier.name }}" data-no="{{ p.pur_no }}">
+                                {{ p.pur_no }} — {{ p.supplier.name }} (คงเหลือ {{ p.pv_remaining }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text" id="apPurchaseHint">เลือกใบซื้อเพื่อทยอยจ่ายและเก็บประวัติ</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้รับเงิน</label>
+                        <input type="text" name="payee_name" id="apPayee" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">บัญชีเจ้าหนี้</label>
+                        <select name="ap_account_code" class="form-select">
+                            {% for a in ap_accounts %}
+                            <option value="{{ a.code }}" {% if default_ap and a.code == default_ap.code %}selected{% endif %}>
+                                {{ a.code }} — {{ a.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ยอดใบสำคัญ (ยอดที่ต้องจ่ายทั้งหมด)</label>
+                        <input type="number" step="0.01" min="0.01" name="total_amount" id="apTotal" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="pay_now" id="apPayNow" checked>
+                            <label class="form-check-label" for="apPayNow">บันทึกการจ่ายงวดนี้ทันที</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">จำนวนที่จ่ายงวดนี้</label>
+                        <input type="number" step="0.01" min="0.01" name="pay_amount" id="apPayAmount" class="form-control">
+                        <div class="form-text">ถ้าว่าง = จ่ายเต็มยอดใบสำคัญ</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">วิธีจ่าย</label>
+                        <select name="method" class="form-select">
+                            {% for code, label in methods %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">จ่ายจากบัญชี</label>
+                        <select name="source_account_code" class="form-select" required>
+                            {% for a in cash_bank_accounts %}
+                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">หลักฐานการจ่าย</label>
+                        <input type="file" name="payment_proof" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">หมายเหตุ</label>
+                        <input type="text" name="note" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">เชื่อมใบสั่งงาน</label>
+                        <select name="job_order_id" class="form-select">
+                            <option value="">— ไม่เชื่อม —</option>
+                            {% for job in open_job_orders %}
+                            <option value="{{ job.id }}">{{ job.job_no }} — {% firstof job.description job.product.name "งานผลิต" %}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">อ้างอิงงานได้ — ต้นทุนวัตถุดิบ/บริการถูกบันทึกตอนใบซื้อแล้ว จึงไม่บันทึกซ้ำจากใบสำคัญจ่ายเจ้าหนี้</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
+                <button type="submit" class="btn btn-primary">บันทึก</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ─── Edit voucher ─── #}
+<div class="modal fade" id="editVoucherModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_voucher">
+            <input type="hidden" name="voucher_id" id="editVoucherId">
+            <div class="modal-header">
+                <h5 class="modal-title">แก้ไขใบสำคัญ — <span id="editVoucherNo"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning small d-none" id="editAmountsLocked">
+                    มีประวัติการจ่ายแล้ว — แก้ได้เฉพาะข้อมูลทั่วไป (ไม่แก้ยอด/บัญชี) หากต้องการแก้ยอด ให้ยกเลิกการจ่ายก่อน
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="vdate" id="editVdate" class="form-control" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">รายการ</label>
+                        <input type="text" name="description" id="editDescription" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้รับเงิน (จากคู่ค้า)</label>
+                        <select id="editSupplierSelect" class="form-select">
+                            <option value="">— พิมพ์เอง / ไม่เลือก —</option>
+                            {% for s in suppliers %}
+                            <option value="{{ s.id }}" data-name="{{ s.name }}">{{ s.code }} — {{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="hidden" name="supplier_id" id="editSupplierId" value="">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ชื่อผู้รับเงิน</label>
+                        <input type="text" name="payee_name" id="editPayee" class="form-control">
+                    </div>
+
+                    <div class="col-md-6 edit-expense-only">
+                        <label class="form-label">บัญชีค่าใช้จ่าย</label>
+                        <select name="expense_account_code" id="editExpenseCode" class="form-select edit-amount-field">
+                            <option value="">— เลือก —</option>
+                            {% for a in expense_accounts %}
+                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6 edit-ap-only d-none">
+                        <label class="form-label">บัญชีเจ้าหนี้</label>
+                        <select name="ap_account_code" id="editApCode" class="form-select edit-amount-field">
+                            <option value="">— เลือก —</option>
+                            {% for a in ap_accounts %}
+                            <option value="{{ a.code }}" {% if default_ap and a.code == default_ap.code %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4 edit-expense-only">
+                        <label class="form-label">ยอดฐาน</label>
+                        <input type="number" step="0.01" min="0.01" name="base_amount" id="editBase" class="form-control edit-amount-field">
+                    </div>
+                    <div class="col-md-4 edit-expense-only">
+                        <label class="form-label">VAT</label>
+                        <select name="vat_type" id="editVatType" class="form-select edit-amount-field">
+                            <option value="none">ไม่มี VAT</option>
+                            <option value="exclusive">แยกนอก ({{ vat_rate_pct }}%)</option>
+                            <option value="inclusive">รวมใน ({{ vat_rate_pct }}%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 edit-expense-only">
+                        <label class="form-label">จำนวน VAT</label>
+                        <input type="number" step="0.01" min="0" name="vat_amount" id="editVatAmt" class="form-control edit-amount-field" value="0">
+                    </div>
+                    <div class="col-md-4 edit-expense-only">
+                        <label class="form-label">อัตราหัก ณ ที่จ่าย</label>
+                        <select name="wht_rate_percent" id="editWhtRate" class="form-select edit-amount-field">
+                            <option value="0">ไม่หัก</option>
+                            <option value="1">1%</option>
+                            <option value="1.5">1.5%</option>
+                            <option value="2">2%</option>
+                            <option value="3">3%</option>
+                            <option value="5">5%</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 edit-expense-only">
+                        <label class="form-label">ภาษีหัก ณ ที่จ่าย</label>
+                        <input type="number" step="0.01" min="0" name="withholding_tax" id="editWhtAmt" class="form-control edit-amount-field" value="0">
+                    </div>
+                    <div class="col-md-4 edit-expense-only">
+                        <label class="form-label">สุทธิจ่าย</label>
+                        <input type="text" id="editNet" class="form-control" readonly value="0.00">
+                    </div>
+                    <div class="col-md-4 edit-ap-only d-none">
+                        <label class="form-label">ยอดที่ต้องจ่าย</label>
+                        <input type="number" step="0.01" min="0.01" name="total_amount" id="editTotal" class="form-control edit-amount-field">
+                    </div>
+
+                    <div class="col-md-6 edit-expense-only">
+                        <label class="form-label">เลขที่ใบกำกับภาษี</label>
+                        <input type="text" name="tax_invoice_no" id="editTaxNo" class="form-control">
+                    </div>
+                    <div class="col-md-6 edit-expense-only">
+                        <label class="form-label">วันที่ใบกำกับภาษี</label>
+                        <input type="date" name="tax_invoice_date" id="editTaxDate" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้ขอเบิก</label>
+                        <input type="text" name="requester_name" id="editRequester" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้อนุมัติ</label>
+                        <input type="text" name="approved_by_name" id="editApproved" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check mt-4">
+                            <input class="form-check-input" type="checkbox" name="has_receipt" id="editHasReceipt">
+                            <label class="form-check-label" for="editHasReceipt">มีใบเสร็จ/ใบกำกับ</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">แนบหลักฐานเพิ่ม</label>
+                        <input type="file" name="attachments" class="form-control" multiple>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">เชื่อมใบสั่งงาน (ต้นทุนเข้างาน)</label>
+                        <select name="job_order_id" id="editJobOrder" class="form-select">
+                            <option value="">— ไม่เชื่อม —</option>
+                            {% for job in open_job_orders %}
+                            <option value="{{ job.id }}">{{ job.job_no }} — {% firstof job.description job.product.name "งานผลิต" %}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">กรณีค่าใช้จ่าย: ระบบบันทึกต้นทุนเข้างานอัตโนมัติ · กรณีเจ้าหนี้: เชื่อมอ้างอิงเท่านั้น</div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">หมายเหตุ</label>
+                        <textarea name="note" id="editNote" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
+                <button type="submit" class="btn btn-primary">บันทึกการแก้ไข</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ─── Record payment on existing voucher ─── #}
+<div class="modal fade" id="payModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="record_payment">
+            <input type="hidden" name="voucher_id" id="payVoucherId">
+            <div class="modal-header">
+                <h5 class="modal-title">บันทึกการจ่าย — <span id="payVoucherNo"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2 small text-muted">คงเหลือ <strong id="payBalanceLabel">0</strong> บาท</div>
+                <div class="mb-3">
+                    <label class="form-label">วันที่จ่าย</label>
+                    <input type="date" name="pdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">จำนวนเงิน</label>
+                    <input type="number" step="0.01" min="0.01" name="amount" id="payAmount" class="form-control" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">วิธีจ่าย</label>
+                    <select name="method" class="form-select">
+                        {% for code, label in methods %}
+                        <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">จ่ายจากบัญชี</label>
+                    <select name="source_account_code" class="form-select" required>
+                        {% for a in cash_bank_accounts %}
+                        <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">หลักฐาน</label>
+                    <input type="file" name="payment_proof" class="form-control">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">หมายเหตุ</label>
+                    <input type="text" name="note" class="form-control">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
+                <button type="submit" class="btn btn-success">บันทึกการจ่าย</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    const VAT_RATE = {{ vat_rate_pct|default:'7' }} / 100;
+    const payModal = document.getElementById('payModal');
+    if (payModal) {
+        payModal.addEventListener('show.bs.modal', function (ev) {
+            const btn = ev.relatedTarget;
+            if (!btn) return;
+            document.getElementById('payVoucherId').value = btn.getAttribute('data-voucher-id') || '';
+            document.getElementById('payVoucherNo').textContent = btn.getAttribute('data-voucher-no') || '';
+            const bal = btn.getAttribute('data-balance') || '0';
+            document.getElementById('payBalanceLabel').textContent = bal;
+            document.getElementById('payAmount').value = bal;
+            document.getElementById('payAmount').max = bal;
+        });
+    }
+
+    const apModal = document.getElementById('createApModal');
+    const apSelect = document.getElementById('apPurchaseSelect');
+    const apPurchaseId = document.getElementById('apPurchaseId');
+    const apTotal = document.getElementById('apTotal');
+    const apPayAmount = document.getElementById('apPayAmount');
+    const apPayee = document.getElementById('apPayee');
+    const apDescription = document.getElementById('apDescription');
+
+    function applyPurchase(opt) {
+        if (!opt || !opt.value) {
+            apPurchaseId.value = '';
+            return;
+        }
+        apPurchaseId.value = opt.value;
+        const amt = opt.getAttribute('data-amount') || '';
+        const supplier = opt.getAttribute('data-supplier') || '';
+        const no = opt.getAttribute('data-no') || '';
+        if (amt) {
+            apTotal.value = amt;
+            apPayAmount.value = amt;
+        }
+        if (supplier) apPayee.value = supplier;
+        if (no) apDescription.value = 'จ่ายเจ้าหนี้ ' + no;
+    }
+
+    if (apSelect) {
+        apSelect.addEventListener('change', function () {
+            applyPurchase(apSelect.options[apSelect.selectedIndex]);
+        });
+    }
+    if (apModal) {
+        apModal.addEventListener('show.bs.modal', function (ev) {
+            const btn = ev.relatedTarget;
+            if (!btn) return;
+            const pid = btn.getAttribute('data-purchase-id');
+            if (!pid) return;
+            apPurchaseId.value = pid;
+            if (apSelect) {
+                apSelect.value = pid;
+                applyPurchase(apSelect.options[apSelect.selectedIndex]);
+            }
+            const amt = btn.getAttribute('data-amount');
+            const supplier = btn.getAttribute('data-supplier');
+            const no = btn.getAttribute('data-purchase-no');
+            if (amt) {
+                apTotal.value = amt;
+                apPayAmount.value = amt;
+            }
+            if (supplier) apPayee.value = supplier;
+            if (no) apDescription.value = 'จ่ายเจ้าหนี้ ' + no;
+        });
+    }
+
+    // Expense VAT / WHT calculator
+    const expBase = document.getElementById('expBase');
+    const expVatType = document.getElementById('expVatType');
+    const expVatAmt = document.getElementById('expVatAmt');
+    const expWhtRate = document.getElementById('expWhtRate');
+    const expWhtAmt = document.getElementById('expWhtAmt');
+    const expNet = document.getElementById('expNet');
+    const expHint = document.getElementById('expCalcHint');
+    let lockVat = false;
+    let lockWht = false;
+
+    function money(n) {
+        return (Math.round((Number(n) || 0) * 100) / 100);
+    }
+    function fmt(n) {
+        return money(n).toFixed(2);
+    }
+    function recalcExpense(from) {
+        if (!expBase) return;
+        const base = money(expBase.value);
+        const type = expVatType.value;
+        let vat = 0;
+        let subtotal = base;
+        let gross = base;
+        if (from !== 'vat' || !lockVat) {
+            if (type === 'exclusive') {
+                subtotal = base;
+                vat = money(base * VAT_RATE);
+                gross = money(subtotal + vat);
+            } else if (type === 'inclusive') {
+                gross = base;
+                subtotal = money(base / (1 + VAT_RATE));
+                vat = money(gross - subtotal);
+            } else {
+                vat = 0;
+                subtotal = base;
+                gross = base;
+            }
+            lockVat = false;
+            expVatAmt.value = fmt(vat);
+        } else {
+            vat = money(expVatAmt.value);
+            if (type === 'inclusive') {
+                gross = base;
+                subtotal = money(gross - vat);
+            } else if (type === 'exclusive') {
+                subtotal = base;
+                gross = money(subtotal + vat);
+            } else {
+                subtotal = base;
+                gross = base;
+                vat = 0;
+            }
+        }
+        let wht = 0;
+        const rate = money(expWhtRate.value);
+        if (from !== 'wht' || !lockWht) {
+            wht = rate > 0 ? money(subtotal * rate / 100) : 0;
+            lockWht = false;
+            expWhtAmt.value = fmt(wht);
+        } else {
+            wht = money(expWhtAmt.value);
+        }
+        const net = money(gross - wht);
+        expNet.value = fmt(net);
+        if (expHint) {
+            expHint.textContent =
+                'มูลค่าก่อน VAT ' + fmt(subtotal) +
+                ' + VAT ' + fmt(vat) +
+                ' = ' + fmt(gross) +
+                ' − หัก ณ ที่จ่าย ' + fmt(wht) +
+                ' → สุทธิจ่าย ' + fmt(net) +
+                ' บาท';
+        }
+    }
+    if (expBase) {
+        expBase.addEventListener('input', function () { recalcExpense('base'); });
+        expVatType.addEventListener('change', function () { lockVat = false; recalcExpense('type'); });
+        expVatAmt.addEventListener('input', function () { lockVat = true; recalcExpense('vat'); });
+        expWhtRate.addEventListener('change', function () { lockWht = false; recalcExpense('rate'); });
+        expWhtAmt.addEventListener('input', function () { lockWht = true; recalcExpense('wht'); });
+    }
+
+    // ผู้รับเงิน: เลือกจากคู่ค้า
+    const expSupplierSelect = document.getElementById('expSupplierSelect');
+    const expSupplierId = document.getElementById('expSupplierId');
+    const expPayee = document.getElementById('expPayee');
+    if (expSupplierSelect && expPayee) {
+        expSupplierSelect.addEventListener('change', function () {
+            const opt = expSupplierSelect.options[expSupplierSelect.selectedIndex];
+            if (opt && opt.value) {
+                expSupplierId.value = opt.value;
+                expPayee.value = opt.getAttribute('data-name') || opt.textContent || '';
+            } else {
+                expSupplierId.value = '';
+            }
+        });
+    }
+
+    // ─── Edit voucher modal ───
+    const editModal = document.getElementById('editVoucherModal');
+    const editBase = document.getElementById('editBase');
+    const editVatType = document.getElementById('editVatType');
+    const editVatAmt = document.getElementById('editVatAmt');
+    const editWhtRate = document.getElementById('editWhtRate');
+    const editWhtAmt = document.getElementById('editWhtAmt');
+    const editNet = document.getElementById('editNet');
+    let editLockVat = true;
+    let editLockWht = true;
+
+    function recalcEditExpense(from) {
+        if (!editBase) return;
+        const base = money(editBase.value);
+        const type = editVatType.value;
+        let vat = 0;
+        let subtotal = base;
+        let gross = base;
+        if (from !== 'vat' || !editLockVat) {
+            if (type === 'exclusive') {
+                subtotal = base;
+                vat = money(base * VAT_RATE);
+                gross = money(subtotal + vat);
+            } else if (type === 'inclusive') {
+                gross = base;
+                subtotal = money(base / (1 + VAT_RATE));
+                vat = money(gross - subtotal);
+            } else {
+                vat = 0;
+                subtotal = base;
+                gross = base;
+            }
+            editLockVat = false;
+            editVatAmt.value = fmt(vat);
+        } else {
+            vat = money(editVatAmt.value);
+            if (type === 'inclusive') {
+                gross = base;
+                subtotal = money(gross - vat);
+            } else if (type === 'exclusive') {
+                subtotal = base;
+                gross = money(subtotal + vat);
+            } else {
+                subtotal = base;
+                gross = base;
+                vat = 0;
+            }
+        }
+        let wht = 0;
+        const rate = money(editWhtRate.value);
+        if (from !== 'wht' || !editLockWht) {
+            wht = rate > 0 ? money(subtotal * rate / 100) : 0;
+            editLockWht = false;
+            editWhtAmt.value = fmt(wht);
+        } else {
+            wht = money(editWhtAmt.value);
+        }
+        if (editNet) editNet.value = fmt(money(gross - wht));
+    }
+
+    if (editBase) {
+        editBase.addEventListener('input', function () { recalcEditExpense('base'); });
+        editVatType.addEventListener('change', function () { editLockVat = false; recalcEditExpense('type'); });
+        editVatAmt.addEventListener('input', function () { editLockVat = true; recalcEditExpense('vat'); });
+        editWhtRate.addEventListener('change', function () { editLockWht = false; recalcEditExpense('rate'); });
+        editWhtAmt.addEventListener('input', function () { editLockWht = true; recalcEditExpense('wht'); });
+    }
+
+    const editSupplierSelect = document.getElementById('editSupplierSelect');
+    const editSupplierId = document.getElementById('editSupplierId');
+    const editPayee = document.getElementById('editPayee');
+    if (editSupplierSelect && editPayee) {
+        editSupplierSelect.addEventListener('change', function () {
+            const opt = editSupplierSelect.options[editSupplierSelect.selectedIndex];
+            if (opt && opt.value) {
+                editSupplierId.value = opt.value;
+                editPayee.value = opt.getAttribute('data-name') || opt.textContent || '';
+            } else {
+                editSupplierId.value = '';
+            }
+        });
+    }
+
+    if (editModal) {
+        editModal.addEventListener('show.bs.modal', function (ev) {
+            const btn = ev.relatedTarget;
+            if (!btn) return;
+            const kind = btn.getAttribute('data-kind') || 'expense';
+            const canEditAmounts = btn.getAttribute('data-can-edit-amounts') === '1';
+
+            document.getElementById('editVoucherId').value = btn.getAttribute('data-voucher-id') || '';
+            document.getElementById('editVoucherNo').textContent = btn.getAttribute('data-voucher-no') || '';
+            document.getElementById('editVdate').value = btn.getAttribute('data-vdate') || '';
+            document.getElementById('editDescription').value = btn.getAttribute('data-description') || '';
+            document.getElementById('editPayee').value = btn.getAttribute('data-payee') || '';
+            document.getElementById('editRequester').value = btn.getAttribute('data-requester') || '';
+            document.getElementById('editApproved').value = btn.getAttribute('data-approved') || '';
+            document.getElementById('editNote').value = btn.getAttribute('data-note') || '';
+            document.getElementById('editHasReceipt').checked = btn.getAttribute('data-has-receipt') === '1';
+            const editJob = document.getElementById('editJobOrder');
+            if (editJob) editJob.value = btn.getAttribute('data-job-order-id') || '';
+            document.getElementById('editTaxNo').value = btn.getAttribute('data-tax-no') || '';
+            document.getElementById('editTaxDate').value = btn.getAttribute('data-tax-date') || '';
+
+            const sid = btn.getAttribute('data-supplier-id') || '';
+            editSupplierId.value = sid;
+            if (editSupplierSelect) editSupplierSelect.value = sid;
+
+            document.querySelectorAll('.edit-expense-only').forEach(function (el) {
+                el.classList.toggle('d-none', kind !== 'expense');
+            });
+            document.querySelectorAll('.edit-ap-only').forEach(function (el) {
+                el.classList.toggle('d-none', kind !== 'ap');
+            });
+
+            const lockedHint = document.getElementById('editAmountsLocked');
+            if (lockedHint) lockedHint.classList.toggle('d-none', canEditAmounts);
+
+            document.querySelectorAll('.edit-amount-field').forEach(function (el) {
+                el.disabled = !canEditAmounts;
+            });
+
+            if (kind === 'expense') {
+                document.getElementById('editExpenseCode').value = btn.getAttribute('data-expense-code') || '';
+                document.getElementById('editBase').value = btn.getAttribute('data-base') || '';
+                document.getElementById('editVatType').value = btn.getAttribute('data-vat-type') || 'none';
+                document.getElementById('editVatAmt').value = btn.getAttribute('data-vat') || '0';
+                const whtRate = btn.getAttribute('data-wht-rate') || '0';
+                if (editWhtRate) {
+                    let matched = false;
+                    for (let i = 0; i < editWhtRate.options.length; i++) {
+                        if (money(editWhtRate.options[i].value) === money(whtRate)) {
+                            editWhtRate.selectedIndex = i;
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (!matched) editWhtRate.value = '0';
+                }
+                document.getElementById('editWhtAmt').value = btn.getAttribute('data-wht') || '0';
+                document.getElementById('editNet').value = btn.getAttribute('data-total') || '0';
+                editLockVat = true;
+                editLockWht = true;
+                recalcEditExpense('init');
+            } else {
+                document.getElementById('editApCode').value = btn.getAttribute('data-ap-code') || '';
+                document.getElementById('editTotal').value = btn.getAttribute('data-total') || '';
+            }
+        });
+    }
+
+    // เรียงคอลัมน์ตาราง (คลิกหัวตาราง)
+    function initSortableTables(root) {
+        (root || document).querySelectorAll('table.js-sortable-table').forEach(function (table) {
+            const tbody = table.tBodies[0];
+            if (!tbody) return;
+            table.querySelectorAll('th.js-sort').forEach(function (th) {
+                th.addEventListener('click', function () {
+                    const key = th.getAttribute('data-sort-key');
+                    const type = th.getAttribute('data-sort-type') || 'text';
+                    if (!key) return;
+                    const attr = 'data-sort-' + key;
+                    const wasAsc = th.classList.contains('sort-asc');
+                    const dir = wasAsc ? 'desc' : 'asc';
+                    table.querySelectorAll('th.js-sort').forEach(function (h) {
+                        h.classList.remove('sort-asc', 'sort-desc');
+                    });
+                    th.classList.add(dir === 'asc' ? 'sort-asc' : 'sort-desc');
+
+                    const rows = Array.prototype.slice.call(tbody.rows).filter(function (tr) {
+                        return tr.hasAttribute(attr);
+                    });
+
+                    function val(tr) {
+                        return (tr.getAttribute(attr) || '').trim();
+                    }
+                    function cmp(a, b) {
+                        let av = val(a), bv = val(b);
+                        if (type === 'number') {
+                            av = parseFloat(String(av).replace(/,/g, '')) || 0;
+                            bv = parseFloat(String(bv).replace(/,/g, '')) || 0;
+                            return av - bv;
+                        }
+                        if (type === 'date') {
+                            return av.localeCompare(bv);
+                        }
+                        return av.localeCompare(bv, 'th', { numeric: true, sensitivity: 'base' });
+                    }
+                    rows.sort(function (a, b) {
+                        const r = cmp(a, b);
+                        return dir === 'asc' ? r : -r;
+                    });
+                    rows.forEach(function (tr) { tbody.appendChild(tr); });
+                });
+            });
+        });
+    }
+    initSortableTables(document);
+})();
+</script>
+{% endblock %}

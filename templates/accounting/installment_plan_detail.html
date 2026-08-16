@@ -1,0 +1,154 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <a href="{% tenant_url 'accounting:installment_plans' %}" class="small text-decoration-none">← แผนทั้งหมด</a>
+        <h1 class="mb-1">{{ plan.contract_no }} — {{ plan.title }}</h1>
+        <div class="text-muted small">
+            {{ plan.customer.code }} {{ plan.customer.name }}
+            · {{ plan.get_doc_mode_display }}
+            · {{ plan.get_status_display }}
+        </div>
+    </div>
+    {% if plan.status != 'cancelled' and plan.status != 'completed' %}
+    <form method="post" onsubmit="return confirm('ยกเลิกแผนนี้?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="cancel_plan">
+        <button type="submit" class="btn btn-outline-danger btn-sm">ยกเลิกแผน</button>
+    </form>
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card panel p-3"><div class="small text-muted">ยอดสัญญา</div><div class="fs-5 fw-bold">{{ plan.total|currency }}</div></div></div>
+    <div class="col-md-3"><div class="card panel p-3"><div class="small text-muted">ออกเอกสารแล้ว</div><div class="fs-5 fw-bold text-primary">{{ billed_total|currency }}</div></div></div>
+    <div class="col-md-3"><div class="card panel p-3"><div class="small text-muted">รับชำระแล้ว</div><div class="fs-5 fw-bold text-success">{{ paid_total|currency }}</div></div></div>
+    <div class="col-md-3"><div class="card panel p-3"><div class="small text-muted">คงเหลือรอออก</div><div class="fs-5 fw-bold text-danger">{{ remaining_total|currency }}</div></div></div>
+</div>
+
+<div class="card panel p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>งวด</th>
+                    <th>กำหนด</th>
+                    <th class="text-end">ยอด</th>
+                    <th>สถานะ</th>
+                    <th>เอกสาร</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in lines %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ line.display_label }}</div>
+                        {% if line.note %}<div class="small text-muted">{{ line.note }}</div>{% endif %}
+                    </td>
+                    <td>{{ line.due_date|date:'d/m/Y' }}</td>
+                    <td class="text-end fw-semibold">{{ line.amount|currency }}</td>
+                    <td>
+                        {% if line.status == 'paid' %}<span class="badge text-bg-success">รับชำระแล้ว</span>
+                        {% elif line.status == 'billed' %}<span class="badge text-bg-primary">ออกเอกสารแล้ว</span>
+                        {% elif line.status == 'skipped' %}<span class="badge text-bg-secondary">ข้าม</span>
+                        {% else %}<span class="badge text-bg-warning">รอออกเอกสาร</span>{% endif %}
+                    </td>
+                    <td class="small">
+                        {% if line.invoice %}
+                        <div>
+                            <a href="{% tenant_url 'accounting:invoice_print' line.invoice.id %}" target="_blank">{{ line.invoice.inv_no }}</a>
+                            ·
+                            <a href="{% tenant_url 'accounting:abb_tax_invoice_print' line.invoice.id %}" target="_blank">อย่างย่อ</a>
+                            ·
+                            <a href="{% tenant_url 'accounting:billing_note_print' line.invoice.id %}" target="_blank">ใบวางบิล</a>
+                            ·
+                            <a href="{% tenant_url 'accounting:delivery_note_print' line.invoice.id %}" target="_blank">ใบส่งของ</a>
+                        </div>
+                        {% endif %}
+                        {% if line.receipt %}
+                        <div><a href="{% tenant_url 'accounting:receipt_print' line.receipt.id %}?back=installments" target="_blank">{{ line.receipt.rec_no }}</a></div>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if line.status == 'planned' and plan.status == 'active' %}
+                        <button type="button" class="btn btn-sm btn-primary"
+                                data-bs-toggle="modal" data-bs-target="#issueModal{{ line.id }}">
+                            ออกเอกสารงวดนี้
+                        </button>
+
+                        <div class="modal fade" id="issueModal{{ line.id }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <form method="post" class="modal-content">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="issue_installment">
+                                    <input type="hidden" name="plan_id" value="{{ plan.id }}">
+                                    <input type="hidden" name="line_id" value="{{ line.id }}">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">ออกเอกสาร — {{ line.display_label }}</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body text-start">
+                                        <div class="mb-2 small text-muted">ยอดงวด {{ line.amount|currency }}</div>
+                                        <div class="mb-2">
+                                            <label class="form-label small">รูปแบบเอกสาร</label>
+                                            <select name="doc_mode" class="form-select form-select-sm issue-doc-mode" data-line="{{ line.id }}">
+                                                {% for value, label in doc_modes %}
+                                                <option value="{{ value }}" {% if value == plan.doc_mode %}selected{% endif %}>{{ label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="receipt-fields-{{ line.id }} d-none">
+                                            <div class="mb-2">
+                                                <label class="form-label small">วิธีรับชำระ</label>
+                                                <select name="method" class="form-select form-select-sm">
+                                                    {% for value, label in payment_methods %}
+                                                    <option value="{{ value }}" {% if value == 'โอนเงิน' %}selected{% endif %}>{{ label }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="mb-0">
+                                                <label class="form-label small">บัญชีรับเงิน</label>
+                                                <select name="cash_account_code" class="form-select form-select-sm">
+                                                    <option value="">— เลือกบัญชี —</option>
+                                                    {% for acc in cash_accounts %}
+                                                    <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">ยกเลิก</button>
+                                        <button type="submit" class="btn btn-primary btn-sm">ออกเอกสาร</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">ไม่มีงวด</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.issue-doc-mode').forEach(function (sel) {
+    function sync() {
+        const box = document.querySelector('.receipt-fields-' + sel.dataset.line);
+        if (!box) return;
+        box.classList.toggle('d-none', sel.value !== 'invoice_receipt');
+        const cash = box.querySelector('select[name=cash_account_code]');
+        if (cash) cash.required = sel.value === 'invoice_receipt';
+    }
+    sel.addEventListener('change', sync);
+    sync();
+});
+</script>
+{% endblock %}
