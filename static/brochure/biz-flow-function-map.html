@@ -275,8 +275,8 @@
             <div class="layer">
                 <div class="layer-label">1<br>ตั้งค่า<br>หลัก</div>
                 <div class="layer-body">
-                    <div class="node"><strong>ตั้งค่าบริษัท</strong><span>VAT · สาขา · จดทะเบียน VAT · SMTP · สวิตช์บัญชีเสมือน</span></div>
-                    <div class="node"><strong>ปีงบประมาณ</strong><span>เลือกงวด · ปิดบัญชีปี</span></div>
+                    <div class="node"><strong>ตั้งค่าบริษัท</strong><span>VAT · สาขา · เลขเอกสาร Prefix/Format/Running · SMTP · สวิตช์บัญชีเสมือน</span></div>
+                    <div class="node"><strong>ปีงบประมาณ</strong><span>เลือกงวด · ปิดบัญชีปี · ไม่ใช่ล็อกเดือน</span></div>
                     <div class="node"><strong>ผังบัญชี</strong><span>COA · ยอดยกมา · Mapping งบ</span></div>
                     <div class="node"><strong>ลูกค้า / คู่ค้า</strong><span>เลขผู้เสียภาษี · สาขา · บัญชีโอน</span></div>
                     <div class="node stock"><strong>สินค้า / คลัง</strong><span>สินค้า · บริการ · หน่วย · คลัง</span></div>
@@ -287,16 +287,16 @@
             <div class="layer">
                 <div class="layer-label">2<br>เอกสาร<br>ธุรกิจ</div>
                 <div class="layer-body">
-                    <div class="node sales"><strong>ใบเสนอราคา</strong><span>→ แปลงเป็นใบกำกับ</span></div>
-                    <div class="node sales"><strong>ใบขาย / กำกับ / อย่างย่อ</strong><span>ตัดสต็อก · สร้าง Journal</span></div>
+                    <div class="node sales"><strong>ใบเสนอราคา</strong><span>เลข QT ตาม Format · → แปลงเป็นใบกำกับ</span></div>
+                    <div class="node sales"><strong>ใบขาย / กำกับ / อย่างย่อ / ส่งของ</strong><span>INV + DN เลขแยก · ตัดสต็อก · Journal</span></div>
                     <div class="node sales"><strong>วางบิลรวม · เสร็จรวม · งวด</strong><span>รวมหลายใบ · เรียกเก็บเป็นงวด</span></div>
-                    <div class="node sales"><strong>ใบเสร็จ / รับชำระ</strong><span>ปิดลูกหนี้ · WHT</span></div>
+                    <div class="node sales"><strong>ใบเสร็จ / รับชำระ</strong><span>เลข REC ตาม Format · ปิดลูกหนี้ · WHT</span></div>
                     <div class="node sales"><strong>เครดิต / เดบิตโน้ต</strong><span>ปรับยอด · VAT ขาย</span></div>
                     <div class="node sales"><strong>Ecommerce</strong><span>ออเดอร์ → อนุมัติเป็นขาย</span></div>
                     <div class="node buy"><strong>ใบสั่งซื้อ / จ้าง / บริการ</strong><span>เอกสารสั่งของ</span></div>
                     <div class="node buy"><strong>รับสินค้า + ใบกำกับ</strong><span>เข้าคลัง · ลงบัญชีซื้อ</span></div>
-                    <div class="node buy"><strong>จ่ายชำระ / ใบสำคัญจ่าย</strong><span>ปิดเจ้าหนี้ · ค่าใช้จ่าย · WHT</span></div>
-                    <div class="node buy"><strong>เงินสดย่อย</strong><span>Imprest · เบิกชดเชย · รายงาน</span></div>
+                    <div class="node buy"><strong>จ่ายชำระ / ใบสำคัญจ่าย</strong><span>ปิดเจ้าหนี้ · ค่าใช้จ่าย · WHT · QR แนบ</span></div>
+                    <div class="node buy"><strong>เงินสดย่อย</strong><span>Imprest · เบิกชดเชย · QR แนบ</span></div>
                     <div class="node"><strong>เงินเดือน</strong><span>ค่าจ้าง · สปส. · ภ.ง.ด.1</span></div>
                     <div class="node"><strong>Job Costing</strong><span>ต้นทุนงาน · PV / PO</span></div>
                 </div>
@@ -320,10 +320,11 @@
                 <div class="layer-label">4<br>ผลลัพธ์<br>&amp; ตรวจ</div>
                 <div class="layer-body">
                     <div class="node out"><strong>Dashboard</strong><span>KPI · กราฟ · YTD</span></div>
-                    <div class="node out"><strong>งบการเงิน</strong><span>งบทดลอง · P&amp;L · งบดุล · CF</span></div>
+                    <div class="node out"><strong>งบการเงิน</strong><span>งบทดลอง · P&amp;L · งบดุล · CF · SCE</span></div>
                     <div class="node out"><strong>งบเปรียบเทียบ</strong><span>% ตามหลัก DBD</span></div>
+                    <div class="node out"><strong>Auditor Pack</strong><span>ZIP ส่งผู้สอบบัญชี (PBC)</span></div>
                     <div class="node out"><strong>XBRL (DBD)</strong><span>เตรียมยื่นงบออนไลน์</span></div>
-                    <div class="node tax"><strong>ศูนย์การเงิน / RD Prep</strong><span>ภ.พ.30 · ภ.ง.ด. · ปิดงวดภาษี</span></div>
+                    <div class="node tax"><strong>ศูนย์การเงิน / RD Prep</strong><span>ภ.พ.30 · ภ.ง.ด. · ปิดงวดภาษีรายเดือน</span></div>
                     <div class="node tax"><strong>Audit Trail</strong><span>สร้าง/แก้/ยกเลิกเอกสารภาษี</span></div>
                     <div class="node out"><strong>Log Book</strong><span>กิจกรรมผู้ใช้ / ระบบ</span></div>
                     <div class="node stock"><strong>รายงานสต็อก</strong><span>รับ–จ่าย–คงเหลือ</span></div>
@@ -488,9 +489,9 @@
                     <span class="chip">หนังสือรับรอง WHT · เงินเดือน</span><span class="arrow">→</span>
                     <span class="chip">ภ.ง.ด.1/2/3/53/54</span><span class="arrow">→</span>
                     <span class="chip core">RD Prep WHT</span><span class="arrow">→</span>
-                    <span class="chip">ปิดงวดภาษี</span>
+                    <span class="chip">ปิดงวดภาษีรายเดือน</span>
                 </div>
-                <p class="note">จด VAT แล้วระบบบังคับ VAT บนเอกสาร · รายงานแสดงรหัสสาขา/สำนักงานใหญ่</p>
+                <p class="note">จด VAT แล้วระบบบังคับ VAT บนเอกสาร · ปิดงวดภาษีสรุป VAT/WHT ลง GL (ยังไม่ล็อกห้ามแก้เอกสารย้อนหลัง)</p>
             </div>
 
             <div class="flow-card">
@@ -507,7 +508,12 @@
                     <span class="chip">DBD XBRL in Excel</span><span class="arrow">→</span>
                     <span class="chip">e-Filing</span>
                 </div>
-                <p class="note">Biz-Flow เตรียมไฟล์ตามโครงสร้าง FSLI — การแปลง .zip ทางการใช้โปรแกรมของกรม</p>
+                <div class="chain" style="margin-top:2mm;">
+                    <span class="chip core">Auditor Pack ZIP</span><span class="arrow">→</span>
+                    <span class="chip">งบ · GL · ภาษี · SCE · Notes · Bank recon</span><span class="arrow">→</span>
+                    <span class="chip">ส่งผู้สอบบัญชี (PBC)</span>
+                </div>
+                <p class="note">Biz-Flow เตรียมไฟล์ตามโครงสร้าง FSLI — การแปลง .zip ทางการใช้โปรแกรมของกรม · Auditor Pack เป็นชุดช่วยงานสอบบัญชี ไม่ใช่รายงานรับรอง</p>
             </div>
 
             <div class="flow-card">

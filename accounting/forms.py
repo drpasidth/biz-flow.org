@@ -549,6 +549,13 @@ class CompanySettingForm(forms.ModelForm):
             'job_costing_link_gl',
             'virtual_journal_enabled',
             'quotation_numbering_mode', 'invoice_numbering_mode', 'receipt_numbering_mode',
+            'delivery_note_numbering_mode',
+            'quotation_number_prefix', 'invoice_number_prefix', 'receipt_number_prefix',
+            'delivery_note_number_prefix',
+            'quotation_number_format', 'invoice_number_format', 'receipt_number_format',
+            'delivery_note_number_format',
+            'quotation_number_digits', 'invoice_number_digits', 'receipt_number_digits',
+            'delivery_note_number_digits',
         ]
         widgets = {
             'company_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อบริษัท / ร้านค้า (ภาษาไทย)'}),
@@ -609,6 +616,19 @@ class CompanySettingForm(forms.ModelForm):
             'quotation_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
             'invoice_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
             'receipt_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
+            'delivery_note_numbering_mode': forms.Select(attrs={'class': 'form-select'}),
+            'quotation_number_prefix': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'QT', 'maxlength': '20'}),
+            'invoice_number_prefix': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'INV', 'maxlength': '20'}),
+            'receipt_number_prefix': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'REC', 'maxlength': '20'}),
+            'delivery_note_number_prefix': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'DN', 'maxlength': '20'}),
+            'quotation_number_format': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '{PREFIX}{SEQ}', 'maxlength': '60'}),
+            'invoice_number_format': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '{PREFIX}{SEQ}', 'maxlength': '60'}),
+            'receipt_number_format': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '{PREFIX}{SEQ}', 'maxlength': '60'}),
+            'delivery_note_number_format': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '{PREFIX}{SEQ}', 'maxlength': '60'}),
+            'quotation_number_digits': forms.Select(attrs={'class': 'form-select'}),
+            'invoice_number_digits': forms.Select(attrs={'class': 'form-select'}),
+            'receipt_number_digits': forms.Select(attrs={'class': 'form-select'}),
+            'delivery_note_number_digits': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def __init__(self, *args, **kwargs):

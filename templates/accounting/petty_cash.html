@@ -1,5 +1,14 @@
 {% extends 'accounting/base.html' %}
-{% load accounting_extras %}
+{% load accounting_extras static %}
+
+{% block extra_head %}
+<style>
+.js-mobile-attach .js-attach-preview img {
+    max-height: 88px;
+    border-radius: 6px;
+}
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
@@ -124,6 +133,22 @@
                                 {% else %}<span class="badge text-bg-dark">ยกเลิก</span>{% endif %}
                             </td>
                             <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary js-edit-pc-voucher"
+                                        data-bs-toggle="modal" data-bs-target="#editVoucherModal"
+                                        data-voucher-id="{{ v.id }}"
+                                        data-voucher-no="{{ v.voucher_no }}"
+                                        data-vdate="{{ v.vdate|date:'Y-m-d' }}"
+                                        data-requester="{{ v.requester_name|escapejs }}"
+                                        data-approved="{{ v.approved_by_name|escapejs }}"
+                                        data-description="{{ v.description|escapejs }}"
+                                        data-amount="{{ v.amount }}"
+                                        data-expense="{{ v.expense_account.code }}"
+                                        data-has-receipt="{% if v.has_receipt %}1{% else %}0{% endif %}"
+                                        data-has-tax="{% if v.has_tax_invoice %}1{% else %}0{% endif %}"
+                                        data-note="{{ v.note|escapejs }}"
+                                        data-can-edit-amounts="{% if v.status == 'open' %}1{% else %}0{% endif %}"
+                                        data-qr-url="{% tenant_url 'accounting:petty_cash_voucher_edit_qr' v.id %}"
+                                        data-attach-json="[{% for a in v.attachments.all %}{% if not forloop.first %},{% endif %}{&quot;name&quot;:&quot;{{ a.original_name|escapejs }}&quot;,&quot;url&quot;:&quot;{{ a.file.url|escapejs }}&quot;}{% endfor %}]">แก้ไข</button>
                                 <a href="{% tenant_url 'accounting:petty_cash_voucher_print' v.id %}" class="btn btn-sm btn-outline-secondary" target="_blank">พิมพ์</a>
                                 {% if v.status == 'open' %}
                                 <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิก {{ v.voucher_no }}?');">
@@ -535,8 +560,9 @@
                     </div>
                 </div>
                 <div class="mb-2">
-                    <label class="form-label">แนบหลักฐาน</label>
-                    <input type="file" name="attachments" class="form-control" multiple>
+                    <div class="alert alert-info small py-2 mb-0">
+                        หลังบันทึกใบสำคัญ ให้กด <strong>แก้ไข</strong> แล้วสแกน QR เพื่อถ่าย/แนบเอกสารจากมือถือ
+                    </div>
                 </div>
                 <div class="mb-0">
                     <label class="form-label">หมายเหตุ</label>
@@ -550,15 +576,87 @@
         </form>
     </div>
 </div>
+
+<div class="modal fade" id="editVoucherModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form method="post" enctype="multipart/form-data" class="modal-content" id="editPcVoucherForm">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_voucher">
+            <input type="hidden" name="voucher_id" id="editPcVoucherId" value="">
+            <div class="modal-header">
+                <h5 class="modal-title">แก้ไข <span id="editPcVoucherNo">—</span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                {% include 'accounting/includes/mobile_handoff_qr.html' with show_always='1' card_id='editPcMobileHandoff' img_id='editPcMobileQrImg' link_id='editPcMobileUrl' title='สแกน QR เพื่อถ่ายเอกสารแนบบนมือถือ' help_text='มือถือต้องอยู่เครือข่ายเดียวกับเครื่องนี้ · สแกนแล้วจะเปิดหน้าแก้ไขใบสำคัญนี้ ให้กด «ถ่ายรูป» เพื่อแนบใบเสร็จ/ใบกำกับ' %}
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="vdate" id="editPcVdate" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ผู้ขอเบิก</label>
+                        <input type="text" name="requester_name" id="editPcRequester" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ผู้อนุมัติ</label>
+                        <input type="text" name="approved_by_name" id="editPcApproved" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">รายการ</label>
+                    <input type="text" name="description" id="editPcDescription" class="form-control" required>
+                </div>
+                <div class="row g-2 mb-2" id="editPcAmountRow">
+                    <div class="col-md-4">
+                        <label class="form-label">จำนวนเงิน</label>
+                        <input type="number" step="0.01" name="amount" id="editPcAmount" class="form-control">
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">บัญชีค่าใช้จ่าย</label>
+                        <select name="expense_account_code" id="editPcExpense" class="form-select">
+                            {% for acc in expense_accounts %}
+                            <option value="{{ acc.code }}">{{ acc.code }} — {{ acc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-3 mb-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="has_receipt" id="editPcHasReceipt">
+                        <label class="form-check-label" for="editPcHasReceipt">มีใบเสร็จ/ใบรับรอง</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="has_tax_invoice" id="editPcHasTax">
+                        <label class="form-check-label" for="editPcHasTax">มีใบกำกับภาษี (เคลม VAT ได้)</label>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <div class="form-label">ไฟล์แนบที่มีอยู่</div>
+                    <div id="editPcExistingAttachments" class="small mb-2 text-muted">—</div>
+                    {% include 'accounting/includes/mobile_file_attach.html' with name='attachments' multiple='1' label='แนบหลักฐานเพิ่ม (ถ่ายจากมือถือ / เลือกไฟล์)' help_text='มือถือ: กด «ถ่ายรูป» หลังสแกน QR · คอมพิวเตอร์: เลือกไฟล์ PDF หรือรูป' %}
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">หมายเหตุ</label>
+                    <input type="text" name="note" id="editPcNote" class="form-control">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-primary">บันทึกการแก้ไข</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endif %}
 
+<script src="{% static 'accounting/js/mobile_file_attach.js' %}"></script>
 <script>
 (function () {
   const all = document.getElementById('checkAllOpen');
   all?.addEventListener('change', () => {
     document.querySelectorAll('.open-check').forEach(c => { c.checked = all.checked; });
   });
-  // เปิดแท็บรายงานถ้ามีพารามิเตอร์เดือนใน URL
   const params = new URLSearchParams(location.search);
   if (params.get('rm') || params.get('ry')) {
     const btn = document.querySelector('[data-bs-target="#tabReport"]');
@@ -566,6 +664,80 @@
       new bootstrap.Tab(btn).show();
     }
   }
+
+  const mobilePageUrl = "{{ mobile_page_url|default:''|escapejs }}";
+  const editModal = document.getElementById('editVoucherModal');
+
+  function renderExistingAttachments(raw) {
+    const box = document.getElementById('editPcExistingAttachments');
+    if (!box) return;
+    let items = [];
+    try { items = JSON.parse(raw || '[]'); } catch (e) { items = []; }
+    if (!items.length) {
+      box.className = 'small mb-2 text-muted';
+      box.textContent = 'ยังไม่มีไฟล์แนบ';
+      return;
+    }
+    box.className = 'small mb-2';
+    box.innerHTML = items.map(function (it) {
+      const name = (it && it.name) ? it.name : 'ไฟล์แนบ';
+      const url = (it && it.url) ? it.url : '#';
+      return '<div><a href="' + url + '" target="_blank" rel="noopener"><i class="bi bi-file-earmark"></i> ' + name + '</a></div>';
+    }).join('');
+  }
+
+  function updateEditMobileHandoff(voucherId, qrUrl) {
+    const qrImg = document.getElementById('editPcMobileQrImg');
+    const mobileLink = document.getElementById('editPcMobileUrl');
+    const handoffUrl = mobilePageUrl
+      ? (mobilePageUrl + (mobilePageUrl.indexOf('?') >= 0 ? '&' : '?') + 'open=edit&voucher_id=' + encodeURIComponent(voucherId))
+      : '#';
+    if (qrImg && qrUrl) {
+      qrImg.src = qrUrl + (qrUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+    }
+    if (mobileLink) {
+      mobileLink.href = handoffUrl;
+      mobileLink.textContent = handoffUrl === '#' ? '—' : handoffUrl;
+    }
+  }
+
+  if (editModal) {
+    editModal.addEventListener('show.bs.modal', function (ev) {
+      const btn = ev.relatedTarget;
+      if (!btn) return;
+      const voucherId = btn.getAttribute('data-voucher-id') || '';
+      document.getElementById('editPcVoucherId').value = voucherId;
+      document.getElementById('editPcVoucherNo').textContent = btn.getAttribute('data-voucher-no') || '—';
+      document.getElementById('editPcVdate').value = btn.getAttribute('data-vdate') || '';
+      document.getElementById('editPcRequester').value = btn.getAttribute('data-requester') || '';
+      document.getElementById('editPcApproved').value = btn.getAttribute('data-approved') || '';
+      document.getElementById('editPcDescription').value = btn.getAttribute('data-description') || '';
+      document.getElementById('editPcAmount').value = btn.getAttribute('data-amount') || '';
+      document.getElementById('editPcExpense').value = btn.getAttribute('data-expense') || '';
+      document.getElementById('editPcHasReceipt').checked = btn.getAttribute('data-has-receipt') === '1';
+      document.getElementById('editPcHasTax').checked = btn.getAttribute('data-has-tax') === '1';
+      document.getElementById('editPcNote').value = btn.getAttribute('data-note') || '';
+      const canEditAmounts = btn.getAttribute('data-can-edit-amounts') === '1';
+      document.getElementById('editPcAmountRow').querySelectorAll('input,select').forEach(function (el) {
+        el.disabled = !canEditAmounts;
+      });
+      updateEditMobileHandoff(voucherId, btn.getAttribute('data-qr-url') || '');
+      renderExistingAttachments(btn.getAttribute('data-attach-json') || '[]');
+      const preview = document.querySelector('#editPcVoucherForm .js-attach-preview');
+      if (preview) preview.innerHTML = '';
+      const fileInput = document.querySelector('#editPcVoucherForm .js-attach-file-input');
+      if (fileInput) fileInput.value = '';
+    });
+  }
+
+  window.addEventListener('load', function () {
+    if (params.get('open') !== 'edit') return;
+    const voucherId = params.get('voucher_id') || '';
+    const btn = voucherId
+      ? document.querySelector('.js-edit-pc-voucher[data-voucher-id="' + voucherId + '"]')
+      : null;
+    if (btn && window.bootstrap) btn.click();
+  });
 })();
 </script>
 {% endblock %}

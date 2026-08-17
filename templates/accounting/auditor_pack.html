@@ -1,0 +1,115 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-1">🧳 สรุปรายงานเพื่อส่งผู้ตรวจสอบบัญชี</h1>
+        <div class="text-muted small">
+            Phase 1 + 2: งบการเงิน · SCE · หมายเหตุ · กระทบยอดธนาคาร · GL · สินค้า · สินทรัพย์ · ภาษี · Audit Trail
+        </div>
+        {% if current_fy %}
+            <div class="small mt-1">ปีงบประมาณที่เลือก:
+                <strong>{{ current_fy.year_label }}</strong>
+                ({{ current_fy.start_date|date:"d/m/Y" }} – {{ current_fy.end_date|date:"d/m/Y" }})
+            </div>
+        {% else %}
+            <div class="small text-warning mt-1">ยังไม่ได้เลือกปีงบประมาณ — จะใช้ข้อมูลทั้งหมดที่มี</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card panel p-3 h-100">
+            <div class="fw-semibold mb-2">เลือกเนื้อหาในแพ็กเกจ</div>
+            <form method="get" action="{% tenant_url 'accounting:export_auditor_pack_zip' %}" id="auditorPackForm">
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="fy_id">ปีงบประมาณ</label>
+                    <select name="fy_id" id="fy_id" class="form-select form-select-sm" style="max-width:320px;">
+                        {% for fy in fy_choices %}
+                            <option value="{{ fy.id }}" {% if selected_fy_id == fy.id %}selected{% endif %}>
+                                {{ fy.year_label }} ({{ fy.start_date|date:"Y" }}–{{ fy.end_date|date:"Y" }})
+                            </option>
+                        {% empty %}
+                            <option value="">— ไม่มีปีงบประมาณ —</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="list-group mb-3">
+                    {% for key, label, default_on in pack_options %}
+                    <label class="list-group-item d-flex gap-2 align-items-start">
+                        <input class="form-check-input mt-1" type="checkbox" name="include" value="{{ key }}"
+                               {% if key in default_selected %}checked{% endif %}>
+                        <span>
+                            <span class="fw-semibold d-block">{{ label }}</span>
+                            {% if key == 'journals' %}
+                                <span class="small text-muted">แบ่งไฟล์อัตโนมัติทุก 2,500 รายการที่โพสต์แล้วในปีที่เลือก</span>
+                            {% elif key == 'gl' %}
+                                <span class="small text-muted">เฉพาะบัญชีที่มียอด/รายการในปีงบ — แบ่งไฟล์ละ 40 แผ่น</span>
+                            {% elif key == 'inventory' %}
+                                <span class="small text-muted">สรุปทั้งปี + รายเดือน + Stock movements</span>
+                            {% elif key == 'tax_rdprep' %}
+                                <span class="small text-muted">VAT Excel/RD Prep รายเดือน + WHT RD Prep ทั้งปีงบ</span>
+                            {% elif key == 'audit_trail' %}
+                                <span class="small text-muted">รายการในช่วงปีงบประมาณที่เลือก</span>
+                            {% elif key == 'sce' %}
+                                <span class="small text-muted">ทุน · กำไรสะสม · ปันผล · รายละเอียดการเคลื่อนไหว</span>
+                            {% elif key == 'notes' %}
+                                <span class="small text-muted">เทมเพลตนโยบาย + ลูกหนี้/เจ้าหนี้/สินค้า/สินทรัพย์/เงินเดือน/มัดจำ</span>
+                            {% elif key == 'bank_recon' %}
+                                <span class="small text-muted">ยอด Book จาก GL + แบบฟอร์มกระทบยอด — ต้องแนบ Statement เอง</span>
+                            {% elif key == 'financials' %}
+                                <span class="small text-muted">งบทดลอง (Excel+PDF) · งบกำไรขาดทุน · งบดุล · กระแสเงินสด</span>
+                            {% endif %}
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-download me-1"></i> ดาวน์โหลด ZIP
+                    </button>
+                    <a href="{% tenant_url 'accounting:reports' %}" class="btn btn-outline-secondary">ไปหน้างบการเงิน</a>
+                    <a href="{% tenant_url 'accounting:finance_hub' %}" class="btn btn-outline-secondary">ศูนย์การเงิน / RD Prep</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card panel p-3 mb-3">
+            <div class="fw-semibold mb-2">โครงสร้างไฟล์ใน ZIP</div>
+            <ol class="small mb-0 ps-3">
+                <li><code>00_README.txt</code></li>
+                <li><code>01_chart_of_accounts.xlsx</code></li>
+                <li><code>02–05</code> งบการเงิน (TB / P&amp;L / BS / CF)</li>
+                <li><code>05b_statement_of_changes_in_equity.xlsx</code> (Phase 2)</li>
+                <li><code>05c_notes_to_financial_statements.xlsx</code> (Phase 2)</li>
+                <li><code>05d_bank_reconciliation.xlsx</code> + bank ledgers (Phase 2)</li>
+                <li><code>06_ar_aging.xlsx</code> · <code>07_ap_aging.xlsx</code></li>
+                <li><code>08_journals_posted*.xlsx</code></li>
+                <li><code>10_general_ledger*.xlsx</code></li>
+                <li><code>11_inventory_*.xlsx</code> · stock movements</li>
+                <li><code>12_fixed_assets.xlsx</code></li>
+                <li><code>13_tax/</code> VAT · RD Prep VAT/WHT</li>
+                <li><code>14_audit_trail.xlsx</code></li>
+            </ol>
+        </div>
+        <div class="card panel p-3">
+            <div class="fw-semibold mb-2">ยังควรส่งแยก / ตรวจทานเอง</div>
+            <ul class="small mb-0">
+                <li><a href="{% tenant_url 'accounting:dbd_xbrl' %}">แพ็กเกจ XBRL (DBD)</a></li>
+                <li>Bank Statement ต้นฉบับ (กรอกลงแบบฟอร์มกระทบยอด)</li>
+                <li>หมายเหตุฉบับทางการ / นโยบายบัญชีที่เลือกใช้จริง</li>
+                <li>เอกสารต้นฉบับ / หลักฐานแนบในสมุดรายวัน</li>
+            </ul>
+            <div class="alert alert-light border small mt-3 mb-0">
+                แพ็กเกจนี้เป็นชุดเอกสารช่วยงานตรวจสอบ (PBC) ไม่ใช่รายงานรับรองจากผู้สอบบัญชี
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

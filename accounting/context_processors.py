@@ -110,6 +110,7 @@ def fiscal_year(request):
     )
     virtual_journal_pending = 0
     virtual_journal_stale = 0
+    from .services import VIRTUAL_JOURNAL_STALE_DAYS
     if tenant:
         try:
             from datetime import timedelta
@@ -117,8 +118,8 @@ def fiscal_year(request):
             from .models import Journal
             pending_qs = Journal.objects.filter(tenant=tenant, is_posted=False)
             virtual_journal_pending = pending_qs.count()
-            # เตือนเมื่อวันที่เอกสาร (jdate) ค้างในสมุดเสมือนเกิน 10 วัน
-            stale_cutoff = timezone.localdate() - timedelta(days=10)
+            # เตือนเมื่อวันที่เอกสาร (jdate) ค้างในสมุดเสมือนเกินกำหนด
+            stale_cutoff = timezone.localdate() - timedelta(days=VIRTUAL_JOURNAL_STALE_DAYS)
             virtual_journal_stale = pending_qs.filter(jdate__lte=stale_cutoff).count()
         except (ProgrammingError, Exception):
             virtual_journal_pending = 0
@@ -150,6 +151,7 @@ def fiscal_year(request):
         'virtual_journal_enabled': virtual_journal_enabled,
         'virtual_journal_pending': virtual_journal_pending,
         'virtual_journal_stale': virtual_journal_stale,
+        'virtual_journal_stale_days': VIRTUAL_JOURNAL_STALE_DAYS,
         'show_virtual_journals_nav': show_virtual_journals_nav,
         'tenant_pending_payment': pending_payment,
     }

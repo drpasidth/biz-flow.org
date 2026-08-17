@@ -1,5 +1,5 @@
 {% extends 'accounting/base.html' %}
-{% load accounting_extras %}
+{% load accounting_extras static %}
 {% block extra_head %}
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
 <style>
@@ -37,6 +37,10 @@ tbody tr:hover:not(.journal-alt-row) {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
+}
+.js-mobile-attach .js-attach-preview img {
+    max-height: 88px;
+    border-radius: 6px;
 }
 .journal-attachment-list a {
     font-size: 0.85rem;
@@ -199,7 +203,9 @@ tbody tr:hover:not(.journal-alt-row) {
                                         data-bs-target="#attachJournalModal"
                                         data-journal-id="{{ group.journal.id }}"
                                         data-entry-no="{{ group.journal.entry_no }}"
-                                        data-has-attachments="{% if attachments %}1{% else %}0{% endif %}">
+                                        data-has-attachments="{% if attachments %}1{% else %}0{% endif %}"
+                                        data-qr-url="{% tenant_url 'accounting:journal_attach_qr' group.journal.id %}"
+                                        data-mobile-url="{{ mobile_base_url }}{% tenant_url 'accounting:journal_mobile_attach' group.journal.id %}">
                                     {% if attachments %}แทนที่ไฟล์{% else %}แนบไฟล์{% endif %}
                                 </button>
                                 {% endwith %}
@@ -276,7 +282,7 @@ tbody tr:hover:not(.journal-alt-row) {
 <div class="modal fade" id="attachJournalModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
-            <form method="post" enctype="multipart/form-data">
+            <form method="post" enctype="multipart/form-data" id="attachJournalForm">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="attach_journal_files">
                 <input type="hidden" name="journal_id" id="attachJournalId" value="">
@@ -289,9 +295,8 @@ tbody tr:hover:not(.journal-alt-row) {
                     <div class="alert alert-warning small py-2 d-none" id="attachJournalReplaceNote">
                         รายการนี้มีไฟล์แนบอยู่แล้ว ไฟล์ใหม่จะ<strong>แทนที่ไฟล์เดิมทั้งหมด</strong>
                     </div>
-                    <label class="form-label fw-semibold" for="attachJournalFiles">เลือกไฟล์ (รูปภาพ หรือ PDF)</label>
-                    <input type="file" name="attachments" id="attachJournalFiles" class="form-control" accept="image/*,.pdf" multiple required>
-                    <div class="form-text">รองรับ JPG, PNG, GIF, WEBP, PDF ขนาดไม่เกิน 10 MB ต่อไฟล์</div>
+                    {% include 'accounting/includes/mobile_handoff_qr.html' with show_always='1' card_id='attachJournalHandoff' img_id='attachJournalQrImg' link_id='attachJournalMobileUrl' title='สแกน QR เพื่อถ่าย/แนบไฟล์บนมือถือ' help_text='มือถือต้องอยู่เครือข่ายเดียวกับเครื่องนี้ · สแกนแล้วจะเปิดหน้านี้ให้กด «ถ่ายรูป» หรือเลือกไฟล์' %}
+                    {% include 'accounting/includes/mobile_file_attach.html' with name='attachments' multiple='1' input_id='attachJournalFiles' label='แนบหลักฐาน (ถ่ายจากมือถือ / เลือกไฟล์)' help_text='มือถือ: กด «ถ่ายรูป» หลังสแกน QR · คอมพิวเตอร์: เลือกไฟล์ PDF หรือรูป' %}
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
@@ -301,6 +306,7 @@ tbody tr:hover:not(.journal-alt-row) {
         </div>
     </div>
 </div>
+<script src="{% static 'accounting/js/mobile_file_attach.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -323,47 +329,84 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.querySelectorAll('.journal-account-select').forEach(initJournalAccountSelect);
 
+    const mobilePageUrl = "{{ mobile_page_url|default:''|escapejs }}";
+
+    function setupAttachModal(journalId, entryNo, hasAttachments, qrUrl, mobileUrl) {
+        document.getElementById('attachJournalId').value = journalId || '';
+        document.getElementById('attachJournalEntryNo').textContent = entryNo || '—';
+        document.getElementById('attachJournalTitle').textContent = hasAttachments
+            ? 'แทนที่ไฟล์ประกอบรายการ'
+            : 'แนบไฟล์ประกอบรายการ';
+        document.getElementById('attachJournalSubmit').textContent = hasAttachments
+            ? 'แทนที่ไฟล์'
+            : 'แนบไฟล์';
+        document.getElementById('attachJournalReplaceNote').classList.toggle('d-none', !hasAttachments);
+        const qrImg = document.getElementById('attachJournalQrImg');
+        const mobileLink = document.getElementById('attachJournalMobileUrl');
+        const handoffUrl = mobileUrl || '#';
+        if (qrImg && qrUrl) {
+            qrImg.src = qrUrl + (qrUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+        }
+        if (mobileLink) {
+            mobileLink.href = handoffUrl;
+            mobileLink.textContent = handoffUrl === '#' ? '—' : handoffUrl;
+        }
+        const fileInput = document.querySelector('#attachJournalForm .js-attach-file-input');
+        if (fileInput) fileInput.value = '';
+        const preview = document.querySelector('#attachJournalForm .js-attach-preview');
+        if (preview) preview.innerHTML = '';
+        const clearBtn = document.querySelector('#attachJournalForm .js-attach-clear');
+        if (clearBtn) clearBtn.classList.add('d-none');
+    }
+
     const attachModal = document.getElementById('attachJournalModal');
     if (attachModal) {
         attachModal.addEventListener('show.bs.modal', function (event) {
             const trigger = event.relatedTarget;
             if (!trigger) return;
-            const journalId = trigger.getAttribute('data-journal-id') || '';
-            const entryNo = trigger.getAttribute('data-entry-no') || '—';
-            const hasAttachments = trigger.getAttribute('data-has-attachments') === '1';
-            document.getElementById('attachJournalId').value = journalId;
-            document.getElementById('attachJournalEntryNo').textContent = entryNo;
-            document.getElementById('attachJournalTitle').textContent = hasAttachments
-                ? 'แทนที่ไฟล์ประกอบรายการ'
-                : 'แนบไฟล์ประกอบรายการ';
-            document.getElementById('attachJournalSubmit').textContent = hasAttachments
-                ? 'แทนที่ไฟล์'
-                : 'แนบไฟล์';
-            document.getElementById('attachJournalReplaceNote').classList.toggle('d-none', !hasAttachments);
-            document.getElementById('attachJournalFiles').value = '';
+            setupAttachModal(
+                trigger.getAttribute('data-journal-id') || '',
+                trigger.getAttribute('data-entry-no') || '—',
+                trigger.getAttribute('data-has-attachments') === '1',
+                trigger.getAttribute('data-qr-url') || '',
+                trigger.getAttribute('data-mobile-url') || ''
+            );
         });
     }
 
-    const filterForm = document.getElementById('journalDateFilterForm');
-    if (!filterForm) return;
-    const quickFilters = filterForm.querySelectorAll('input[name="date_filter"]');
-    const customRadio = document.getElementById('filterCustom');
-    const dateInputs = filterForm.querySelectorAll('input[type="date"]');
+    window.addEventListener('load', function () {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('open') !== 'attach') return;
+        const journalId = params.get('journal_id') || '';
+        const btn = journalId
+            ? document.querySelector('.journal-attach-btn[data-journal-id="' + journalId + '"]')
+            : null;
+        if (btn && window.bootstrap) {
+            btn.click();
+        }
+    });
 
-    quickFilters.forEach(function (input) {
-        input.addEventListener('change', function () {
-            if (input.value !== 'custom') {
-                filterForm.submit();
-            }
+    const filterForm = document.getElementById('journalDateFilterForm');
+    if (filterForm) {
+        const quickFilters = filterForm.querySelectorAll('input[name="date_filter"]');
+        const customRadio = document.getElementById('filterCustom');
+        const dateInputs = filterForm.querySelectorAll('input[type="date"]');
+
+        quickFilters.forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (input.value !== 'custom') {
+                    filterForm.submit();
+                }
+            });
         });
-    });
-    dateInputs.forEach(function (input) {
-        input.addEventListener('change', function () {
-            if (customRadio) {
-                customRadio.checked = true;
-            }
+        dateInputs.forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (customRadio) {
+                    customRadio.checked = true;
+                }
+            });
         });
-    });
+    }
 
     const selectAllBtn = document.getElementById('toggleSelectAllJournals');
     const journalChecks = document.querySelectorAll('.journal-select-checkbox');

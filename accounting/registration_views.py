@@ -96,7 +96,6 @@ def _resolve_signup_package(package_id=None):
         return package
     return _starter_package()
 
-
 def _create_trial_account(
     *,
     email,

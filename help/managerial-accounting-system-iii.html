@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Managerial Accounting System III — ภาพรวมระบบ</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --navy: #17385d;
+            --navy-2: #1e5fa8;
+            --blue: #2563eb;
+            --sky: #38bdf8;
+            --gold: #ffc107;
+            --teal: #0d9488;
+            --green: #16a34a;
+            --orange: #ea580c;
+            --purple: #7c3aed;
+            --pink: #db2777;
+            --red: #dc2626;
+            --bg: #eef2f7;
+            --card: #ffffff;
+            --border: #d7e0ea;
+            --text: #1e293b;
+            --muted: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Sarabun', 'Inter', sans-serif;
+            background: #0f172a;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+        .toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+        .toolbar button {
+            font-family: inherit; font-size: 13px; font-weight: 700;
+            padding: 8px 16px; border: none; border-radius: 8px; cursor: pointer; color: #fff;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .toolbar button:disabled { opacity: .5; }
+        .btn-png { background: #059669; }
+        .btn-pdf { background: #dc2626; }
+        .btn-print { background: var(--navy); }
+        #status { color: #94a3b8; font-size: 12px; }
+
+        /* 16:9 landscape poster */
+        .poster {
+            width: 1600px; height: 900px;
+            background: var(--bg);
+            box-shadow: 0 20px 60px rgba(0,0,0,.45);
+            display: flex; flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ---------- Header ---------- */
+        .hero {
+            background: linear-gradient(115deg, #12294a 0%, var(--navy) 42%, var(--navy-2) 100%);
+            color: #fff; padding: 16px 26px 12px;
+            display: grid; grid-template-columns: 230px 1fr 250px; gap: 18px; align-items: center;
+            position: relative;
+        }
+        .hero::after {
+            content: ''; position: absolute; inset: 0;
+            background: radial-gradient(560px 200px at 82% 20%, rgba(56,189,248,.22), transparent 70%);
+        }
+        .hero > * { position: relative; z-index: 1; }
+        .brand { display: flex; align-items: center; gap: 11px; }
+        .brand-mark {
+            width: 54px; height: 54px; border-radius: 13px; flex: none;
+            background: linear-gradient(160deg, #ffffff, #dbeafe);
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 6px 16px rgba(0,0,0,.28);
+        }
+        .brand-mark i { font-size: 28px; color: var(--navy); }
+        .brand-text { font-size: 14px; font-weight: 800; line-height: 1.2; letter-spacing: .01em; }
+        .brand-text small { display: block; font-size: 10.5px; font-weight: 600; color: #b9d4f2; letter-spacing: .05em; }
+        .hero-title { text-align: center; }
+        .hero-title h1 { font-family: 'Inter', sans-serif; font-size: 44px; font-weight: 900; line-height: 1.05; letter-spacing: -.015em; }
+        .hero-title h1 .iii { color: var(--gold); }
+        .hero-title p { margin-top: 7px; font-size: 15px; font-weight: 600; color: #cfe3fa; }
+
+        /* laptop mock */
+        .laptop { justify-self: end; width: 240px; }
+        .laptop-screen {
+            background: #0b1c33; border: 3px solid #cbd5e1; border-radius: 8px 8px 3px 3px;
+            padding: 7px; height: 128px; display: flex; flex-direction: column; gap: 5px;
+        }
+        .laptop-base { height: 8px; background: #cbd5e1; border-radius: 0 0 8px 8px; margin: 0 -10px; }
+        .lp-row { display: flex; gap: 5px; }
+        .lp-kpi { flex: 1; background: #16324f; border-radius: 4px; padding: 4px 5px; }
+        .lp-kpi b { display: block; font-size: 9.5px; color: #7dd3fc; font-family: 'Inter', sans-serif; }
+        .lp-kpi span { font-size: 6.5px; color: #94a3b8; }
+        .lp-chart { flex: 1; display: flex; align-items: flex-end; gap: 4px; padding: 4px 5px; background: #16324f; border-radius: 4px; }
+        .lp-chart i { flex: 1; background: linear-gradient(180deg, #38bdf8, #0369a1); border-radius: 2px 2px 0 0; }
+        .lp-donut {
+            width: 42px; height: 42px; border-radius: 50%; align-self: center; margin-left: 4px;
+            background: conic-gradient(#38bdf8 0 45%, #22c55e 45% 72%, #f59e0b 72% 88%, #f472b6 88% 100%);
+            position: relative;
+        }
+        .lp-donut::after { content: ''; position: absolute; inset: 12px; background: #16324f; border-radius: 50%; }
+
+        /* ---------- Badge strip ---------- */
+        .badges {
+            background: #0e2743; padding: 8px 26px;
+            display: flex; gap: 9px; flex-wrap: wrap; justify-content: center;
+        }
+        .badge-pill {
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18);
+            color: #e8f2ff; font-size: 11.5px; font-weight: 700;
+            padding: 4px 13px; border-radius: 999px;
+        }
+        .badge-pill i { font-size: 12px; color: var(--gold); }
+
+        /* ---------- Body ---------- */
+        .body { flex: 1; min-height: 0; padding: 10px 18px 0; display: flex; flex-direction: column; gap: 7px; }
+
+        /* stats */
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+        .stat {
+            background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+            padding: 7px 12px; display: flex; align-items: center; gap: 11px;
+            box-shadow: 0 2px 8px rgba(15,23,42,.05);
+        }
+        .stat-ico {
+            width: 40px; height: 40px; border-radius: 10px; flex: none;
+            display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff;
+        }
+        .stat b { display: block; font-family: 'Inter', sans-serif; font-size: 19px; font-weight: 900; color: var(--navy); line-height: 1.15; }
+        .stat b.sm { font-size: 15px; }
+        .stat span { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+
+        /* step flow */
+        .flow { display: flex; gap: 6px; }
+        .step {
+            flex: 1; background: var(--card); border: 1px solid var(--border);
+            border-left: 4px solid var(--navy); border-radius: 9px;
+            padding: 7px 11px; display: flex; align-items: center; gap: 9px;
+        }
+        .step-n {
+            width: 22px; height: 22px; flex: none; border-radius: 50%;
+            background: var(--navy); color: #fff; font-family: 'Inter', sans-serif;
+            font-size: 11px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+        }
+        .step b { display: block; font-size: 11.5px; font-weight: 800; color: var(--navy); }
+        .step span { font-size: 9px; color: var(--muted); font-weight: 600; }
+
+        /* AI band */
+        .ai-band {
+            background: linear-gradient(100deg, #eff6ff, #f5f3ff 55%, #fff7ed);
+            border: 1px solid #c7d7ec; border-radius: 12px; padding: 7px 12px;
+        }
+        .ai-head {
+            display: inline-flex; align-items: center; gap: 7px;
+            background: var(--navy); color: #fff; font-size: 11.5px; font-weight: 800;
+            padding: 3px 14px; border-radius: 999px; margin-bottom: 8px;
+        }
+        .ai-head i { color: var(--gold); }
+        .ai-steps { display: grid; grid-template-columns: 1fr 22px 1fr 22px 1fr; align-items: stretch; gap: 3px; }
+        .ai-arrow { display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 16px; }
+        .ai-card {
+            background: #fff; border: 1px solid var(--border); border-radius: 9px;
+            padding: 8px 11px; display: flex; gap: 9px;
+        }
+        .ai-n {
+            width: 21px; height: 21px; flex: none; border-radius: 50%;
+            font-family: 'Inter', sans-serif; font-size: 10.5px; font-weight: 900;
+            display: flex; align-items: center; justify-content: center; color: #fff;
+        }
+        .ai-card b { display: block; font-size: 11.5px; font-weight: 800; color: var(--navy); margin-bottom: 2px; }
+        .ai-card p { font-size: 9px; color: var(--muted); line-height: 1.45; font-weight: 600; }
+        .ai-note {
+            margin-top: 7px; font-size: 9px; color: #92400e; font-weight: 700;
+            background: #fff7e0; border: 1px dashed #f0c469; border-radius: 7px; padding: 4px 10px;
+            display: flex; align-items: center; gap: 6px;
+        }
+
+        /* panels */
+        .panels { display: grid; grid-template-columns: 1.05fr 1.45fr 1fr; gap: 11px; flex: 1; min-height: 0; overflow: hidden; }
+        .panel {
+            background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .panel-head {
+            background: var(--navy); color: #fff; font-size: 11.5px; font-weight: 800;
+            padding: 5px 12px; display: flex; align-items: center; gap: 7px;
+        }
+        .panel-head i { color: var(--gold); font-size: 12px; }
+        .panel-body { padding: 9px 11px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+
+        .help-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+        .help-card {
+            border: 1px solid var(--border); border-radius: 9px; padding: 8px 6px;
+            text-align: center; background: #f8fbff;
+        }
+        .help-card i { font-size: 19px; }
+        .help-card b { display: block; font-size: 9.5px; font-weight: 800; color: var(--navy); margin-top: 4px; }
+        .help-card span { display: block; font-size: 8px; color: var(--muted); font-weight: 600; line-height: 1.4; margin-top: 2px; }
+        .help-note {
+            font-size: 8.5px; color: var(--muted); font-weight: 600; line-height: 1.5;
+            background: #f1f5f9; border-radius: 7px; padding: 6px 9px;
+        }
+        .help-note b { color: var(--navy); }
+
+        .mod-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .mod {
+            border: 1px solid var(--border); border-radius: 9px; padding: 7px 8px;
+            background: #f8fbff; position: relative;
+        }
+        .mod b { display: block; font-size: 9.5px; font-weight: 800; color: var(--navy); margin-bottom: 3px; }
+        .mod b i { margin-right: 3px; }
+        .mod span { display: block; font-size: 7.8px; color: var(--muted); font-weight: 600; line-height: 1.5; }
+        .mod .new {
+            position: absolute; top: -6px; right: -4px;
+            background: var(--red); color: #fff; font-size: 6.5px; font-weight: 900;
+            padding: 1px 5px; border-radius: 999px; letter-spacing: .04em;
+        }
+
+        .arch-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed #e2e8f0; }
+        .arch-row:last-child { border-bottom: 0; }
+        .arch-tag {
+            width: 34px; height: 22px; flex: none; border-radius: 5px;
+            display: flex; align-items: center; justify-content: center;
+            font-family: 'Inter', sans-serif; font-size: 8px; font-weight: 900; color: #fff;
+        }
+        .arch-row b { font-size: 9.5px; font-weight: 800; color: var(--navy); display: block; }
+        .arch-row span { font-size: 8px; color: var(--muted); font-weight: 600; }
+        .tenants { display: flex; gap: 5px; margin-top: 6px; }
+        .tenant {
+            flex: 1; text-align: center; font-size: 8px; font-weight: 700; color: var(--navy);
+            background: #eef6ff; border: 1px solid #c9ddf5; border-radius: 7px; padding: 5px 2px;
+        }
+        .tenant i { display: block; font-size: 12px; color: var(--blue); margin-bottom: 1px; }
+
+        /* new features strip */
+        .newstrip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        .newstrip-title {
+            grid-column: 1 / -1; font-size: 10.5px; font-weight: 800; color: var(--navy);
+            display: flex; align-items: center; gap: 6px; margin-bottom: -2px;
+        }
+        .newstrip-title span { font-size: 8.5px; font-weight: 700; color: #fff; background: var(--red); padding: 1px 7px; border-radius: 999px; }
+        .nf {
+            background: var(--card); border: 1px solid var(--border); border-top: 3px solid var(--gold);
+            border-radius: 9px; padding: 6px 9px;
+        }
+        .nf b { display: block; font-size: 10px; font-weight: 800; color: var(--navy); margin-bottom: 2px; }
+        .nf b i { margin-right: 4px; }
+        .nf span { font-size: 8px; color: var(--muted); font-weight: 600; line-height: 1.5; }
+
+        /* footer */
+        .foot {
+            background: var(--navy); color: #cfe3fa; font-size: 10px; font-weight: 600;
+            padding: 6px 26px; display: flex; justify-content: space-between; align-items: center; margin-top: 8px; flex: none;
+        }
+        .foot code { background: rgba(255,255,255,.12); padding: 1px 6px; border-radius: 4px; color: #fff; font-size: 9.5px; }
+
+        @media print {
+            body { background: #fff; padding: 0; }
+            .toolbar { display: none !important; }
+            .poster { box-shadow: none; }
+            @page { size: 1600px 900px; margin: 0; }
+        }
+
+        /* ?export=1 → clean canvas for headless screenshot */
+        body.export-mode { padding: 0; background: #fff; gap: 0; }
+        body.export-mode .toolbar { display: none !important; }
+        body.export-mode .poster { box-shadow: none; }
+    </style>
+</head>
+<body>
+
+<div class="toolbar no-export">
+    <button class="btn-png" id="btnPng" onclick="exportPng()"><i class="bi bi-image"></i> ดาวน์โหลด PNG</button>
+    <button class="btn-pdf" id="btnPdf" onclick="exportPdf()"><i class="bi bi-file-pdf"></i> ดาวน์โหลด PDF</button>
+    <button class="btn-print" onclick="window.print()"><i class="bi bi-printer"></i> พิมพ์</button>
+    <span id="status"></span>
+</div>
+
+<div class="poster" id="poster">
+
+    <!-- HEADER -->
+    <div class="hero">
+        <div class="brand">
+            <div class="brand-mark"><i class="bi bi-bar-chart-fill"></i></div>
+            <div class="brand-text">
+                Managerial<br>Accounting
+                <small>SYSTEM III</small>
+            </div>
+        </div>
+        <div class="hero-title">
+            <h1>Managerial Accounting System <span class="iii">III</span></h1>
+            <p>ระบบบัญชีบริหารแบบ Multi-Tenant สำหรับธุรกิจ SMEs ไทย</p>
+        </div>
+        <div class="laptop">
+            <div class="laptop-screen">
+                <div class="lp-row">
+                    <div class="lp-kpi"><b>฿2.4M</b><span>เงินสด</span></div>
+                    <div class="lp-kpi"><b>฿850K</b><span>ลูกหนี้ AR</span></div>
+                    <div class="lp-kpi"><b>฿1.1M</b><span>รายได้</span></div>
+                </div>
+                <div class="lp-row" style="flex:1;">
+                    <div class="lp-chart">
+                        <i style="height:38%"></i><i style="height:62%"></i><i style="height:47%"></i>
+                        <i style="height:80%"></i><i style="height:58%"></i><i style="height:94%"></i>
+                    </div>
+                    <div class="lp-donut"></div>
+                </div>
+            </div>
+            <div class="laptop-base"></div>
+        </div>
+    </div>
+
+    <!-- BADGES -->
+    <div class="badges">
+        <span class="badge-pill"><i class="bi bi-braces"></i> Django 5.1</span>
+        <span class="badge-pill"><i class="bi bi-database-fill"></i> PostgreSQL</span>
+        <span class="badge-pill"><i class="bi bi-buildings-fill"></i> Multi-Tenant</span>
+        <span class="badge-pill"><i class="bi bi-translate"></i> ไทย – อังกฤษ</span>
+        <span class="badge-pill"><i class="bi bi-receipt"></i> VAT / WHT / ภ.พ.30</span>
+        <span class="badge-pill"><i class="bi bi-file-earmark-code"></i> XBRL (DBD)</span>
+        <span class="badge-pill"><i class="bi bi-robot"></i> AI Advisor</span>
+        <span class="badge-pill"><i class="bi bi-shield-check"></i> Audit Trail RD89</span>
+    </div>
+
+    <div class="body">
+
+        <!-- STATS -->
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-ico" style="background:linear-gradient(140deg,#2563eb,#1d4ed8);"><i class="bi bi-grid-3x3-gap-fill"></i></div>
+                <div><b>30 โมดูล</b><span>ครอบคลุมทุกงานบัญชี · สิทธิ์ CRUD รายฟีเจอร์</span></div>
+            </div>
+            <div class="stat">
+                <div class="stat-ico" style="background:linear-gradient(140deg,#7c3aed,#5b21b6);"><i class="bi bi-robot"></i></div>
+                <div><b class="sm">AI Advisor Journal</b><span>ช่วยร่างบันทึกรายการบัญชี · ตรวจก่อน Post</span></div>
+            </div>
+            <div class="stat">
+                <div class="stat-ico" style="background:linear-gradient(140deg,#0d9488,#0f766e);"><i class="bi bi-hash"></i></div>
+                <div><b class="sm">เลขเอกสารกำหนดเอง</b><span>Prefix · Format · Running 4–5 หลัก</span></div>
+            </div>
+            <div class="stat">
+                <div class="stat-ico" style="background:linear-gradient(140deg,#ea580c,#c2410c);"><i class="bi bi-calendar-check-fill"></i></div>
+                <div><b class="sm">Updated Aug 2026</b><span>อัปเดตล่าสุด สิงหาคม 2569</span></div>
+            </div>
+        </div>
+
+        <!-- STEP FLOW -->
+        <div class="flow">
+            <div class="step" style="border-left-color:#2563eb;">
+                <div class="step-n" style="background:#2563eb;">1</div>
+                <div><b>ตั้งค่าเริ่มต้น</b><span>บริษัท · ผังบัญชี · เลขเอกสาร · ปีบัญชี · สิทธิ์ผู้ใช้</span></div>
+            </div>
+            <div class="step" style="border-left-color:#ea580c;">
+                <div class="step-n" style="background:#ea580c;">2</div>
+                <div><b>เอกสารทางธุรกิจ</b><span>ขาย · ซื้อ · รับ–จ่าย · สต็อก · เงินเดือน</span></div>
+            </div>
+            <div class="step" style="border-left-color:#7c3aed;">
+                <div class="step-n" style="background:#7c3aed;">3</div>
+                <div><b>งานบัญชี VJ → JV</b><span>สมุดเสมือน · ตรวจทาน · Post ลงสมุดจริง</span></div>
+            </div>
+            <div class="step" style="border-left-color:#16a34a;">
+                <div class="step-n" style="background:#16a34a;">4</div>
+                <div><b>รายงาน · ภาษี · งบ</b><span>งบการเงิน · ปิดงวดภาษี · Auditor Pack · XBRL</span></div>
+            </div>
+            <div class="step" style="border-left-color:#db2777;">
+                <div class="step-n" style="background:#db2777;">5</div>
+                <div><b>ช่วยเหลือ &amp; คู่มือ</b><span>AI Advisor · Quick Tutorial · คู่มือ HTML</span></div>
+            </div>
+        </div>
+
+        <!-- AI BAND -->
+        <div class="ai-band">
+            <div class="ai-head"><i class="bi bi-stars"></i> AI ช่วยลงบันทึกรายการ (Ask → Review → Confirm Post)</div>
+            <div class="ai-steps">
+                <div class="ai-card">
+                    <div class="ai-n" style="background:#2563eb;">1</div>
+                    <div>
+                        <b>ถาม AI (Ask AI)</b>
+                        <p>คลิกปุ่ม AI Advisor บนสมุดรายวัน อธิบายรายการหรืออัปโหลดเอกสาร — AI อ่านและวิเคราะห์ข้อมูล</p>
+                    </div>
+                </div>
+                <div class="ai-arrow"><i class="bi bi-caret-right-fill"></i></div>
+                <div class="ai-card">
+                    <div class="ai-n" style="background:#7c3aed;">2</div>
+                    <div>
+                        <b>ตรวจสอบร่าง (Review)</b>
+                        <p>AI ร่างบันทึกรายการ (Journal Draft) เดบิต/เครดิต พร้อมผังบัญชีที่แนะนำ — แก้ไข คำอธิบาย และยอดเงินได้</p>
+                    </div>
+                </div>
+                <div class="ai-arrow"><i class="bi bi-caret-right-fill"></i></div>
+                <div class="ai-card">
+                    <div class="ai-n" style="background:#ea580c;">3</div>
+                    <div>
+                        <b>ยืนยันบันทึก (Confirm Post)</b>
+                        <p>กดยืนยันเพื่อบันทึกลงสมุดเสมือน แล้ว Post เข้าบัญชีจริง — กระทบยอดและรายงานทันที</p>
+                    </div>
+                </div>
+            </div>
+            <div class="ai-note">
+                <i class="bi bi-info-circle-fill"></i>
+                หมายเหตุ: ระบบ AI เป็นผู้ช่วยในการร่างบันทึกรายการเท่านั้น ผู้ใช้งานต้องตรวจสอบความถูกต้องทุกครั้งก่อนยืนยันบันทึก (Confirm Post)
+            </div>
+        </div>
+
+        <!-- PANELS -->
+        <div class="panels">
+
+            <!-- Help -->
+            <div class="panel">
+                <div class="panel-head"><i class="bi bi-life-preserver"></i> คู่มือการใช้งาน &amp; Quick Tutorial</div>
+                <div class="panel-body">
+                    <div class="help-grid">
+                        <div class="help-card">
+                            <i class="bi bi-filetype-html" style="color:#ea580c;"></i>
+                            <b>คู่มือ HTML</b>
+                            <span>ครบทุกเมนู<br>ปรับขนาดอ่านง่าย</span>
+                        </div>
+                        <div class="help-card">
+                            <i class="bi bi-play-circle-fill" style="color:#dc2626;"></i>
+                            <b>Quick Tutorial</b>
+                            <span>ป๊อปอัปสอนใช้งาน<br>ในหน้าจอจริง</span>
+                        </div>
+                        <div class="help-card">
+                            <i class="bi bi-file-earmark-word-fill" style="color:#2563eb;"></i>
+                            <b>คู่มือ Word</b>
+                            <span>ฉบับละเอียด<br>พร้อมภาพประกอบ</span>
+                        </div>
+                    </div>
+                    <div class="help-note">
+                        <b>อินโฟกราฟิก &amp; โบรชัวร์:</b> แผนผังฟังก์ชัน 4 ชั้น · เส้นทางเอกสาร → สมุดรายวัน → ภาษี/งบ
+                    </div>
+                    <div class="help-note">
+                        <b>สอบถาม / แจ้งปัญหา:</b> ส่งถึงผู้พัฒนาได้จากในระบบ · ติดตามสถานะการแก้ไข
+                    </div>
+                    <div class="help-note">
+                        <b>แพ็กเกจ &amp; สิทธิ์:</b> Starter · Business · Enterprise — เปิด/ปิดฟีเจอร์ตามแพ็กเกจ · Tenant Admin กำหนดสิทธิ์ ดู/สร้าง/แก้/ลบ รายเมนู
+                    </div>
+                    <div class="help-note">
+                        <b>สลับภาษา:</b> UI และเอกสารพิมพ์รองรับไทย – อังกฤษ · ลายเซ็น/ตรายางบนเอกสาร
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modules -->
+            <div class="panel">
+                <div class="panel-head"><i class="bi bi-diagram-3-fill"></i> โมดูลการทำงาน (9 กลุ่มหลัก · 30 ฟีเจอร์ · สิทธิ์ CRUD รายเมนู)</div>
+                <div class="panel-body">
+                    <div class="mod-grid">
+                        <div class="mod">
+                            <b><i class="bi bi-speedometer2" style="color:#2563eb;"></i>1. หน้าหลัก</b>
+                            <span>Dashboard KPI<br>กราฟขาย · กระแสเงินสด</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-gear-fill" style="color:#64748b;"></i>2. ตั้งค่าระบบ</b>
+                            <span>บริษัท · ผังบัญชี<br>ปีบัญชี · สินทรัพย์ถาวร</span>
+                        </div>
+                        <div class="mod">
+                            <span class="new">NEW</span>
+                            <b><i class="bi bi-hash" style="color:#0d9488;"></i>3. เลขเอกสาร</b>
+                            <span>Prefix · Format<br>Running 4–5 หลัก</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-journal-bookmark-fill" style="color:#7c3aed;"></i>4. บันทึกบัญชี</b>
+                            <span>สมุดเสมือน VJ → JV<br>อัตโนมัติ · Reverse</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-people-fill" style="color:#0891b2;"></i>5. ลูกค้า &amp; สินค้า</b>
+                            <span>คู่ค้า · สินค้า · หลายคลัง<br>Lot · รับ–จ่าย–คงเหลือ</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-receipt" style="color:#ea580c;"></i>6. การขาย</b>
+                            <span>ใบเสนอราคา · ใบกำกับ<br>อย่างย่อ · ใบส่งของ</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-cart-fill" style="color:#2563eb;"></i>7. การซื้อ</b>
+                            <span>ใบสั่งซื้อ/จ้าง/บริการ<br>รับสินค้า · WHT · ค่าไฟ</span>
+                        </div>
+                        <div class="mod">
+                            <span class="new">NEW</span>
+                            <b><i class="bi bi-cash-stack" style="color:#16a34a;"></i>8. การเงิน</b>
+                            <span>ใบสำคัญจ่าย · เงินสดย่อย<br>เงินมัดจำ · เงินเดือน</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-tools" style="color:#b45309;"></i>9. ต้นทุนการผลิต</b>
+                            <span>ใบสั่งงาน · วัตถุดิบ<br>ค่าแรง · โสหุ้ย</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-graph-up-arrow" style="color:#db2777;"></i>10. รายงาน / งบ</b>
+                            <span>งบทดลอง · P&amp;L · งบดุล<br>SCE · Auditor Pack · DBD</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-shield-check" style="color:#dc2626;"></i>11. ภาษี &amp; ตรวจสอบ</b>
+                            <span>ภ.พ.30 · ภ.ง.ด. · RD Prep<br>ปิดงวดภาษี · Auditor Pack · XBRL</span>
+                        </div>
+                        <div class="mod">
+                            <b><i class="bi bi-shop" style="color:#7c3aed;"></i>12. Ecommerce</b>
+                            <span>ร้านค้าออนไลน์<br>ออเดอร์ → ใบขาย</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Architecture -->
+            <div class="panel">
+                <div class="panel-head"><i class="bi bi-hdd-network-fill"></i> สถาปัตยกรรมระบบ (Architecture)</div>
+                <div class="panel-body">
+                    <div>
+                        <div class="arch-row">
+                            <div class="arch-tag" style="background:#0ea5e9;">UI</div>
+                            <div><b>Frontend Layer</b><span>Bootstrap 5 · HTML5 · Chart.js</span></div>
+                        </div>
+                        <div class="arch-row">
+                            <div class="arch-tag" style="background:#16a34a;">APP</div>
+                            <div><b>Application Layer</b><span>Django 5.1 (Python) · Gunicorn</span></div>
+                        </div>
+                        <div class="arch-row">
+                            <div class="arch-tag" style="background:#7c3aed;">AI</div>
+                            <div><b>AI Integration Layer</b><span>n8n Webhook · AI Advisor Services</span></div>
+                        </div>
+                        <div class="arch-row">
+                            <div class="arch-tag" style="background:#ea580c;">ORM</div>
+                            <div><b>Data Access Layer</b><span>Django ORM · Services · Permissions</span></div>
+                        </div>
+                        <div class="arch-row">
+                            <div class="arch-tag" style="background:#17385d;">DB</div>
+                            <div><b>Database Layer</b><span>PostgreSQL (Multi-Tenant by slug)</span></div>
+                        </div>
+                    </div>
+                    <div class="tenants">
+                        <div class="tenant"><i class="bi bi-building"></i>Tenant 1</div>
+                        <div class="tenant"><i class="bi bi-building"></i>Tenant 2</div>
+                        <div class="tenant"><i class="bi bi-building"></i>Tenant N</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- NEW FEATURES -->
+        <div class="newstrip">
+            <div class="newstrip-title">
+                <i class="bi bi-lightning-charge-fill" style="color:#ea580c;"></i>
+                ฟีเจอร์ใหม่ที่เพิ่มในระบบ <span>อัปเดต ส.ค. 2026</span>
+            </div>
+            <div class="nf">
+                <b><i class="bi bi-hash" style="color:#0d9488;"></i>เลขเอกสารกำหนดเอง</b>
+                <span>ตั้ง Prefix · Format · Running 4–5 หลัก แยกทุกประเภท เช่น INV202608-0001 · ใบส่งของมีเลขของตัวเอง</span>
+            </div>
+            <div class="nf">
+                <b><i class="bi bi-qr-code" style="color:#7c3aed;"></i>QR แนบเอกสารจากมือถือ</b>
+                <span>สแกน QR ในสมุดรายวัน · ใบสำคัญจ่าย · เงินสดย่อย แล้วถ่ายใบเสร็จแนบเข้าระบบทันที</span>
+            </div>
+            <div class="nf">
+                <b><i class="bi bi-wallet2" style="color:#16a34a;"></i>ใบสำคัญจ่าย + เงินสดย่อย</b>
+                <span>จ่ายค่าใช้จ่าย VAT/WHT · เงินสดย่อยระบบ Imprest · นับเงิน · เบิกชดเชย · ผูก Job Order</span>
+            </div>
+            <div class="nf">
+                <b><i class="bi bi-files" style="color:#ea580c;"></i>วางบิลรวม · เสร็จรวม · งวด</b>
+                <span>รวมหลายใบแจ้งหนี้ลูกค้าเดียวกัน · เรียกเก็บเงินตามงวดสัญญา · ใบกำกับภาษีอย่างย่อ</span>
+            </div>
+            <div class="nf">
+                <b><i class="bi bi-shield-check" style="color:#db2777;"></i>XBRL · Auditor Pack · ปิดงวดภาษี</b>
+                <span>ยื่นงบ DBD · ZIP ส่งผู้สอบบัญชี (PBC) · ปิดงวดภาษีรายเดือน VAT/WHT · Audit Trail ตามประกาศฯ 89</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <div class="foot">
+        <span>คู่มือการใช้งานระบบ: <code>manual_accounting.html</code> · อินโฟกราฟิก: <code>help/managerial-accounting-system-iii.html</code></span>
+        <span>Managerial Accounting System III &nbsp;|&nbsp; ระบบบัญชีบริหารสำหรับธุรกิจ SMEs ไทย</span>
+    </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script>
+    const poster = document.getElementById('poster');
+    const status = document.getElementById('status');
+
+    if (new URLSearchParams(location.search).get('export') === '1') {
+        document.body.classList.add('export-mode');
+    }
+
+    async function capture() {
+        return html2canvas(poster, {
+            scale: 2, useCORS: true, allowTaint: true, logging: false,
+            onclone: d => d.querySelectorAll('.no-export').forEach(e => e.style.display = 'none')
+        });
+    }
+
+    async function exportPng() {
+        status.textContent = 'กำลังสร้าง PNG...';
+        try {
+            const canvas = await capture();
+            const link = document.createElement('a');
+            link.download = 'Managerial-Accounting-System-III.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            status.textContent = 'บันทึก PNG แล้ว';
+        } catch (e) {
+            status.textContent = 'ผิดพลาด: ' + e.message;
+        }
+    }
+
+    async function exportPdf() {
+        status.textContent = 'กำลังสร้าง PDF...';
+        try {
+            const c = await capture();
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation: 'landscape', unit: 'px', format: [c.width, c.height] });
+            pdf.addImage(c.toDataURL('image/jpeg', .95), 'JPEG', 0, 0, c.width, c.height);
+            pdf.save('Managerial-Accounting-System-III.pdf');
+            status.textContent = 'บันทึก PDF แล้ว';
+        } catch (e) {
+            status.textContent = 'ผิดพลาด: ' + e.message;
+        }
+    }
+</script>
+
+</body>
+</html>

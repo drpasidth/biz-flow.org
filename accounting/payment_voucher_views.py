@@ -1,7 +1,9 @@
 """ใบสำคัญจ่าย — จ่ายจากบัญชีเงินสด/ธนาคารใดก็ได้ พร้อมประวัติทยอยจ่ายเจ้าหนี้"""
+from io import BytesIO
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Sum
@@ -374,6 +376,8 @@ def payment_vouchers_view(request):
                 _action_create_voucher(request, tenant)
             elif action == 'update_voucher':
                 _action_update_voucher(request, tenant)
+            elif action == 'attach_voucher_files':
+                _action_attach_voucher_files(request, tenant)
             elif action == 'record_payment':
                 _action_record_payment(request, tenant)
             elif action == 'void_voucher':
@@ -398,9 +402,11 @@ def payment_vouchers_view(request):
         active_n = sum(1 for s in v.settlements.all() if not s.is_void)
         v.active_settlement_count = active_n
         v.can_edit = v.status != 'void'
+        v.can_attach = v.status != 'void'
         v.can_edit_amounts = v.status != 'void' and active_n == 0
         v.can_void = v.status != 'void'
         v.can_delete = active_n == 0
+        v.attachment_list = list(v.attachments.all())
         if v.vat_type == 'inclusive':
             v.edit_base_amount = (Decimal(str(v.subtotal or 0)) + Decimal(str(v.vat or 0))).quantize(Decimal('0.01'))
         else:
@@ -478,6 +484,10 @@ def payment_vouchers_view(request):
     except Exception:
         company_settings = None
 
+    mobile_base_url = getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+    payment_vouchers_path = tenant_path(request, 'accounting:payment_vouchers')
+    mobile_page_url = f'{mobile_base_url}{payment_vouchers_path}'
+
     return render(request, 'accounting/payment_vouchers.html', {
         'section': 'payment_vouchers',
         'vouchers': vouchers,
@@ -495,6 +505,7 @@ def payment_vouchers_view(request):
         'today': today,
         'vat_rate_pct': vat_rate_pct,
         'company_settings': company_settings,
+        'mobile_page_url': mobile_page_url,
     })
 
 
@@ -918,22 +929,32 @@ def _action_update_voucher(request, tenant):
             voucher.refresh_status(save=False)
             update_fields.append('status')
 
+        new_files = 0
         for uploaded in request.FILES.getlist('attachments'):
             PaymentVoucherAttachment.objects.create(
                 voucher=voucher,
                 file=uploaded,
                 original_name=getattr(uploaded, 'name', '')[:255],
             )
+            new_files += 1
 
         voucher.save(update_fields=list(dict.fromkeys(update_fields)))
         from .cost_accounting import sync_payment_voucher_job_cost
         sync_payment_voucher_job_cost(tenant, voucher)
+        copied_files = 0
+        if new_files:
+            from .services import copy_payment_voucher_attachments_to_journals
+            copied_files = copy_payment_voucher_attachments_to_journals(voucher)
 
     hint = ''
     if not can_edit_amounts:
         hint = ' (มีประวัติการจ่ายแล้ว — แก้ได้เฉพาะข้อมูลทั่วไป ไม่แก้ยอด/บัญชี)'
     if job_order:
         hint += f' · ต้นทุนเข้างาน {job_order.job_no}'
+    if new_files:
+        hint += f' · แนบไฟล์ {new_files} รายการ'
+        if copied_files:
+            hint += f' (ส่งเข้าสมุดรายวัน {copied_files} ไฟล์)'
     messages.success(request, f'แก้ไข {voucher.voucher_no} แล้ว{hint}')
 
 
@@ -1007,6 +1028,76 @@ def _action_void_payment(request, tenant):
     with transaction.atomic():
         _void_one_settlement(tenant, settlement)
     messages.success(request, f'ยกเลิกการจ่าย {settlement.pay_no} แล้ว')
+
+
+def _payment_voucher_qr_png(request, voucher, open_mode):
+    """PNG QR that opens payment-vouchers with ?open=<mode>&voucher_id=…"""
+    mobile_base_url = getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+    page_url = (
+        f'{mobile_base_url}{tenant_path(request, "accounting:payment_vouchers")}'
+        f'?open={open_mode}&voucher_id={voucher.id}'
+    )
+    try:
+        import qrcode
+
+        image = qrcode.make(page_url)
+        output = BytesIO()
+        image.save(output, format='PNG')
+        response = HttpResponse(output.getvalue(), content_type='image/png')
+        response['Cache-Control'] = 'no-store'
+        return response
+    except Exception:
+        return HttpResponse('QR unavailable', status=503)
+
+
+def payment_voucher_edit_qr_view(request, voucher_id):
+    """PNG QR linking the phone to edit this voucher (for camera attach)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    voucher = get_object_or_404(PaymentVoucher, pk=voucher_id, tenant=request.tenant)
+    return _payment_voucher_qr_png(request, voucher, 'edit')
+
+
+def payment_voucher_attach_qr_view(request, voucher_id):
+    """PNG QR linking the phone to the attach-files modal for this voucher."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    voucher = get_object_or_404(PaymentVoucher, pk=voucher_id, tenant=request.tenant)
+    return _payment_voucher_qr_png(request, voucher, 'attach')
+
+
+def _action_attach_voucher_files(request, tenant):
+    """แนบไฟล์เข้าใบสำคัญจ่าย (จากป๊อปอัป QR / มือถือ) โดยไม่แก้ข้อมูลอื่น"""
+    voucher = get_object_or_404(
+        PaymentVoucher.objects.prefetch_related('attachments'),
+        pk=request.POST.get('voucher_id'),
+        tenant=tenant,
+    )
+    if voucher.status == 'void':
+        raise ValueError('ใบสำคัญถูกยกเลิกแล้ว แนบไฟล์ไม่ได้')
+    uploaded_files = list(request.FILES.getlist('attachments'))
+    if not uploaded_files:
+        raise ValueError('กรุณาเลือกหรือถ่ายไฟล์อย่างน้อย 1 ไฟล์')
+
+    new_files = 0
+    with transaction.atomic():
+        for uploaded in uploaded_files:
+            PaymentVoucherAttachment.objects.create(
+                voucher=voucher,
+                file=uploaded,
+                original_name=getattr(uploaded, 'name', '')[:255],
+            )
+            new_files += 1
+        if not voucher.has_receipt:
+            voucher.has_receipt = True
+            voucher.save(update_fields=['has_receipt'])
+        from .services import copy_payment_voucher_attachments_to_journals
+        copied_files = copy_payment_voucher_attachments_to_journals(voucher)
+
+    msg = f'แนบไฟล์เข้า {voucher.voucher_no} สำเร็จ ({new_files} ไฟล์)'
+    if copied_files:
+        msg += f' · ส่งต่อไปสมุดรายวัน {copied_files} ไฟล์'
+    messages.success(request, msg)
 
 
 def payment_voucher_print_view(request, voucher_id):

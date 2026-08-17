@@ -115,6 +115,8 @@ GOOGLE_REDIRECT_URI = os.environ.get(
 
 # Public site URL (emails / absolute links)
 SITE_URL = os.environ.get('SITE_URL', 'https://biz-flow.org').strip().rstrip('/')
+# Optional LAN/public base for mobile QR handoff (camera attach). Empty = use request host.
+MOBILE_BASE_URL = os.environ.get('MOBILE_BASE_URL', '').strip().rstrip('/')
 
 # Optional override for package-signup admin notify (in addition to AppSetting + superusers)
 PACKAGE_SIGNUP_NOTIFY_EMAIL = os.environ.get('PACKAGE_SIGNUP_NOTIFY_EMAIL', '').strip()

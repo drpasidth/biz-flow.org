@@ -52,7 +52,7 @@
             <div class="col-5 small-label">
                 <span class="lang-th">เลขที่เอกสาร</span><span class="lang-en">Document No.</span><span class="lang-both-only">เลขที่เอกสาร / Document No.</span>
             </div>
-            <div class="col-7 small-value">{{ invoice.inv_no }}</div>
+            <div class="col-7 small-value">{{ display_doc_no|default:invoice.inv_no }}</div>
             <div class="col-5 small-label">
                 <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
             </div>

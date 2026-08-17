@@ -1,0 +1,24 @@
+{# Mobile handoff QR — params: qr_image, mobile_url, title, help_text, card_id, img_id, link_id, show_always #}
+{% if qr_image or show_always %}
+<div class="mobile-handoff-card border rounded bg-light p-3 mb-3" {% if card_id %}id="{{ card_id }}"{% endif %}>
+    <div class="row align-items-center g-3">
+        <div class="col-auto">
+            <img {% if img_id %}id="{{ img_id }}"{% endif %}
+                 src="{% if qr_image %}{{ qr_image }}{% else %}data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7{% endif %}"
+                 alt="QR เปิดบนมือถือ"
+                 width="132" height="132"
+                 class="bg-white border rounded">
+        </div>
+        <div class="col">
+            <div class="fw-semibold"><i class="bi bi-phone"></i> {{ title|default:'ถ่ายเอกสารด้วยมือถือ' }}</div>
+            <div class="small text-muted mb-2">
+                {{ help_text|default:'ให้มือถืออยู่ Wi-Fi เดียวกับเครื่องนี้ แล้วสแกน QR เพื่อเปิดหน้านี้บนมือถือ แล้วกดถ่ายรูปแนบ' }}
+            </div>
+            <a {% if link_id %}id="{{ link_id }}"{% endif %}
+               href="{{ mobile_url|default:'#' }}"
+               class="small text-break"
+               target="_blank" rel="noopener">{% if mobile_url %}{{ mobile_url }}{% else %}—{% endif %}</a>
+        </div>
+    </div>
+</div>
+{% endif %}

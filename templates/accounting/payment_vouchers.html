@@ -1,5 +1,5 @@
 {% extends 'accounting/base.html' %}
-{% load accounting_extras %}
+{% load accounting_extras static %}
 
 {% block extra_head %}
 <style>
@@ -23,6 +23,18 @@
 .js-sortable-table th.js-sort.sort-desc::after {
     content: ' ▼';
     opacity: 1;
+}
+.js-mobile-attach .js-attach-preview img {
+    background: #fff;
+}
+@media (max-width: 576px) {
+    .js-mobile-attach .btn {
+        flex: 1 1 auto;
+        min-height: 44px;
+    }
+    .mobile-handoff-card {
+        display: none;
+    }
 }
 </style>
 {% endblock %}
@@ -89,6 +101,7 @@
                             <th class="js-sort text-end" data-sort-key="paid" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">จ่ายแล้ว</th>
                             <th class="js-sort text-end" data-sort-key="balance" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">คงเหลือ</th>
                             <th class="js-sort" data-sort-key="status" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">สถานะ</th>
+                            <th>ไฟล์แนบ</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -139,6 +152,44 @@
                                 {% else %}<span class="badge text-bg-light text-dark border">รอจ่าย</span>{% endif %}
                             </td>
                             <td class="text-nowrap">
+                                {% if v.attachment_list %}
+                                <div class="d-flex flex-wrap gap-1">
+                                    {% for a in v.attachment_list %}
+                                    <a href="{{ a.file.url }}" target="_blank" rel="noopener"
+                                       class="btn btn-sm btn-outline-secondary"
+                                       title="{{ a.original_name }}">
+                                        <i class="bi bi-paperclip"></i> {{ a.original_name|truncatechars:22 }}
+                                    </a>
+                                    {% endfor %}
+                                    {% if v.can_attach %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary js-attach-voucher"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#attachVoucherModal"
+                                            data-voucher-id="{{ v.id }}"
+                                            data-voucher-no="{{ v.voucher_no }}"
+                                            data-has-attachments="1"
+                                            data-qr-url="{% tenant_url 'accounting:payment_voucher_attach_qr' v.id %}">
+                                        เพิ่มไฟล์
+                                    </button>
+                                    {% endif %}
+                                </div>
+                                {% elif v.can_attach %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary js-attach-voucher"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#attachVoucherModal"
+                                        data-voucher-id="{{ v.id }}"
+                                        data-voucher-no="{{ v.voucher_no }}"
+                                        data-has-attachments="0"
+                                        data-qr-url="{% tenant_url 'accounting:payment_voucher_attach_qr' v.id %}">
+                                    <i class="bi bi-camera"></i> แนบไฟล์
+                                </button>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-nowrap">
                                 <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:payment_voucher_print' v.id %}" target="_blank">พิมพ์</a>
                                 {% if v.can_print_wht %}
                                   {% if v.has_wht_certificate %}
@@ -148,7 +199,7 @@
                                   {% endif %}
                                 {% endif %}
                                 {% if v.can_edit %}
-                                <button type="button" class="btn btn-outline-primary btn-sm"
+                                <button type="button" class="btn btn-outline-primary btn-sm js-edit-voucher"
                                         data-bs-toggle="modal" data-bs-target="#editVoucherModal"
                                         data-voucher-id="{{ v.id }}"
                                         data-voucher-no="{{ v.voucher_no }}"
@@ -173,7 +224,9 @@
                                         data-tax-no="{{ v.tax_invoice_no }}"
                                         data-tax-date="{% if v.tax_invoice_date %}{{ v.tax_invoice_date|date:'Y-m-d' }}{% endif %}"
                                         data-job-order-id="{{ v.job_order_id|default:'' }}"
-                                        data-base="{{ v.edit_base_amount }}">แก้ไข</button>
+                                        data-base="{{ v.edit_base_amount }}"
+                                        data-qr-url="{% tenant_url 'accounting:payment_voucher_edit_qr' v.id %}"
+                                        data-attach-json="[{% for a in v.attachments.all %}{% if not forloop.first %},{% endif %}{&quot;name&quot;:&quot;{{ a.original_name|escapejs }}&quot;,&quot;url&quot;:&quot;{{ a.file.url|escapejs }}&quot;}{% endfor %}]">แก้ไข</button>
                                 {% endif %}
                                 {% if v.status == 'open' or v.status == 'partial' %}
                                 <button type="button" class="btn btn-success btn-sm"
@@ -201,7 +254,7 @@
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="9" class="text-center text-muted py-4">ยังไม่มีใบสำคัญจ่าย</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-4">ยังไม่มีใบสำคัญจ่าย</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -439,13 +492,11 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label">แนบหลักฐานใบสำคัญ</label>
-                        <input type="file" name="attachments" class="form-control" multiple>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">หลักฐานการจ่าย (สลิป)</label>
-                        <input type="file" name="payment_proof" class="form-control">
+                    <div class="col-12">
+                        <div class="alert alert-info small mb-0">
+                            <i class="bi bi-camera"></i>
+                            หลังบันทึกใบสำคัญ ให้กด <strong>แก้ไข</strong> แล้วสแกน QR เพื่อถ่าย/แนบเอกสารจากมือถือ
+                        </div>
                     </div>
                     <div class="col-12">
                         <label class="form-label">เชื่อมใบสั่งงาน (ต้นทุนเข้างาน)</label>
@@ -550,9 +601,11 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label">หลักฐานการจ่าย</label>
-                        <input type="file" name="payment_proof" class="form-control">
+                    <div class="col-12">
+                        <div class="alert alert-info small mb-0">
+                            <i class="bi bi-camera"></i>
+                            หลังบันทึก ให้กด <strong>แก้ไข</strong> เพื่อสแกน QR ถ่ายเอกสารแนบ · หลักฐานสลิปแนบตอนกด <strong>จ่าย</strong>
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">หมายเหตุ</label>
@@ -578,6 +631,35 @@
     </div>
 </div>
 
+{# ─── Attach files via QR / camera ─── #}
+<div class="modal fade" id="attachVoucherModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" enctype="multipart/form-data" id="attachVoucherForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="attach_voucher_files">
+                <input type="hidden" name="voucher_id" id="attachVoucherId" value="">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="attachVoucherTitle">แนบไฟล์ใบสำคัญจ่าย</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">เลขที่ใบสำคัญ: <strong id="attachVoucherNo">—</strong></p>
+                    <div class="alert alert-info small py-2 d-none" id="attachVoucherAddNote">
+                        ใบสำคัญนี้มีไฟล์แนบอยู่แล้ว — ไฟล์ใหม่จะ<strong>เพิ่มเข้าไป</strong> (ไม่ลบของเดิม)
+                    </div>
+                    {% include 'accounting/includes/mobile_handoff_qr.html' with show_always='1' card_id='attachVoucherHandoff' img_id='attachVoucherQrImg' link_id='attachVoucherMobileUrl' title='สแกน QR เพื่อถ่าย/แนบไฟล์บนมือถือ' help_text='มือถือต้องอยู่เครือข่ายเดียวกับเครื่องนี้ · สแกนแล้วจะเปิดหน้านี้ให้กด «ถ่ายรูป» หรือเลือกไฟล์ ส่งเข้าใบสำคัญจ่ายใบนี้' %}
+                    {% include 'accounting/includes/mobile_file_attach.html' with name='attachments' multiple='1' input_id='attachVoucherFiles' label='แนบหลักฐาน (ถ่ายจากมือถือ / เลือกไฟล์)' help_text='มือถือ: กด «ถ่ายรูป» หลังสแกน QR · คอมพิวเตอร์: เลือกไฟล์ PDF หรือรูป' %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary" id="attachVoucherSubmit">บันทึกไฟล์แนบ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 {# ─── Edit voucher ─── #}
 <div class="modal fade" id="editVoucherModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
@@ -590,6 +672,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                {% include 'accounting/includes/mobile_handoff_qr.html' with show_always='1' card_id='editMobileHandoff' img_id='editMobileQrImg' link_id='editMobileUrl' title='สแกน QR เพื่อถ่ายเอกสารแนบบนมือถือ' help_text='มือถือต้องอยู่เครือข่ายเดียวกับเครื่องนี้ · สแกนแล้วจะเปิดหน้าแก้ไขใบสำคัญนี้ ให้กด «ถ่ายรูป» เพื่อแนบใบเสร็จ/ใบกำกับ' %}
                 <div class="alert alert-warning small d-none" id="editAmountsLocked">
                     มีประวัติการจ่ายแล้ว — แก้ได้เฉพาะข้อมูลทั่วไป (ไม่แก้ยอด/บัญชี) หากต้องการแก้ยอด ให้ยกเลิกการจ่ายก่อน
                 </div>
@@ -698,9 +781,12 @@
                             <label class="form-check-label" for="editHasReceipt">มีใบเสร็จ/ใบกำกับ</label>
                         </div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label">แนบหลักฐานเพิ่ม</label>
-                        <input type="file" name="attachments" class="form-control" multiple>
+                    <div class="col-12">
+                        <div class="border rounded p-3 bg-white">
+                            <div class="fw-semibold mb-2"><i class="bi bi-paperclip"></i> เอกสารแนบใบสำคัญ</div>
+                            <div id="editExistingAttachments" class="small mb-2 text-muted">ยังไม่มีไฟล์แนบ</div>
+                            {% include 'accounting/includes/mobile_file_attach.html' with name='attachments' multiple='1' label='แนบหลักฐาน (ถ่ายจากมือถือ / เลือกไฟล์)' help_text='มือถือ: กด «ถ่ายรูป» หลังสแกน QR · คอมพิวเตอร์: เลือกไฟล์ PDF หรือรูป' %}
+                        </div>
                     </div>
                     <div class="col-12">
                         <label class="form-label">เชื่อมใบสั่งงาน (ต้นทุนเข้างาน)</label>
@@ -764,8 +850,7 @@
                     </select>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">หลักฐาน</label>
-                    <input type="file" name="payment_proof" class="form-control">
+                    {% include 'accounting/includes/mobile_file_attach.html' with name='payment_proof' label='หลักฐาน' help_text='ถ่ายสลิปจากมือถือ หรือเลือกไฟล์' %}
                 </div>
                 <div class="mb-0">
                     <label class="form-label">หมายเหตุ</label>
@@ -780,9 +865,126 @@
     </div>
 </div>
 
+<script src="{% static 'accounting/js/mobile_file_attach.js' %}"></script>
 <script>
 (function () {
     const VAT_RATE = {{ vat_rate_pct|default:'7' }} / 100;
+    const MOBILE_PAGE_BASE = "{{ mobile_page_url|default:''|escapejs }}";
+
+    function updateEditMobileHandoff(voucherId, qrUrl) {
+        const link = document.getElementById('editMobileUrl');
+        const img = document.getElementById('editMobileQrImg');
+        if (!voucherId) return;
+        const pageUrl = MOBILE_PAGE_BASE
+            + (MOBILE_PAGE_BASE.indexOf('?') >= 0 ? '&' : '?')
+            + 'open=edit&voucher_id=' + encodeURIComponent(voucherId);
+        if (link) {
+            link.href = pageUrl;
+            link.textContent = pageUrl;
+        }
+        if (img && qrUrl) {
+            img.src = qrUrl + (qrUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+        }
+    }
+
+    function setupAttachVoucherModal(voucherId, voucherNo, hasAttachments, qrUrl) {
+        const idInput = document.getElementById('attachVoucherId');
+        const noEl = document.getElementById('attachVoucherNo');
+        const title = document.getElementById('attachVoucherTitle');
+        const submit = document.getElementById('attachVoucherSubmit');
+        const addNote = document.getElementById('attachVoucherAddNote');
+        if (idInput) idInput.value = voucherId || '';
+        if (noEl) noEl.textContent = voucherNo || '—';
+        if (title) title.textContent = hasAttachments ? 'เพิ่มไฟล์ใบสำคัญจ่าย' : 'แนบไฟล์ใบสำคัญจ่าย';
+        if (submit) submit.textContent = hasAttachments ? 'เพิ่มไฟล์' : 'บันทึกไฟล์แนบ';
+        if (addNote) addNote.classList.toggle('d-none', !hasAttachments);
+
+        const pageUrl = MOBILE_PAGE_BASE
+            ? (MOBILE_PAGE_BASE + (MOBILE_PAGE_BASE.indexOf('?') >= 0 ? '&' : '?')
+                + 'open=attach&voucher_id=' + encodeURIComponent(voucherId))
+            : '#';
+        const qrImg = document.getElementById('attachVoucherQrImg');
+        const mobileLink = document.getElementById('attachVoucherMobileUrl');
+        if (qrImg && qrUrl) {
+            qrImg.src = qrUrl + (qrUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+        }
+        if (mobileLink) {
+            mobileLink.href = pageUrl;
+            mobileLink.textContent = pageUrl === '#' ? '—' : pageUrl;
+        }
+        const fileInput = document.querySelector('#attachVoucherForm .js-attach-file-input');
+        if (fileInput) fileInput.value = '';
+        const preview = document.querySelector('#attachVoucherForm .js-attach-preview');
+        if (preview) preview.innerHTML = '';
+        const clearBtn = document.querySelector('#attachVoucherForm .js-attach-clear');
+        if (clearBtn) clearBtn.classList.add('d-none');
+    }
+
+    const attachVoucherModal = document.getElementById('attachVoucherModal');
+    if (attachVoucherModal) {
+        attachVoucherModal.addEventListener('show.bs.modal', function (event) {
+            const trigger = event.relatedTarget;
+            if (!trigger) return;
+            setupAttachVoucherModal(
+                trigger.getAttribute('data-voucher-id') || '',
+                trigger.getAttribute('data-voucher-no') || '—',
+                trigger.getAttribute('data-has-attachments') === '1',
+                trigger.getAttribute('data-qr-url') || ''
+            );
+        });
+    }
+
+    function renderExistingAttachments(jsonText) {
+        const box = document.getElementById('editExistingAttachments');
+        if (!box) return;
+        let items = [];
+        try { items = JSON.parse(jsonText || '[]') || []; } catch (e) { items = []; }
+        if (!items.length) {
+            box.className = 'small mb-2 text-muted';
+            box.textContent = 'ยังไม่มีไฟล์แนบ — ถ่ายหรือเลือกไฟล์ด้านล่าง';
+            return;
+        }
+        box.className = 'small mb-2';
+        box.innerHTML = items.map(function (it) {
+            const name = (it && it.name) ? it.name : 'ไฟล์แนบ';
+            const url = (it && it.url) ? it.url : '#';
+            return '<div><a href="' + url + '" target="_blank" rel="noopener"><i class="bi bi-file-earmark"></i> ' + name + '</a></div>';
+        }).join('');
+    }
+
+    // QR / deep-link: open attach or edit (or legacy create) modal on the phone.
+    window.addEventListener('load', function () {
+        const params = new URLSearchParams(window.location.search);
+        const openTarget = params.get('open');
+        if (openTarget === 'attach') {
+            const voucherId = params.get('voucher_id') || '';
+            const btn = voucherId
+                ? document.querySelector('.js-attach-voucher[data-voucher-id="' + voucherId + '"]')
+                : null;
+            if (btn && window.bootstrap) {
+                btn.click();
+            }
+            return;
+        }
+        if (openTarget === 'edit') {
+            const voucherId = params.get('voucher_id') || '';
+            const btn = voucherId
+                ? document.querySelector('.js-edit-voucher[data-voucher-id="' + voucherId + '"]')
+                : null;
+            if (btn && window.bootstrap) {
+                btn.click();
+            }
+            return;
+        }
+        const modalId = openTarget === 'create-expense'
+            ? 'createExpenseModal'
+            : (openTarget === 'create-ap' ? 'createApModal' : '');
+        if (modalId && window.bootstrap) {
+            const modal = document.getElementById(modalId);
+            if (modal) bootstrap.Modal.getOrCreateInstance(modal).show();
+        }
+    });
+
     const payModal = document.getElementById('payModal');
     if (payModal) {
         payModal.addEventListener('show.bs.modal', function (ev) {
@@ -1041,6 +1243,11 @@
 
             document.getElementById('editVoucherId').value = btn.getAttribute('data-voucher-id') || '';
             document.getElementById('editVoucherNo').textContent = btn.getAttribute('data-voucher-no') || '';
+            updateEditMobileHandoff(
+                btn.getAttribute('data-voucher-id') || '',
+                btn.getAttribute('data-qr-url') || ''
+            );
+            renderExistingAttachments(btn.getAttribute('data-attach-json') || '[]');
             document.getElementById('editVdate').value = btn.getAttribute('data-vdate') || '';
             document.getElementById('editDescription').value = btn.getAttribute('data-description') || '';
             document.getElementById('editPayee').value = btn.getAttribute('data-payee') || '';

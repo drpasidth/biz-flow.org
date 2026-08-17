@@ -2114,17 +2114,66 @@ class CompanySetting(models.Model):
         help_text='ถ้าเปิด รายการบัญชีจะลงสมุดเสมือนก่อน แล้ว Post ลง GL จริงทีหลัง — ถ้าปิด จะลงสมุดรายวันทั่วไปทันที',
     )
     NUMBERING_MODE_CHOICES = [('auto', 'อัตโนมัติ (Auto)'), ('manual', 'กำหนดเอง (Manual)')]
+    NUMBER_DIGITS_CHOICES = [(4, '4 หลัก'), (5, '5 หลัก')]
     quotation_numbering_mode = models.CharField(
         max_length=10, choices=NUMBERING_MODE_CHOICES, default='auto',
         verbose_name='เลขที่ใบเสนอราคา',
     )
     invoice_numbering_mode = models.CharField(
         max_length=10, choices=NUMBERING_MODE_CHOICES, default='auto',
-        verbose_name='เลขที่ใบกำกับภาษี / ใบส่งของ',
+        verbose_name='เลขที่ใบกำกับภาษี',
     )
     receipt_numbering_mode = models.CharField(
         max_length=10, choices=NUMBERING_MODE_CHOICES, default='auto',
         verbose_name='เลขที่ใบเสร็จรับเงิน',
+    )
+    delivery_note_numbering_mode = models.CharField(
+        max_length=10, choices=NUMBERING_MODE_CHOICES, default='auto',
+        verbose_name='เลขที่ใบส่งของ',
+    )
+    quotation_number_prefix = models.CharField(
+        max_length=20, blank=True, default='QT', verbose_name='Prefix ใบเสนอราคา',
+    )
+    invoice_number_prefix = models.CharField(
+        max_length=20, blank=True, default='INV', verbose_name='Prefix ใบกำกับภาษี',
+    )
+    receipt_number_prefix = models.CharField(
+        max_length=20, blank=True, default='REC', verbose_name='Prefix ใบเสร็จรับเงิน',
+    )
+    delivery_note_number_prefix = models.CharField(
+        max_length=20, blank=True, default='DN', verbose_name='Prefix ใบส่งของ',
+    )
+    quotation_number_format = models.CharField(
+        max_length=60, blank=True, default='{PREFIX}{SEQ}',
+        verbose_name='Format ใบเสนอราคา',
+        help_text='ใช้ {PREFIX} {YYYY} {YY} {MM} {DD} {SEQ}',
+    )
+    invoice_number_format = models.CharField(
+        max_length=60, blank=True, default='{PREFIX}{SEQ}',
+        verbose_name='Format ใบกำกับภาษี',
+        help_text='ใช้ {PREFIX} {YYYY} {YY} {MM} {DD} {SEQ}',
+    )
+    receipt_number_format = models.CharField(
+        max_length=60, blank=True, default='{PREFIX}{SEQ}',
+        verbose_name='Format ใบเสร็จรับเงิน',
+        help_text='ใช้ {PREFIX} {YYYY} {YY} {MM} {DD} {SEQ}',
+    )
+    delivery_note_number_format = models.CharField(
+        max_length=60, blank=True, default='{PREFIX}{SEQ}',
+        verbose_name='Format ใบส่งของ',
+        help_text='ใช้ {PREFIX} {YYYY} {YY} {MM} {DD} {SEQ}',
+    )
+    quotation_number_digits = models.PositiveSmallIntegerField(
+        choices=NUMBER_DIGITS_CHOICES, default=5, verbose_name='หลัก Running ใบเสนอราคา',
+    )
+    invoice_number_digits = models.PositiveSmallIntegerField(
+        choices=NUMBER_DIGITS_CHOICES, default=5, verbose_name='หลัก Running ใบกำกับภาษี',
+    )
+    receipt_number_digits = models.PositiveSmallIntegerField(
+        choices=NUMBER_DIGITS_CHOICES, default=5, verbose_name='หลัก Running ใบเสร็จรับเงิน',
+    )
+    delivery_note_number_digits = models.PositiveSmallIntegerField(
+        choices=NUMBER_DIGITS_CHOICES, default=5, verbose_name='หลัก Running ใบส่งของ',
     )
 
     class Meta:
@@ -2134,6 +2183,10 @@ class CompanySetting(models.Model):
 class Invoice(models.Model):
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='invoices', verbose_name='Tenant', null=True, blank=True)
     inv_no = models.CharField(max_length=30)
+    delivery_note_no = models.CharField(
+        max_length=40, blank=True, default='',
+        verbose_name='เลขที่ใบส่งของ',
+    )
     idate = models.DateField()
     due_date = models.DateField()
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT)

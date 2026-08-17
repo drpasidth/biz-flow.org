@@ -65,14 +65,41 @@ def resolve_labor_expense_account(tenant):
     )
 
 
+DOC_NUMBER_DEFAULTS = {
+    'quotation': {'prefix': 'QT', 'format': '{PREFIX}{SEQ}', 'digits': 5},
+    'invoice': {'prefix': 'INV', 'format': '{PREFIX}{SEQ}', 'digits': 5},
+    'receipt': {'prefix': 'REC', 'format': '{PREFIX}{SEQ}', 'digits': 5},
+    'delivery_note': {'prefix': 'DN', 'format': '{PREFIX}{SEQ}', 'digits': 5},
+}
+
+# Legacy next_no() prefixes → configured doc keys
+DOC_PREFIX_TO_KEY = {
+    'QT': 'quotation',
+    'INV': 'invoice',
+    'REC': 'receipt',
+    'DN': 'delivery_note',
+    'quotation': 'quotation',
+    'invoice': 'invoice',
+    'receipt': 'receipt',
+    'delivery_note': 'delivery_note',
+}
+
+
 def next_no(prefix, model, field_name, tenant=None):
     """
     Next document number for a prefix (e.g. JV00001, VJ00001, INV00012).
+
+    Sales docs (QT/INV/REC/DN) use CompanySetting prefix/format/digits.
+    Other prefixes keep classic ``prefix + 5-digit`` sequence.
 
     Must filter by prefix: Journal stores both JV (real) and VJ (virtual) in the
     same ``entry_no`` column. Lexicographic Max() would pick VJ* over JV* and
     collide with existing real JV numbers when posting virtual → real.
     """
+    doc_key = DOC_PREFIX_TO_KEY.get(prefix)
+    if doc_key:
+        return next_configured_no(tenant, doc_key, model, field_name)
+
     qs = model.objects.all()
     if tenant is not None:
         qs = qs.filter(tenant=tenant)
@@ -94,6 +121,179 @@ def next_no(prefix, model, field_name, tenant=None):
         if not exists_qs.exists():
             return candidate
         seq += 1
+
+
+def get_numbering_mode(tenant, doc_key):
+    """doc_key: quotation | invoice | receipt | delivery_note"""
+    cfg = get_numbering_config(tenant, doc_key)
+    return cfg['mode']
+
+
+def get_numbering_config(tenant, doc_key):
+    """Return mode/prefix/format/digits for a sales document type."""
+    defaults = DOC_NUMBER_DEFAULTS.get(doc_key) or DOC_NUMBER_DEFAULTS['invoice']
+    result = {
+        'mode': 'auto',
+        'prefix': defaults['prefix'],
+        'format': defaults['format'],
+        'digits': defaults['digits'],
+    }
+    if not tenant:
+        return result
+    from .models import CompanySetting
+    settings_obj = CompanySetting.objects.filter(tenant=tenant).first()
+    if not settings_obj:
+        return result
+    mode = getattr(settings_obj, f'{doc_key}_numbering_mode', 'auto') or 'auto'
+    prefix = (getattr(settings_obj, f'{doc_key}_number_prefix', '') or '').strip() or defaults['prefix']
+    fmt = (getattr(settings_obj, f'{doc_key}_number_format', '') or '').strip() or defaults['format']
+    digits = int(getattr(settings_obj, f'{doc_key}_number_digits', defaults['digits']) or defaults['digits'])
+    if digits not in (4, 5):
+        digits = defaults['digits']
+    if '{seq}' in fmt and '{SEQ}' not in fmt:
+        fmt = fmt.replace('{seq}', '{SEQ}')
+    if '{SEQ}' not in fmt:
+        fmt = f'{fmt}{{SEQ}}' if fmt.endswith(('-', '/', '_')) else f'{fmt}{{SEQ}}'
+    result.update({'mode': mode, 'prefix': prefix, 'format': fmt, 'digits': digits})
+    return result
+
+
+def _number_date_tokens(doc_date):
+    from datetime import date as date_cls
+    d = doc_date or date_cls.today()
+    if hasattr(d, 'year'):
+        year, month, day = d.year, d.month, d.day
+    else:
+        today = date_cls.today()
+        year, month, day = today.year, today.month, today.day
+    return {
+        '{PREFIX}': '',  # filled by caller
+        '{YYYY}': f'{year:04d}',
+        '{YY}': f'{year % 100:02d}',
+        '{MM}': f'{month:02d}',
+        '{DD}': f'{day:02d}',
+    }
+
+
+def render_doc_number(fmt, prefix, seq, digits, doc_date=None):
+    """Build final document number from format template."""
+    tokens = _number_date_tokens(doc_date)
+    tokens['{PREFIX}'] = prefix or ''
+    tokens['{SEQ}'] = f'{int(seq):0{int(digits)}d}'
+    out = fmt or '{PREFIX}{SEQ}'
+    for key, value in tokens.items():
+        out = out.replace(key, value)
+        out = out.replace(key.lower(), value)  # tolerate lowercase tokens in template
+    return out
+
+
+def _number_series_stem(fmt, prefix, doc_date=None):
+    """Prefix of the number series used to find the next running SEQ."""
+    tokens = _number_date_tokens(doc_date)
+    tokens['{PREFIX}'] = prefix or ''
+    # Split on SEQ token (case-insensitive)
+    upper = (fmt or '{PREFIX}{SEQ}')
+    marker = '{SEQ}'
+    idx = upper.upper().find('{SEQ}')
+    if idx < 0:
+        stem_fmt = upper
+    else:
+        # Use original-case slice before {SEQ}/{seq}
+        raw = fmt or '{PREFIX}{SEQ}'
+        # find actual marker in raw
+        low = raw.lower()
+        pos = low.find('{seq}')
+        stem_fmt = raw[:pos] if pos >= 0 else raw
+    out = stem_fmt
+    for key, value in tokens.items():
+        if key == '{SEQ}':
+            continue
+        out = out.replace(key, value)
+        out = out.replace(key.lower(), value)
+    return out
+
+
+def next_configured_no(tenant, doc_key, model, field_name, doc_date=None):
+    """Next auto number using CompanySetting prefix/format/digits."""
+    cfg = get_numbering_config(tenant, doc_key)
+    prefix = cfg['prefix']
+    fmt = cfg['format']
+    digits = cfg['digits']
+    stem = _number_series_stem(fmt, prefix, doc_date)
+
+    qs = model.objects.all()
+    if tenant is not None:
+        qs = qs.filter(tenant=tenant)
+    if stem:
+        qs = qs.filter(**{f'{field_name}__startswith': stem})
+    current = qs.aggregate(value=Max(field_name))['value']
+    seq = 1
+    if current:
+        text = str(current)
+        # Prefer digits after stem; else trailing digit run
+        suffix = text[len(stem):] if stem and text.startswith(stem) else text
+        digit_run = ''.join(ch for ch in suffix if ch.isdigit())
+        if not digit_run:
+            # fallback: trailing digits of whole value
+            i = len(text)
+            while i > 0 and text[i - 1].isdigit():
+                i -= 1
+            digit_run = text[i:]
+        seq = int(digit_run or '0') + 1
+
+    while True:
+        candidate = render_doc_number(fmt, prefix, seq, digits, doc_date)
+        exists_qs = model.objects.filter(**{field_name: candidate})
+        if tenant is not None:
+            exists_qs = exists_qs.filter(tenant=tenant)
+        if not exists_qs.exists():
+            return candidate
+        seq += 1
+
+
+def resolve_configured_doc_no(tenant, doc_key, model, field_name, doc_date=None, manual_value=''):
+    """Allocate document number from settings (auto format or manual value)."""
+    cfg = get_numbering_config(tenant, doc_key)
+    if cfg['mode'] == 'manual':
+        value = (manual_value or '').strip()
+        if not value:
+            raise ValueError('กรุณาระบุเลขที่เอกสาร')
+        qs = model.objects.filter(**{field_name: value})
+        if tenant is not None:
+            qs = qs.filter(tenant=tenant)
+        if qs.exists():
+            raise ValueError(f'เลขที่เอกสาร {value} มีอยู่แล้วในระบบ')
+        return value
+    return next_configured_no(tenant, doc_key, model, field_name, doc_date=doc_date)
+
+
+def resolve_doc_no(prefix, model, field_name, tenant, mode='auto', manual_value='', doc_date=None):
+    """Return document number for auto or manual mode.
+
+    When *prefix* is a known sales doc key/prefix (QT/INV/REC/DN),
+    uses CompanySetting prefix/format/digits. Otherwise falls back to classic
+    ``prefix + 5-digit`` sequence (JV, PO, …).
+    """
+    doc_key = DOC_PREFIX_TO_KEY.get(prefix)
+    if doc_key:
+        if (mode or 'auto') == 'manual':
+            return resolve_configured_doc_no(
+                tenant, doc_key, model, field_name,
+                doc_date=doc_date, manual_value=manual_value,
+            )
+        return next_configured_no(tenant, doc_key, model, field_name, doc_date=doc_date)
+
+    if (mode or 'auto') == 'manual':
+        value = (manual_value or '').strip()
+        if not value:
+            raise ValueError('กรุณาระบุเลขที่เอกสาร')
+        qs = model.objects.filter(**{field_name: value})
+        if tenant is not None:
+            qs = qs.filter(tenant=tenant)
+        if qs.exists():
+            raise ValueError(f'เลขที่เอกสาร {value} มีอยู่แล้วในระบบ')
+        return value
+    return next_no(prefix, model, field_name, tenant)
 
 
 def normalize_wht_certificate_no(value):
@@ -156,39 +356,16 @@ def wht_certificate_no_is_unique(tenant, certificate_no, cert_date, *, exclude_p
     return not qs.exists()
 
 
-def get_numbering_mode(tenant, doc_key):
-    """doc_key: quotation | invoice | receipt"""
-    from .models import CompanySetting
-    if not tenant:
-        return 'auto'
-    settings_obj = CompanySetting.objects.filter(tenant=tenant).first()
-    if not settings_obj:
-        return 'auto'
-    field = f'{doc_key}_numbering_mode'
-    return getattr(settings_obj, field, 'auto') or 'auto'
-
-
-def resolve_doc_no(prefix, model, field_name, tenant, mode='auto', manual_value=''):
-    """Return document number for auto or manual mode."""
-    if (mode or 'auto') == 'manual':
-        value = (manual_value or '').strip()
-        if not value:
-            raise ValueError('กรุณาระบุเลขที่เอกสาร')
-        qs = model.objects.filter(**{field_name: value})
-        if tenant is not None:
-            qs = qs.filter(tenant=tenant)
-        if qs.exists():
-            raise ValueError(f'เลขที่เอกสาร {value} มีอยู่แล้วในระบบ')
-        return value
-    return next_no(prefix, model, field_name, tenant)
-
-
 # ref_types that must hit the real GL immediately (no virtual staging)
 IMMEDIATE_JOURNAL_REF_TYPES = frozenset({
     'year_end_closing',
     'year_end_opening',
     'reverse_entry',
 })
+
+
+# จำนวนวัน (นับจาก jdate) ที่รายการค้างในสมุดเสมือนแล้วถือว่าเกินกำหนด Post
+VIRTUAL_JOURNAL_STALE_DAYS = 10
 
 
 def is_virtual_journal_enabled(tenant):
@@ -279,7 +456,7 @@ def copy_related_attachments_to_journal(journal):
         from .models import PaymentVoucherPayment
         settlement = PaymentVoucherPayment.objects.filter(
             tenant_id=journal.tenant_id, pay_no=ref_id,
-        ).first()
+        ).select_related('voucher').first()
         if settlement and settlement.attachment:
             copied += _attach_filefield_to_journal(
                 journal,
@@ -287,6 +464,87 @@ def copy_related_attachments_to_journal(journal):
                 original_name=settlement.attachment_name or Path(settlement.attachment.name).name,
                 content_type='',
             )
+        if settlement and settlement.voucher_id:
+            copied += _copy_payment_voucher_files_to_journal(journal, settlement.voucher)
+    if ref_type == 'petty_cash_replenish' and ref_id:
+        from .models import PettyCashReplenishment
+        rep = PettyCashReplenishment.objects.filter(
+            tenant_id=journal.tenant_id, rep_no=ref_id,
+        ).first()
+        if rep:
+            copied += _copy_petty_cash_replenishment_files_to_journal(journal, rep)
+    return copied
+
+
+def _copy_payment_voucher_files_to_journal(journal, voucher):
+    """Copy files attached to a payment voucher onto the journal book."""
+    copied = 0
+    for att in voucher.attachments.all():
+        if not att.file:
+            continue
+        copied += _attach_filefield_to_journal(
+            journal,
+            att.file,
+            original_name=att.original_name or Path(att.file.name).name,
+        )
+    return copied
+
+
+def copy_payment_voucher_attachments_to_journals(voucher):
+    """Push voucher files to journals of its settlements (files added after posting)."""
+    if not voucher:
+        return 0
+    copied = 0
+    for settlement in voucher.settlements.filter(is_void=False).select_related('journal'):
+        if settlement.journal_id:
+            copied += _copy_payment_voucher_files_to_journal(settlement.journal, voucher)
+    return copied
+
+
+def _copy_petty_cash_replenishment_files_to_journal(journal, replenishment):
+    """Copy files from all vouchers in a replenishment onto the journal book."""
+    if not journal or not replenishment:
+        return 0
+    copied = 0
+    vouchers = replenishment.vouchers.prefetch_related('attachments')
+    for voucher in vouchers:
+        for att in voucher.attachments.all():
+            if not att.file:
+                continue
+            # Prefix with voucher no so same filenames from different vouchers don't collide.
+            base_name = att.original_name or Path(att.file.name).name
+            display_name = f'{voucher.voucher_no}_{base_name}'
+            copied += _attach_filefield_to_journal(
+                journal,
+                att.file,
+                original_name=display_name,
+            )
+    return copied
+
+
+def copy_petty_cash_attachments_to_journal(voucher):
+    """Push a petty-cash voucher's files onto its replenishment journal (if already posted)."""
+    if not voucher or not voucher.replenishment_id:
+        return 0
+    replenishment = voucher.replenishment
+    journal = getattr(replenishment, 'journal', None)
+    if journal is None and replenishment:
+        from .models import PettyCashReplenishment
+        replenishment = PettyCashReplenishment.objects.select_related('journal').filter(pk=replenishment.pk).first()
+        journal = replenishment.journal if replenishment else None
+    if not journal:
+        return 0
+    copied = 0
+    for att in voucher.attachments.all():
+        if not att.file:
+            continue
+        base_name = att.original_name or Path(att.file.name).name
+        display_name = f'{voucher.voucher_no}_{base_name}'
+        copied += _attach_filefield_to_journal(
+            journal,
+            att.file,
+            original_name=display_name,
+        )
     return copied
 
 

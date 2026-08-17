@@ -13,6 +13,7 @@ from . import combined_docs_views
 from . import installment_views
 from . import petty_cash_views
 from . import payment_voucher_views
+from . import auditor_pack_views
 
 app_name = 'accounting'
 
@@ -51,6 +52,8 @@ urlpatterns = [
     path('fixed-assets/', views.fixed_assets_view, name='fixed_assets'),
     path('journals/', views.journals_view, name='journals'),
     path('journals/virtual/', views.virtual_journals_view, name='virtual_journals'),
+    path('journals/<int:journal_id>/attach-qr.png', views.journal_attach_qr_view, name='journal_attach_qr'),
+    path('journals/<int:journal_id>/mobile-attach/', views.journal_mobile_attach_view, name='journal_mobile_attach'),
     path('journals/<int:journal_id>/export.xlsx', views.export_journal_entry_excel_view, name='export_journal_entry_excel'),
     path('journals/<int:journal_id>/export.pdf', views.export_journal_entry_pdf_view, name='export_journal_entry_pdf'),
     path('journals/auto/', views.auto_journal_view, name='auto_journal'),
@@ -116,14 +119,31 @@ urlpatterns = [
     path('vendor-deposits/<int:deposit_id>/print/', views.vendor_deposit_print_view, name='vendor_deposit_print'),
     path('petty-cash/', petty_cash_views.petty_cash_view, name='petty_cash'),
     path('petty-cash/vouchers/<int:voucher_id>/print/', petty_cash_views.petty_cash_voucher_print_view, name='petty_cash_voucher_print'),
+    path(
+        'petty-cash/vouchers/<int:voucher_id>/edit-qr.png',
+        petty_cash_views.petty_cash_voucher_edit_qr_view,
+        name='petty_cash_voucher_edit_qr',
+    ),
     path('payment-vouchers/', payment_voucher_views.payment_vouchers_view, name='payment_vouchers'),
     path('payment-vouchers/<int:voucher_id>/print/', payment_voucher_views.payment_voucher_print_view, name='payment_voucher_print'),
+    path(
+        'payment-vouchers/<int:voucher_id>/edit-qr.png',
+        payment_voucher_views.payment_voucher_edit_qr_view,
+        name='payment_voucher_edit_qr',
+    ),
+    path(
+        'payment-vouchers/<int:voucher_id>/attach-qr.png',
+        payment_voucher_views.payment_voucher_attach_qr_view,
+        name='payment_voucher_attach_qr',
+    ),
     path(
         'payment-vouchers/<int:voucher_id>/withholding-tax/',
         payment_voucher_views.payment_voucher_withholding_tax_view,
         name='payment_voucher_withholding_tax',
     ),
     path('reports/', views.reports_view, name='reports'),
+    path('reports/auditor-pack/', auditor_pack_views.auditor_pack_view, name='auditor_pack'),
+    path('reports/auditor-pack.zip', auditor_pack_views.export_auditor_pack_zip_view, name='export_auditor_pack_zip'),
     path('reports/xbrl/', views.dbd_xbrl_view, name='dbd_xbrl'),
     path('reports/xbrl/dbd-xbrl.zip', views.export_dbd_xbrl_zip_view, name='export_dbd_xbrl_zip'),
     path('reports/tax/', views.tax_reports_view, name='tax_reports'),

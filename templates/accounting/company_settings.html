@@ -288,26 +288,117 @@
         <div class="card-header d-flex align-items-center gap-2">
             <span style="font-size:1.2rem;">🔢</span>
             <strong>ระบบหมายเลขเอกสาร</strong>
-            <small class="text-muted ms-2">เลือกอัตโนมัติ หรือกำหนดเองเมื่อสร้างเอกสาร</small>
+            <small class="text-muted ms-2">กำหนด Prefix / Format / Running number (4–5 หลัก)</small>
         </div>
         <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold" for="id_quotation_numbering_mode">ใบเสนอราคา</label>
-                    {{ form.quotation_numbering_mode }}
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold" for="id_invoice_numbering_mode">ใบกำกับภาษี / ใบส่งของ</label>
-                    {{ form.invoice_numbering_mode }}
-                    <div class="form-text">ใบส่งของใช้เลขเดียวกับใบกำกับภาษี</div>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold" for="id_receipt_numbering_mode">ใบเสร็จรับเงิน</label>
-                    {{ form.receipt_numbering_mode }}
-                </div>
+            <div class="alert alert-light border mb-3 py-2 small">
+                <strong>Format tokens:</strong>
+                <code>{PREFIX}</code> คำนำหน้า ·
+                <code>{YYYY}</code> ปี 4 หลัก ·
+                <code>{YY}</code> ปี 2 หลัก ·
+                <code>{MM}</code> เดือน ·
+                <code>{DD}</code> วัน ·
+                <code>{SEQ}</code> เลข running อัตโนมัติ
+                <br>
+                ตัวอย่าง: <code>{PREFIX}{SEQ}</code> → INV00001 ·
+                <code>{PREFIX}{YYYY}{MM}-{SEQ}</code> → QT202608-0001 ·
+                <code>{PREFIX}-{YY}-{SEQ}</code> → REC-26-0001
             </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th style="min-width:140px;">เอกสาร</th>
+                            <th style="min-width:130px;">โหมด</th>
+                            <th style="min-width:100px;">Prefix</th>
+                            <th style="min-width:180px;">Format</th>
+                            <th style="min-width:100px;">หลัก Running</th>
+                            <th style="min-width:140px;">ตัวอย่าง</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold">ใบเสนอราคา</td>
+                            <td>{{ form.quotation_numbering_mode }}</td>
+                            <td>{{ form.quotation_number_prefix }}</td>
+                            <td>{{ form.quotation_number_format }}</td>
+                            <td>{{ form.quotation_number_digits }}</td>
+                            <td><code class="doc-no-preview" data-prefix-input="id_quotation_number_prefix" data-format-input="id_quotation_number_format" data-digits-input="id_quotation_number_digits">—</code></td>
+                        </tr>
+                        <tr>
+                            <td class="fw-semibold">ใบกำกับภาษี</td>
+                            <td>{{ form.invoice_numbering_mode }}</td>
+                            <td>{{ form.invoice_number_prefix }}</td>
+                            <td>{{ form.invoice_number_format }}</td>
+                            <td>{{ form.invoice_number_digits }}</td>
+                            <td><code class="doc-no-preview" data-prefix-input="id_invoice_number_prefix" data-format-input="id_invoice_number_format" data-digits-input="id_invoice_number_digits">—</code></td>
+                        </tr>
+                        <tr>
+                            <td class="fw-semibold">ใบเสร็จรับเงิน</td>
+                            <td>{{ form.receipt_numbering_mode }}</td>
+                            <td>{{ form.receipt_number_prefix }}</td>
+                            <td>{{ form.receipt_number_format }}</td>
+                            <td>{{ form.receipt_number_digits }}</td>
+                            <td><code class="doc-no-preview" data-prefix-input="id_receipt_number_prefix" data-format-input="id_receipt_number_format" data-digits-input="id_receipt_number_digits">—</code></td>
+                        </tr>
+                        <tr>
+                            <td class="fw-semibold">ใบส่งของ</td>
+                            <td>{{ form.delivery_note_numbering_mode }}</td>
+                            <td>{{ form.delivery_note_number_prefix }}</td>
+                            <td>{{ form.delivery_note_number_format }}</td>
+                            <td>{{ form.delivery_note_number_digits }}</td>
+                            <td><code class="doc-no-preview" data-prefix-input="id_delivery_note_number_prefix" data-format-input="id_delivery_note_number_format" data-digits-input="id_delivery_note_number_digits">—</code></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="form-text mt-2">ใบส่งของใช้เลขแยกจากใบกำกับภาษี (สร้างอัตโนมัติเมื่อออกใบขาย / พิมพ์ใบส่งของครั้งแรก)</div>
         </div>
     </div>
+    <script>
+    (function () {
+        function pad(n, digits) {
+            var s = String(n);
+            while (s.length < digits) s = '0' + s;
+            return s;
+        }
+        function previewOne(el) {
+            var prefixEl = document.getElementById(el.dataset.prefixInput);
+            var formatEl = document.getElementById(el.dataset.formatInput);
+            var digitsEl = document.getElementById(el.dataset.digitsInput);
+            if (!prefixEl || !formatEl || !digitsEl) return;
+            var prefix = (prefixEl.value || '').trim() || 'X';
+            var fmt = (formatEl.value || '').trim() || '{PREFIX}{SEQ}';
+            var digits = parseInt(digitsEl.value || '5', 10) || 5;
+            var now = new Date();
+            var yyyy = String(now.getFullYear());
+            var yy = yyyy.slice(-2);
+            var mm = pad(now.getMonth() + 1, 2);
+            var dd = pad(now.getDate(), 2);
+            var out = fmt
+                .replaceAll('{PREFIX}', prefix)
+                .replaceAll('{YYYY}', yyyy)
+                .replaceAll('{YY}', yy)
+                .replaceAll('{MM}', mm)
+                .replaceAll('{DD}', dd)
+                .replaceAll('{SEQ}', pad(1, digits));
+            el.textContent = out;
+        }
+        function refreshAll() {
+            document.querySelectorAll('.doc-no-preview').forEach(previewOne);
+        }
+        document.querySelectorAll(
+            '#id_quotation_number_prefix, #id_quotation_number_format, #id_quotation_number_digits,' +
+            '#id_invoice_number_prefix, #id_invoice_number_format, #id_invoice_number_digits,' +
+            '#id_receipt_number_prefix, #id_receipt_number_format, #id_receipt_number_digits,' +
+            '#id_delivery_note_number_prefix, #id_delivery_note_number_format, #id_delivery_note_number_digits'
+        ).forEach(function (el) {
+            el.addEventListener('input', refreshAll);
+            el.addEventListener('change', refreshAll);
+        });
+        refreshAll();
+    })();
+    </script>
 
     <!-- Journal / Job Costing options -->
     <div class="card panel mb-4">

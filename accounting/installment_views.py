@@ -94,6 +94,7 @@ def _issue_installment_invoice(request, tenant, contract, line, *, with_receipt=
     invoice = Invoice.objects.create(
         tenant=tenant,
         inv_no=next_no('INV', Invoice, 'inv_no', tenant),
+        delivery_note_no=next_no('DN', Invoice, 'delivery_note_no', tenant),
         idate=issue_date,
         due_date=due_date,
         customer=contract.customer,

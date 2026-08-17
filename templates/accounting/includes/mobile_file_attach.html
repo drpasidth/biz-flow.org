@@ -1,0 +1,33 @@
+{# Mobile-friendly file attach: camera + gallery/files + preview
+   params: name (required), label, multiple ('1' or empty), accept, help_text, input_id #}
+{% with field_name=name|default:'attachments' is_multi=multiple|default:'' %}
+<div class="js-mobile-attach" data-name="{{ field_name }}" data-multiple="{% if is_multi %}1{% else %}0{% endif %}">
+    {% if label %}<label class="form-label">{{ label }}</label>{% endif %}
+    <div class="d-flex flex-wrap gap-2 mb-1">
+        <button type="button" class="btn btn-outline-primary btn-sm js-attach-camera">
+            <i class="bi bi-camera"></i> ถ่ายรูป
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm js-attach-pick">
+            <i class="bi bi-folder2-open"></i> {% if is_multi %}เลือกไฟล์{% else %}เลือกไฟล์ / รูป{% endif %}
+        </button>
+        <button type="button" class="btn btn-outline-danger btn-sm js-attach-clear d-none">
+            ล้าง
+        </button>
+    </div>
+    <input type="file"
+           class="d-none js-attach-camera-input"
+           accept="image/*"
+           capture="environment"
+           {% if input_id %}id="{{ input_id }}_cam"{% endif %}>
+    <input type="file"
+           name="{{ field_name }}"
+           class="d-none js-attach-file-input"
+           accept="{{ accept|default:'image/*,.pdf,application/pdf' }}"
+           {% if is_multi %}multiple{% endif %}
+           {% if input_id %}id="{{ input_id }}"{% endif %}>
+    <div class="js-attach-preview d-flex flex-wrap gap-2 mt-1"></div>
+    <div class="form-text js-attach-hint">
+        {{ help_text|default:'มือถือ: กด «ถ่ายรูป» เพื่อเปิดกล้อง · หรือเลือกจากคลังรูป/ไฟล์ PDF' }}
+    </div>
+</div>
+{% endwith %}

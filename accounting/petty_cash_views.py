@@ -129,6 +129,8 @@ def petty_cash_view(request):
                 _action_adjust_float(request, tenant)
             elif action == 'create_voucher':
                 _action_create_voucher(request, tenant)
+            elif action == 'update_voucher':
+                _action_update_voucher(request, tenant)
             elif action == 'void_voucher':
                 _action_void_voucher(request, tenant)
             elif action == 'replenish':
@@ -187,6 +189,9 @@ def petty_cash_view(request):
         company_settings = get_company_setting_safe(tenant)
     except Exception:
         company_settings = None
+    from django.conf import settings as dj_settings
+    mobile_base = getattr(dj_settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+    mobile_page_url = f'{mobile_base}{tenant_path(request, "accounting:petty_cash")}'
     return render(request, 'accounting/petty_cash.html', {
         'section': 'petty_cash',
         'fund': fund,
@@ -205,6 +210,7 @@ def petty_cash_view(request):
         'report_year': report_year,
         'report_month': report_month,
         'company_settings': company_settings,
+        'mobile_page_url': mobile_page_url,
     })
 
 
@@ -363,7 +369,89 @@ def _action_create_voucher(request, tenant):
     warn = ''
     if not has_receipt:
         warn = ' (ไม่มีใบเสร็จ — ระวังรายจ่ายต้องห้ามทางภาษี)'
-    messages.success(request, f'บันทึกใบสำคัญ {voucher.voucher_no} สำเร็จ — ยังไม่ลงบัญชีจนกว่าจะเบิกชดเชย{warn}')
+    messages.success(
+        request,
+        f'บันทึกใบสำคัญ {voucher.voucher_no} สำเร็จ — ยังไม่ลงบัญชีจนกว่าจะเบิกชดเชย'
+        f' · กดแก้ไขเพื่อสแกน QR ถ่ายเอกสารแนบ{warn}',
+    )
+
+
+def _action_update_voucher(request, tenant):
+    voucher = get_object_or_404(
+        PettyCashVoucher.objects.select_related('replenishment__journal'),
+        pk=request.POST.get('voucher_id'),
+        tenant=tenant,
+    )
+    if voucher.status == 'void':
+        raise ValueError('ใบสำคัญถูกยกเลิกแล้ว')
+
+    vdate = _parse_date(request.POST.get('vdate'), fallback=voucher.vdate)
+    requester = (request.POST.get('requester_name') or voucher.requester_name or '').strip()
+    approved = (request.POST.get('approved_by_name') or '').strip()
+    description = (request.POST.get('description') or voucher.description or '').strip()
+    note = (request.POST.get('note') or '').strip()
+    has_receipt = request.POST.get('has_receipt') == 'on'
+    has_tax_invoice = request.POST.get('has_tax_invoice') == 'on'
+    if not description:
+        raise ValueError('กรุณาระบุรายการ')
+    if not requester:
+        raise ValueError('กรุณาระบุผู้ขอเบิก')
+
+    can_edit_amounts = voucher.status == 'open'
+    update_fields = [
+        'vdate', 'requester_name', 'approved_by_name', 'description',
+        'note', 'has_receipt', 'has_tax_invoice',
+    ]
+
+    with transaction.atomic():
+        voucher.vdate = vdate
+        voucher.requester_name = requester
+        voucher.approved_by_name = approved
+        voucher.description = description
+        voucher.note = note
+        voucher.has_receipt = has_receipt
+        voucher.has_tax_invoice = has_tax_invoice
+
+        if can_edit_amounts:
+            amount = _dec(request.POST.get('amount') or voucher.amount)
+            expense_code = (request.POST.get('expense_account_code') or '').strip()
+            expense = Account.objects.filter(tenant=tenant, code=expense_code, is_active=True).first()
+            if not expense:
+                expense = voucher.expense_account
+            if not expense:
+                raise ValueError('กรุณาเลือกบัญชีค่าใช้จ่าย')
+            if amount <= 0:
+                raise ValueError('จำนวนเงินต้องมากกว่า 0')
+            fund = voucher.fund
+            if amount > fund.max_per_voucher:
+                raise ValueError(f'เกินวงเงินสูงสุดต่อใบ {fund.max_per_voucher:,.2f} บาท')
+            voucher.amount = amount
+            voucher.expense_account = expense
+            update_fields.extend(['amount', 'expense_account'])
+
+        new_files = 0
+        for uploaded in request.FILES.getlist('attachments'):
+            PettyCashVoucherAttachment.objects.create(
+                voucher=voucher,
+                file=uploaded,
+                original_name=getattr(uploaded, 'name', '')[:255],
+            )
+            new_files += 1
+
+        voucher.save(update_fields=list(dict.fromkeys(update_fields)))
+        copied_files = 0
+        if new_files and voucher.replenishment_id:
+            from .services import copy_petty_cash_attachments_to_journal
+            copied_files = copy_petty_cash_attachments_to_journal(voucher)
+
+    hint = ''
+    if not can_edit_amounts:
+        hint = ' (เบิกชดเชยแล้ว — แก้ได้เฉพาะข้อมูลทั่วไป / แนบไฟล์)'
+    if new_files:
+        hint += f' · แนบไฟล์ {new_files} รายการ'
+        if copied_files:
+            hint += f' (ส่งเข้าสมุดรายวัน {copied_files} ไฟล์)'
+    messages.success(request, f'แก้ไข {voucher.voucher_no} แล้ว{hint}')
 
 
 def _action_void_voucher(request, tenant):
@@ -429,6 +517,10 @@ def _action_replenish(request, tenant):
             note=note,
             created_by=request.user if request.user.is_authenticated else None,
         )
+        # ผูกใบสำคัญก่อน post เพื่อให้ copy_related_attachments ดึงไฟล์แนบได้
+        PettyCashVoucher.objects.filter(id__in=[v.id for v in vouchers]).update(
+            status='replenished', replenishment=rep,
+        )
         rep.journal = post_journal(
             rdate,
             f'เบิกชดเชยเงินสดย่อย: {fund.name} | {rep.rep_no}',
@@ -439,9 +531,6 @@ def _action_replenish(request, tenant):
             user=request.user,
         )
         rep.save(update_fields=['journal'])
-        PettyCashVoucher.objects.filter(id__in=[v.id for v in vouchers]).update(
-            status='replenished', replenishment=rep,
-        )
     messages.success(
         request,
         f'เบิกชดเชย {rep.rep_no} สำเร็จ {total:,.2f} บาท '
@@ -542,3 +631,27 @@ def petty_cash_voucher_print_view(request, voucher_id):
         'doc_title_th': 'ใบสำคัญจ่ายเงินสดย่อย',
         'doc_title_en': 'Petty Cash Voucher',
     })
+
+
+def petty_cash_voucher_edit_qr_view(request, voucher_id):
+    """PNG QR linking the phone to edit this petty-cash voucher (for camera attach)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    voucher = get_object_or_404(PettyCashVoucher, pk=voucher_id, tenant=request.tenant)
+    from django.conf import settings as dj_settings
+    from io import BytesIO
+    mobile_base_url = getattr(dj_settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+    page_url = (
+        f'{mobile_base_url}{tenant_path(request, "accounting:petty_cash")}'
+        f'?open=edit&voucher_id={voucher.id}'
+    )
+    try:
+        import qrcode
+        image = qrcode.make(page_url)
+        output = BytesIO()
+        image.save(output, format='PNG')
+        response = HttpResponse(output.getvalue(), content_type='image/png')
+        response['Cache-Control'] = 'no-store'
+        return response
+    except Exception:
+        return HttpResponse('QR unavailable', status=503)

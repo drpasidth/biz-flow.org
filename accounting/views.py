@@ -490,6 +490,7 @@ from .services import (
     next_wht_certificate_no, normalize_wht_certificate_no, wht_certificate_no_is_unique,
     open_invoices, open_purchases, post_journal, thb,
     is_tenant_admin_user, prepare_year_end_close, post_year_end_close,
+    VIRTUAL_JOURNAL_STALE_DAYS,
 )
 
 
@@ -4227,6 +4228,7 @@ def create_sales_invoice(request):
     invoice = Invoice.objects.create(
         tenant=tenant,
         inv_no=next_no('INV', Invoice, 'inv_no', tenant),
+        delivery_note_no=next_no('DN', Invoice, 'delivery_note_no', tenant),
         idate=sale_date,
         due_date=due_date,
         customer=customer,
@@ -5466,6 +5468,7 @@ def convert_quotation_to_invoice_view(request, quot_id):
             invoice = Invoice.objects.create(
                 tenant=tenant,
                 inv_no=next_no('INV', Invoice, 'inv_no', tenant),
+                delivery_note_no=next_no('DN', Invoice, 'delivery_note_no', tenant),
                 idate=date.today(),
                 due_date=date.today(),
                 customer=quotation.customer,
@@ -7890,8 +7893,71 @@ def journals_view(request):
         'sort_dir': sort_dir,
         'thb': thb,
         'line_count': range(4),
+        'mobile_base_url': (
+            getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+        ),
+        'mobile_page_url': (
+            (getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/'))
+            + tenant_path(request, 'accounting:journals')
+        ),
     }
     return render(request, 'accounting/journals.html', context)
+
+
+def journal_attach_qr_view(request, journal_id):
+    """PNG QR linking the phone straight to the dedicated capture page."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    journal = get_object_or_404(
+        Journal, pk=journal_id, tenant=request.tenant, is_posted=True,
+    )
+    from io import BytesIO
+    mobile_base_url = getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+    page_url = (
+        f'{mobile_base_url}'
+        f'{tenant_path(request, "accounting:journal_mobile_attach", journal.id)}'
+    )
+    try:
+        import qrcode
+        image = qrcode.make(page_url)
+        output = BytesIO()
+        image.save(output, format='PNG')
+        response = HttpResponse(output.getvalue(), content_type='image/png')
+        response['Cache-Control'] = 'no-store'
+        return response
+    except Exception:
+        return HttpResponse('QR unavailable', status=503)
+
+
+def journal_mobile_attach_view(request, journal_id):
+    """หน้าถ่ายรูป/แนบไฟล์สำหรับมือถือ (เปิดจากการสแกน QR) — เพิ่มไฟล์เข้ารายการโดยตรง"""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    journal = get_object_or_404(Journal, pk=journal_id, tenant=tenant, is_posted=True)
+    post_url = tenant_path(request, 'accounting:journal_mobile_attach', journal.id)
+
+    saved_count = 0
+    errors = []
+    if request.method == 'POST':
+        uploaded_files = list(request.FILES.getlist('attachments'))
+        if not uploaded_files:
+            errors.append('กรุณาถ่ายรูปหรือเลือกไฟล์อย่างน้อย 1 ไฟล์')
+        else:
+            saved_count, errors = _save_journal_attachments(journal, uploaded_files)
+
+    attachments = list(journal.attachments.all())
+    return render(request, 'accounting/mobile_attach.html', {
+        'page_title': f'แนบไฟล์ {journal.entry_no}',
+        'heading': 'แนบไฟล์ประกอบรายการ',
+        'doc_label': 'เลขที่รายการ',
+        'doc_no': journal.entry_no,
+        'doc_meta': f'{journal.jdate} · {journal.description}',
+        'attachments': attachments,
+        'post_url': post_url,
+        'saved_count': saved_count,
+        'errors': errors,
+    })
 
 
 def virtual_journals_view(request):
@@ -8005,7 +8071,7 @@ def virtual_journals_view(request):
             return tenant_redirect(request, 'accounting:virtual_journals')
 
     # รายการเสมือนที่วันที่เอกสารเกินเกณฑ์นี้ยังไม่ Post → เตือนให้ Post
-    VJ_STALE_DAYS = 10
+    VJ_STALE_DAYS = VIRTUAL_JOURNAL_STALE_DAYS
     today = timezone.localdate()
     stale_cutoff = today - timedelta(days=VJ_STALE_DAYS)
 
@@ -8025,10 +8091,6 @@ def virtual_journals_view(request):
         if journal.is_stale:
             stale_count += 1
             oldest_stale_days = max(oldest_stale_days, journal.age_days)
-
-    if not feature_on and not rows:
-        messages.info(request, 'สมุดรายวันเสมือนยังไม่ได้เปิดใช้ — เปิดได้ที่ตั้งค่าบริษัท')
-        return tenant_redirect(request, 'accounting:company_settings')
 
     return render(request, 'accounting/virtual_journals.html', {
         'section': 'virtual_journals',
@@ -8754,6 +8816,7 @@ def invoices_view(request):
         total = subtotal + vat
         invoice = Invoice.objects.create(
             tenant=tenant, inv_no=next_no('INV', Invoice, 'inv_no', tenant),
+            delivery_note_no=next_no('DN', Invoice, 'delivery_note_no', tenant),
             idate=idate, due_date=due_date, customer=customer,
             subtotal=subtotal_before_discount, discount=discount,
             discount_type=discount_type, discount_percent=discount_percent,
@@ -12818,7 +12881,19 @@ def _print_accent_color(doc_type, company_settings):
 
 def _invoice_print_context(request, tenant, invoice, doc_type):
     from .print_i18n import company_print_names, doc_title
+    from .services import next_configured_no
     company_settings = get_company_setting_safe(tenant)
+    if doc_type == 'delivery_note' and not (getattr(invoice, 'delivery_note_no', '') or '').strip():
+        invoice.delivery_note_no = next_configured_no(
+            tenant, 'delivery_note', Invoice, 'delivery_note_no',
+            doc_date=getattr(invoice, 'idate', None),
+        )
+        invoice.save(update_fields=['delivery_note_no'])
+    display_doc_no = (
+        invoice.delivery_note_no
+        if doc_type == 'delivery_note' and (getattr(invoice, 'delivery_note_no', '') or '').strip()
+        else invoice.inv_no
+    )
     items = list(invoice.items.select_related('product').order_by('id'))
     show_pricing = doc_type != 'delivery_note'
     show_amounts = show_pricing and (
@@ -12835,6 +12910,7 @@ def _invoice_print_context(request, tenant, invoice, doc_type):
     print_stamp = bool(getattr(invoice, 'print_stamp', True))
     return {
         'invoice': invoice,
+        'display_doc_no': display_doc_no,
         'items': items,
         'thb': thb,
         'back_url': f'/{tenant.slug}/sales/',
@@ -14000,6 +14076,7 @@ def _post_approved_online_order(order, tenant, user, post_data=None):
     invoice = Invoice.objects.create(
         tenant=tenant,
         inv_no=next_no('INV', Invoice, 'inv_no', tenant),
+        delivery_note_no=next_no('DN', Invoice, 'delivery_note_no', tenant),
         idate=today,
         due_date=today,
         customer=customer,
