@@ -986,9 +986,10 @@ def home_view(request):
 
     from .contact_views import _contact_context
     from .models import Package, AppSetting
-    from .permissions import build_package_compare_matrix
+    from .permissions import attach_public_feature_lines, build_package_compare_matrix
     from django.conf import settings as dj_settings
     packages = list(Package.objects.filter(is_active=True).order_by('sort_order', 'id'))
+    attach_public_feature_lines(packages)
     compare = build_package_compare_matrix(packages)
     app_setting = AppSetting.get_singleton()
     rd_software_notice = ''
@@ -1008,9 +1009,34 @@ def home_view(request):
     })
 
 
+def _safe_login_next(request):
+    """Allow only same-site relative next URLs after login."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    nxt = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if not nxt.startswith('/') or nxt.startswith('//'):
+        return ''
+    if nxt.startswith('/login') or nxt.startswith('/logout'):
+        return ''
+    if not url_has_allowed_host_and_scheme(
+        nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+    ):
+        return ''
+    return nxt
+
+
+def session_keep_alive_view(request):
+    """Touch the session while the user is still moving the mouse/keyboard."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'ok': False, 'expired': True}, status=401)
+    return JsonResponse({'ok': True})
+
+
 def login_view(request):
     """Login page with username and password authentication"""
+    next_url = _safe_login_next(request)
     if request.user.is_authenticated:
+        if next_url:
+            return redirect(next_url)
         if request.user.is_superuser:
             return redirect('tenants')
         from .services import get_user_profile
@@ -1023,6 +1049,7 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
         if user is not None:
             auth_login(request, user)
+            request.session.set_expiry(int(getattr(settings, 'SESSION_IDLE_SECONDS', 15 * 60)))
             # RD89 ข้อ 14: บันทึกการใช้รหัสผ่าน / การเข้าใช้งาน
             try:
                 from .services import get_user_profile
@@ -1042,6 +1069,8 @@ def login_view(request):
                     )
             except Exception:
                 pass
+            if next_url:
+                return redirect(next_url)
             # If superuser, redirect to tenant management page
             if user.is_superuser:
                 from .services import ensure_superusers_are_tenant_admins
@@ -1089,6 +1118,12 @@ def logout_view(request):
         except Exception:
             pass
     auth_logout(request)
+    if request.GET.get('idle') == '1':
+        messages.warning(
+            request,
+            'เซสชันหมดอายุเนื่องจากไม่มีการใช้งาน 15 นาที กรุณาเข้าสู่ระบบอีกครั้ง',
+        )
+        return redirect('login')
     return redirect('home')
 
 
@@ -6368,6 +6403,7 @@ def company_settings_view(request):
                     messages.error(request, f'{field}: {", ".join(str(e) for e in errs)}')
     except ProgrammingError:
         migration_required = True
+    from accounting.ai_icons import ai_advisor_icon_options
     context = {
         'section': 'company_settings',
         'form': form,
@@ -6375,6 +6411,7 @@ def company_settings_view(request):
         'migration_required': migration_required,
         'product_units': ProductUnit.objects.filter(tenant=tenant).order_by('sort_order', 'name'),
         'warehouses': Warehouse.objects.filter(tenant=tenant).order_by('sort_order', 'code'),
+        'ai_advisor_icon_options': ai_advisor_icon_options(),
     }
     return render(request, 'accounting/company_settings.html', context)
 

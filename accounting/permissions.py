@@ -33,6 +33,7 @@ FEATURES = [
     ('wht_reports', 'ภาษีหัก ณ ที่จ่าย', 'finance'),
     ('audit_trail', 'Audit Trail (กรมสรรพากร)', 'finance'),
     ('reports', 'งบการเงิน', 'reports'),
+    ('auditor_pack', 'สรุปรายงานผู้ตรวจสอบ', 'reports'),
     ('dbd_xbrl', 'สร้างไฟล์ XBRL (DBD)', 'reports'),
     ('business_analysis', 'รายงานวิเคราะห์ธุรกิจ', 'reports'),
     ('job_costing', 'ต้นทุนการผลิต', 'costing'),
@@ -48,7 +49,7 @@ DEFAULT_PACKAGE_FEATURES = {
     ],
     'business': [
         'dashboard', 'company_settings', 'fiscal_years', 'accounts', 'fixed_assets',
-        'journals', 'virtual_journals', 'auto_journal', 'ai_assistant', 'ai_ocr_journal', 'contacts', 'inventory', 'inventory_reports',
+        'journals', 'virtual_journals', 'auto_journal', 'ai_assistant', 'contacts', 'inventory', 'inventory_reports',
         'sales', 'purchases', 'electricity_bills', 'payments', 'customer_deposits',
         'ecommerce',
         'vendor_deposits', 'petty_cash', 'payment_vouchers', 'payroll', 'finance_hub', 'tax_reports', 'wht_reports', 'audit_trail',
@@ -186,8 +187,8 @@ URL_FEATURE_MAP = {
     'accounting:export_rd_prep_pnd53_txt': 'wht_reports',
     'accounting:export_rd_prep_pnd54_txt': 'wht_reports',
     'accounting:reports': 'reports',
-    'accounting:auditor_pack': 'reports',
-    'accounting:export_auditor_pack_zip': 'reports',
+    'accounting:auditor_pack': 'auditor_pack',
+    'accounting:export_auditor_pack_zip': 'auditor_pack',
     'accounting:dbd_xbrl': 'dbd_xbrl',
     'accounting:export_dbd_xbrl_zip': 'dbd_xbrl',
     'accounting:export_trial_balance_excel': 'reports',
@@ -293,7 +294,7 @@ NAV_FEATURE_MAP = {
     'ap_aging': 'business_analysis',
     'budget_analysis': 'business_analysis',
     'reports': 'reports',
-    'auditor_pack': 'reports',
+    'auditor_pack': 'auditor_pack',
     'dbd_xbrl': 'dbd_xbrl',
     'job_cost_report': 'job_costing',
 }
@@ -504,6 +505,75 @@ def features_by_group(lang=None, allowed_keys=None):
             'label': translate(f'feat.{key}', lang),
         })
     return grouped, labels
+
+
+def ordered_feature_labels(keys):
+    """Thai labels for enabled feature keys, in FEATURES order (skip dashboard)."""
+    wanted = set(keys or [])
+    labels = []
+    for key, label, _group in FEATURES:
+        if key == 'dashboard':
+            continue
+        if key in wanted:
+            labels.append(label)
+    return labels
+
+
+def public_feature_lines(package, previous=None):
+    """
+    Card bullets for homepage / renew: features from settings.
+    Higher packages show only extras vs the previous (sort_order) package.
+    Superuser can overwrite the card text per package.
+    """
+    if package and getattr(package, 'overwrite_public_highlights', False):
+        custom = [str(line).strip() for line in (package.highlight_features or []) if str(line).strip()]
+        if custom:
+            return '', custom
+    keys = package.enabled_feature_keys() if package else set()
+    if previous is not None:
+        extra_keys = []
+        prev_keys = previous.enabled_feature_keys()
+        for key, _label, _group in FEATURES:
+            if key == 'dashboard':
+                continue
+            if key in keys and key not in prev_keys:
+                extra_keys.append(key)
+        extra_labels = ordered_feature_labels(extra_keys)
+        if extra_labels:
+            intro = f'เหมือนชุด {previous.name} เพิ่มเติม:'
+            return intro, extra_labels
+        intro = f'ฟีเจอร์ครบเหมือนชุด {previous.name}'
+        return intro, []
+    return '', ordered_feature_labels(keys)
+
+
+def attach_public_feature_lines(packages):
+    """Set public_feature_intro / public_feature_items on each package (in sort order)."""
+    prev = None
+    for pkg in packages or []:
+        intro, items = public_feature_lines(pkg, previous=prev)
+        pkg.public_feature_intro = intro
+        pkg.public_feature_items = items
+        prev = pkg
+    return packages
+
+
+def sync_all_package_public_highlights():
+    """Rewrite highlight_features from feature_keys so stored copy matches settings."""
+    from .models import Package
+    packages = list(Package.objects.filter(is_active=True).order_by('sort_order', 'id'))
+    prev = None
+    for pkg in packages:
+        if getattr(pkg, 'overwrite_public_highlights', False):
+            prev = pkg
+            continue
+        intro, items = public_feature_lines(pkg, previous=prev)
+        lines = ([intro] + items) if intro else list(items)
+        if list(pkg.highlight_features or []) != lines:
+            Package.objects.filter(pk=pkg.pk).update(highlight_features=lines)
+            pkg.highlight_features = lines
+        prev = pkg
+    return packages
 
 
 def build_package_compare_matrix(packages, *, current_package=None):

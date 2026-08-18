@@ -6,6 +6,7 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
 from accounting.amount_words import amount_to_english_words
+from accounting.ai_icons import get_ai_advisor_bootstrap_icon
 from accounting.permissions import user_has_feature_permission, NAV_FEATURE_MAP
 from accounting.ui_i18n import get_current_language, nav_icon_class, nav_label, translate, translate_phrase
 
@@ -53,6 +54,22 @@ def ui_nav_item(context, key):
         f'<span class="nav-link-text">{escape(label)}</span>'
     )
     return mark_safe(html)
+
+
+@register.simple_tag
+def ai_advisor_icon_html(icon_key, symbol_class='ai-chat-symbol'):
+    """Render AI FAB icon — Bootstrap Icons or text AI."""
+    key = (icon_key or 'ai').strip() or 'ai'
+    bi = get_ai_advisor_bootstrap_icon(key)
+    cls = escape(symbol_class or 'ai-chat-symbol')
+    if bi:
+        return mark_safe(
+            f'<span class="{cls} icon-bi" role="img" aria-label="AI Accounting Advisor">'
+            f'<i class="bi {escape(bi)}" aria-hidden="true"></i></span>'
+        )
+    return mark_safe(
+        f'<span class="{cls} text-icon" aria-label="AI Accounting Advisor">AI</span>'
+    )
 
 
 @register.simple_tag(takes_context=True)

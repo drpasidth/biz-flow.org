@@ -1,0 +1,36 @@
+{% if user.is_authenticated %}
+<script>
+(function () {
+    var idleMs = 15 * 60 * 1000;
+    var pingEvery = 60 * 1000;
+    var lastPing = 0;
+    var idleTimer;
+    function logoutIdle() {
+        window.location.href = '/logout/?idle=1';
+    }
+    function arm() {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(logoutIdle, idleMs);
+    }
+    function onActivity() {
+        arm();
+        var now = Date.now();
+        if (now - lastPing < pingEvery) return;
+        lastPing = now;
+        fetch('/session/keep-alive/', {
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        }).then(function (r) {
+            if (r.status === 401) logoutIdle();
+        }).catch(function () {});
+    }
+    ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(function (ev) {
+        document.addEventListener(ev, onActivity, { passive: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) onActivity();
+    });
+    arm();
+})();
+</script>
+{% endif %}

@@ -1,5 +1,66 @@
 {% extends 'accounting/base.html' %}
 {% load accounting_extras %}
+{% block extra_head %}
+<style>
+.ai-icon-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: .55rem;
+}
+.ai-icon-option {
+    border: 2px solid #dbe4ef;
+    border-radius: .85rem;
+    padding: .55rem .35rem .45rem;
+    background: #fff;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.ai-icon-option:hover {
+    border-color: #94a3b8;
+    background: #f8fafc;
+}
+.ai-icon-option.selected {
+    border-color: var(--app-primary, #17385d);
+    background: #eef6ff;
+    box-shadow: 0 0 0 3px rgba(23, 56, 93, .12);
+}
+.ai-icon-preview-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--app-accent, #f5b82e);
+    color: var(--app-primary, #17385d);
+    margin-bottom: .35rem;
+}
+.ai-icon-preview-circle .bi { font-size: 1.25rem; line-height: 1; }
+.ai-icon-text {
+    font-size: .82rem;
+    font-weight: 800;
+    letter-spacing: -.03em;
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+.ai-icon-label {
+    display: block;
+    font-size: .68rem;
+    line-height: 1.25;
+    color: #64748b;
+}
+.ai-icon-preview-fab {
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    pointer-events: none;
+}
+.ai-icon-preview-fab .ai-chat-symbol {
+    width: 38px;
+    height: 38px;
+}
+</style>
+{% endblock %}
 {% block content %}
 
 <div class="d-flex align-items-center mb-4 gap-3">
@@ -499,13 +560,34 @@
                             <label class="form-label fw-semibold" for="id_accent_color">สี Accent</label>
                             {{ form.accent_color }}
                         </div>
-                        <div class="col-md-6 col-12">
+                        <div class="col-md-12 col-12">
                             <label class="form-label fw-semibold" for="id_ai_advisor_icon">ไอคอน AI Accounting Advisor</label>
-                            <div class="d-flex align-items-center gap-3">
-                                <div class="flex-grow-1">{{ form.ai_advisor_icon }}</div>
-                                <div id="aiIconPreview" class="btn btn-primary rounded-circle d-flex align-items-center justify-content-center" style="width:52px; height:52px; font-size:24px; font-weight:800;">AI</div>
+                            <div class="d-none">{{ form.ai_advisor_icon }}</div>
+                            <div class="ai-icon-picker mb-2" id="aiIconPicker" role="radiogroup" aria-label="เลือกไอคอน AI">
+                                {% for key, label, bi in ai_advisor_icon_options %}
+                                <button type="button"
+                                        class="ai-icon-option{% if form.ai_advisor_icon.value == key %} selected{% endif %}"
+                                        data-icon-key="{{ key }}"
+                                        title="{{ label }}"
+                                        aria-pressed="{% if form.ai_advisor_icon.value == key %}true{% else %}false{% endif %}">
+                                    <span class="ai-icon-preview-circle">
+                                        {% if bi %}
+                                        <i class="bi {{ bi }}" aria-hidden="true"></i>
+                                        {% else %}
+                                        <span class="ai-icon-text">AI</span>
+                                        {% endif %}
+                                    </span>
+                                    <span class="ai-icon-label">{{ label }}</span>
+                                </button>
+                                {% endfor %}
                             </div>
-                            <div class="form-text">เลือกสัญลักษณ์ที่จะแสดงบนปุ่ม AI มุมล่างขวาของหน้าจอ</div>
+                            <div class="d-flex align-items-center gap-3 mt-2">
+                                <span class="small text-muted">ตัวอย่างบนปุ่มมุมล่างขวา:</span>
+                                <div id="aiIconPreviewFab" class="btn btn-primary rounded-circle d-flex align-items-center justify-content-center ai-icon-preview-fab">
+                                    {% ai_advisor_icon_html form.ai_advisor_icon.value|default:'ai' %}
+                                </div>
+                            </div>
+                            <div class="form-text">เลือกสัญลักษณ์ Bootstrap Icons แบบมืออาชีพ — แสดงบนปุ่ม AI มุมล่างขวาของหน้าจอ</div>
                         </div>
                     </div>
                 </div>
@@ -1044,25 +1126,57 @@
     updateThemePreview();
 
     const aiIconInput = document.getElementById('id_ai_advisor_icon');
-    const aiIconPreview = document.getElementById('aiIconPreview');
-    const aiIconMap = {
-        ai: 'AI',
-        robot: '🤖',
-        sparkles: '✨',
-        brain: '🧠',
-        chat: '💬',
-        calculator: '🧮',
+    const aiIconPicker = document.getElementById('aiIconPicker');
+    const aiIconPreviewFab = document.getElementById('aiIconPreviewFab');
+    const aiIconBootstrap = {
+        ai: null,
+        robot: 'bi-robot',
+        cpu: 'bi-cpu-fill',
+        stars: 'bi-stars',
+        sparkles: 'bi-stars',
+        lightning: 'bi-lightning-charge-fill',
+        magic: 'bi-magic',
+        nodes: 'bi-diagram-3-fill',
+        brain: 'bi-bezier2',
+        chat: 'bi-chat-dots-fill',
+        calculator: 'bi-calculator-fill',
+        gem: 'bi-gem',
+        scan: 'bi-file-earmark-text',
+        shield: 'bi-shield-check',
+        graph: 'bi-graph-up-arrow',
     };
 
-    function updateAiIconPreview() {
-        if (!aiIconInput || !aiIconPreview) return;
-        aiIconPreview.textContent = aiIconMap[aiIconInput.value] || 'AI';
-        aiIconPreview.style.fontSize = aiIconInput.value === 'ai' ? '18px' : '24px';
+    function renderAiIconPreview(key) {
+        if (!aiIconPreviewFab) return;
+        const bi = aiIconBootstrap[key] || null;
+        if (bi) {
+            aiIconPreviewFab.innerHTML = '<span class="ai-chat-symbol icon-bi" role="img" aria-label="AI Accounting Advisor"><i class="bi ' + bi + '" aria-hidden="true"></i></span>';
+        } else {
+            aiIconPreviewFab.innerHTML = '<span class="ai-chat-symbol text-icon" aria-label="AI Accounting Advisor">AI</span>';
+        }
     }
 
+    function selectAiIcon(key) {
+        if (aiIconInput) aiIconInput.value = key;
+        if (aiIconPicker) {
+            aiIconPicker.querySelectorAll('.ai-icon-option').forEach(function (btn) {
+                const active = btn.dataset.iconKey === key;
+                btn.classList.toggle('selected', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+        renderAiIconPreview(key);
+    }
+
+    if (aiIconPicker) {
+        aiIconPicker.querySelectorAll('.ai-icon-option').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                selectAiIcon(btn.dataset.iconKey || 'ai');
+            });
+        });
+    }
     if (aiIconInput) {
-        aiIconInput.addEventListener('change', updateAiIconPreview);
-        updateAiIconPreview();
+        selectAiIcon(aiIconInput.value || 'ai');
     }
 
     const colorMap = [

@@ -166,6 +166,7 @@ MESSAGES = {
     'feat.wht_reports': {'th': 'ภาษีหัก ณ ที่จ่าย', 'en': 'Withholding Tax'},
     'feat.audit_trail': {'th': 'Audit Trail (กรมสรรพากร)', 'en': 'Audit Trail (RD)'},
     'feat.reports': {'th': 'งบการเงิน', 'en': 'Financial Statements'},
+    'feat.auditor_pack': {'th': 'สรุปรายงานผู้ตรวจสอบ', 'en': 'Auditor Pack'},
     'feat.dbd_xbrl': {'th': 'สร้างไฟล์ XBRL (DBD)', 'en': 'DBD XBRL Export'},
     'feat.business_analysis': {'th': 'รายงานวิเคราะห์ธุรกิจ', 'en': 'Business Analysis'},
     'feat.job_costing': {'th': 'ต้นทุนการผลิต', 'en': 'Job Costing'},

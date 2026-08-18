@@ -127,7 +127,8 @@ def package_renew_view(request):
     days_left = tenant.days_until_package_expiry()
     pending_payment = _pending_payment_for_tenant(tenant)
     in_choice = is_in_choice_window(tenant)
-    from .permissions import build_package_compare_matrix
+    from .permissions import attach_public_feature_lines, build_package_compare_matrix
+    attach_public_feature_lines(packages)
     compare = build_package_compare_matrix(packages, current_package=current_package)
     return render(request, 'accounting/package_renew.html', {
         'section': 'renew',

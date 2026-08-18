@@ -892,29 +892,43 @@ def _mark_saved_doc_processed(request, tenant, doc_id=None):
     doc.save(update_fields=['status', 'processed_at'])
 
 
+def _ocr_error_page(request, error, *, raw=''):
+    """Render AI-OCR page with a Try-again popup after processing failure."""
+    context = _ai_ocr_page_context(request)
+    context['ocr_error'] = str(error or 'AI-OCR failed. Try again.')
+    context['ocr_raw'] = raw or ''
+    messages.error(request, context['ocr_error'])
+    return render(request, 'accounting/ai_ocr_journal.html', context)
+
+
 def _run_ocr_on_upload(request, tenant, uploaded, *, note='', saved_doc_id=None):
     """Send file to n8n and prepare page context / session for destination choice."""
-    parsed, raw, send_error = send_file_to_n8n_ocr(
-        uploaded,
-        tenant=tenant,
-        user=request.user,
-        extra_fields={'note': note},
-    )
+    try:
+        parsed, raw, send_error = send_file_to_n8n_ocr(
+            uploaded,
+            tenant=tenant,
+            user=request.user,
+            extra_fields={'note': note},
+        )
+    except Exception as exc:
+        return _ocr_error_page(request, f'AI-OCR failed. Try again. ({exc})')
     context = _ai_ocr_page_context(request)
     if send_error:
-        messages.error(request, send_error)
-        context['ocr_raw'] = raw or ''
-        return render(request, 'accounting/ai_ocr_journal.html', context)
+        return _ocr_error_page(request, send_error, raw=raw or '')
 
-    action = extract_journal_action(parsed or {})
-    context['ocr_result'] = json.dumps(parsed, ensure_ascii=False, indent=2) if parsed is not None else ''
-    context['ocr_raw'] = raw or ''
-    context['ocr_action'] = action
-    context['ocr_action_json'] = json.dumps(action, ensure_ascii=False, indent=2) if action else ''
-    context['draft_preview'] = preview_journal_lines(tenant, action) if action else None
-    context['draft_meta'] = _draft_meta(action) if action else None
-    context['journal_accounts'] = _journal_account_choices(tenant)
-    context['has_pending_draft'] = bool(action)
+    action = None
+    try:
+        action = extract_journal_action(parsed or {})
+        context['ocr_result'] = json.dumps(parsed, ensure_ascii=False, indent=2) if parsed is not None else ''
+        context['ocr_raw'] = raw or ''
+        context['ocr_action'] = action
+        context['ocr_action_json'] = json.dumps(action, ensure_ascii=False, indent=2) if action else ''
+        context['draft_preview'] = preview_journal_lines(tenant, action) if action else None
+        context['draft_meta'] = _draft_meta(action) if action else None
+        context['journal_accounts'] = _journal_account_choices(tenant)
+        context['has_pending_draft'] = bool(action)
+    except Exception as exc:
+        return _ocr_error_page(request, f'AI-OCR failed. Try again. ({exc})', raw=raw or '')
 
     if action:
         request.session[OCR_PENDING_SESSION] = action
@@ -930,16 +944,16 @@ def _run_ocr_on_upload(request, tenant, uploaded, *, note='', saved_doc_id=None)
             except Exception:
                 request.session.pop(OCR_SAVED_DOC_SESSION, None)
         messages.success(request, 'OCR สำเร็จ — เลือกปลายทางด้านล่างแล้วกดดำเนินการต่อ')
-    else:
-        request.session.pop(OCR_PENDING_SESSION, None)
-        request.session.pop(OCR_SAVED_DOC_SESSION, None)
-        context['has_pending_draft'] = False
-        messages.info(
-            request,
-            'ส่งไฟล์ไป n8n สำเร็จ แต่ยังไม่มี journal lines ในคำตอบ — '
-            'ตรวจผล OCR ด้านล่าง หรือปรับ workflow ให้คืน draft',
-        )
-    return render(request, 'accounting/ai_ocr_journal.html', context)
+        return render(request, 'accounting/ai_ocr_journal.html', context)
+
+    request.session.pop(OCR_PENDING_SESSION, None)
+    request.session.pop(OCR_SAVED_DOC_SESSION, None)
+    context['has_pending_draft'] = False
+    return _ocr_error_page(
+        request,
+        'AI-OCR อ่านเอกสารไม่สำเร็จ — ไม่พบรายการบัญชีในผลลัพธ์  กรุณา Try again',
+        raw=raw or '',
+    )
 
 
 def _ai_ocr_page_context(request, **extra):
@@ -1026,13 +1040,11 @@ def ai_ocr_journal_view(request):
                 AiOcrSavedDocument, pk=request.POST.get('saved_id'), tenant=tenant,
             )
             if not doc.file:
-                messages.error(request, 'ไม่พบไฟล์ในเอกสารที่บันทึกค้าง')
-                return tenant_redirect(request, 'accounting:ai_ocr_journal')
+                return _ocr_error_page(request, 'ไม่พบไฟล์ในเอกสารที่บันทึกค้าง — Try again')
             try:
                 upload = _file_like_from_saved(doc)
             except Exception as exc:
-                messages.error(request, f'เปิดไฟล์ไม่สำเร็จ: {exc}')
-                return tenant_redirect(request, 'accounting:ai_ocr_journal')
+                return _ocr_error_page(request, f'เปิดไฟล์ไม่สำเร็จ — Try again ({exc})')
             return _run_ocr_on_upload(
                 request, tenant, upload,
                 note=doc.note or '',
@@ -1133,8 +1145,7 @@ def ai_ocr_journal_view(request):
         uploaded = request.FILES.get('document') or request.FILES.get('attachments') or request.FILES.get('file')
         ok, err = _validate_upload(uploaded)
         if not ok:
-            messages.error(request, err)
-            return render(request, 'accounting/ai_ocr_journal.html', _ai_ocr_page_context(request))
+            return _ocr_error_page(request, err or 'อัปโหลดไฟล์ไม่สำเร็จ — Try again')
 
         note = (request.POST.get('note') or '').strip()
 

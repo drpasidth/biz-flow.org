@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 import uuid
@@ -59,10 +59,20 @@ WEB_THEME_PRESETS = [
 AI_ADVISOR_ICON_CHOICES = [
     ('ai', 'AI Symbol'),
     ('robot', 'Robot'),
+    ('cpu', 'AI Chip'),
+    ('stars', 'Stars'),
+    ('lightning', 'Lightning AI'),
+    ('magic', 'Smart Assist'),
+    ('nodes', 'Neural Network'),
+    ('chat', 'Chat Assistant'),
+    ('calculator', 'Calculator'),
+    ('gem', 'Premium Advisor'),
+    ('scan', 'Document Scan'),
+    ('shield', 'Trusted Advisor'),
+    ('graph', 'Analytics AI'),
+    # legacy values kept for existing tenants
     ('sparkles', 'Sparkles'),
     ('brain', 'Brain'),
-    ('chat', 'Chat'),
-    ('calculator', 'Calculator'),
 ]
 FIXED_ASSET_CATEGORIES = [
     ('building', 'อาคารถาวร (อัตราสูงสุด 5% ต่อปี)'),
@@ -1356,6 +1366,11 @@ class Package(models.Model):
     is_active = models.BooleanField(default=True, verbose_name='แสดงบนหน้าเว็บ')
     sort_order = models.PositiveIntegerField(default=0, verbose_name='ลำดับ')
     highlight_features = models.JSONField(default=list, blank=True, verbose_name='จุดเด่นหน้าเว็บ')
+    overwrite_public_highlights = models.BooleanField(
+        default=False,
+        verbose_name='Overwrite รายการหน้าเว็บ',
+        help_text='ถ้าเปิด ใช้ข้อความที่กรอกเองบนหน้าแรก/อัปเกรด แทนรายการจากช่องติ๊กฟีเจอร์',
+    )
     feature_keys = models.JSONField(default=list, blank=True, verbose_name='ฟีเจอร์ในแพ็กเกจ')
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1372,6 +1387,14 @@ class Package(models.Model):
         keys = {key for key in (self.feature_keys or []) if key in FEATURE_KEYS}
         keys.add('dashboard')
         return keys
+
+    def display_highlights(self):
+        """Bullets for cards. Custom overwrite wins; otherwise from feature_keys."""
+        from .permissions import public_feature_lines
+        intro, items = public_feature_lines(self)
+        if intro:
+            return [intro] + list(items)
+        return list(items)
 
     def feature_count(self):
         return len(self.enabled_feature_keys())

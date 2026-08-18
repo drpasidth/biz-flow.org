@@ -19,6 +19,7 @@ class TenantMiddleware:
             or request.path.startswith('/applicants/')
             or request.path.startswith('/login/')
             or request.path.startswith('/logout/')
+            or request.path.startswith('/session/')
             or request.path.startswith('/register/')
             or request.path.startswith('/contact/')
             or request.path.startswith('/contact-messages/')
@@ -98,4 +99,81 @@ class UILanguageMiddleware:
         lang = get_request_language(request)
         request.ui_language = lang
         set_current_language(lang)
+        return self.get_response(request)
+
+
+SESSION_LAST_ACTIVITY_KEY = 'last_activity_ts'
+
+_IDLE_MESSAGE = 'เซสชันหมดอายุเนื่องจากไม่มีการใช้งาน 15 นาที กรุณาเข้าสู่ระบบอีกครั้ง'
+
+
+def _wants_json(request):
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return True
+    accept = request.headers.get('Accept', '')
+    return 'application/json' in accept and 'text/html' not in accept
+
+
+def _idle_next_path(request):
+    """Rebuild the original URL after TenantMiddleware stripped the slug."""
+    tenant = getattr(request, 'tenant', None)
+    full = request.get_full_path() or '/'
+    if tenant:
+        prefix = f'/{tenant.slug}'
+        if not full.startswith(prefix + '/') and full != prefix:
+            full = prefix + (full if full.startswith('/') else f'/{full}')
+    return full
+
+
+class IdleSessionMiddleware:
+    """Log out authenticated users after SESSION_IDLE_SECONDS with no activity."""
+
+    SKIP_PREFIXES = (
+        '/logout/',
+        '/static/',
+        '/media/',
+    )
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.conf import settings as dj_settings
+        from django.contrib import messages
+        from django.contrib.auth import logout
+        from django.http import JsonResponse
+        from urllib.parse import quote
+        import time
+
+        path = request.path or ''
+        if any(path.startswith(p) for p in self.SKIP_PREFIXES):
+            return self.get_response(request)
+
+        user = getattr(request, 'user', None)
+        if not (user and getattr(user, 'is_authenticated', False)):
+            return self.get_response(request)
+
+        idle_seconds = int(getattr(dj_settings, 'SESSION_IDLE_SECONDS', 15 * 60))
+        now = int(time.time())
+        last = request.session.get(SESSION_LAST_ACTIVITY_KEY)
+        try:
+            last = int(last) if last is not None else None
+        except (TypeError, ValueError):
+            last = None
+
+        if last is not None and (now - last) > idle_seconds:
+            logout(request)
+            messages.warning(request, _IDLE_MESSAGE)
+            if _wants_json(request):
+                return JsonResponse(
+                    {'ok': False, 'expired': True, 'error': _IDLE_MESSAGE, 'login_url': '/login/'},
+                    status=401,
+                )
+            if path.startswith('/login/'):
+                return self.get_response(request)
+            next_url = _idle_next_path(request)
+            return redirect(f'/login/?next={quote(next_url, safe="/")}')
+
+        request.session[SESSION_LAST_ACTIVITY_KEY] = now
+        request.session.set_expiry(idle_seconds)
         return self.get_response(request)

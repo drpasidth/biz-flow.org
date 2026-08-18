@@ -9,6 +9,7 @@ from accounting.views import (
     login_view,
     logout_view,
     home_view,
+    session_keep_alive_view,
 )
 from accounting.package_views import packages_view
 from accounting.contact_views import contact_view, contact_messages_admin_view
@@ -34,6 +35,7 @@ urlpatterns = [
     path('contact-messages/', contact_messages_admin_view, name='contact_messages_admin'),
     path('login/', login_view, name='login'),
     path('logout/', logout_view, name='logout'),
+    path('session/keep-alive/', session_keep_alive_view, name='session_keep_alive'),
     path('register/trial/', register_trial_view, name='register_trial'),
     path('register/complete/', complete_registration_view, name='register_complete'),
     path('register/google/callback/', google_oauth_callback_view, name='google_oauth_callback'),

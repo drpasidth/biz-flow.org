@@ -541,6 +541,9 @@
             list-style: none;
             margin-bottom: 1.75rem;
             flex: 1;
+            max-height: 22rem;
+            overflow-y: auto;
+            padding-right: 0.25rem;
         }
 
         .plan-features li {
@@ -559,7 +562,17 @@
             font-weight: 700;
         }
 
+        .plan-features li.plan-intro {
+            padding-left: 0;
+            font-weight: 600;
+            font-size: 0.82rem;
+            color: var(--ink-soft);
+        }
+
+        .plan-features li.plan-intro::before { content: none; }
+
         .featured .plan-features li::before { color: #5eead4; }
+        .featured .plan-features li.plan-intro { color: rgba(255, 255, 255, 0.78); }
 
         .price-plan .btn { width: 100%; }
 
@@ -1166,11 +1179,16 @@
                     <div class="plan-price">{{ pkg.display_price_label }}{% if pkg.trial_days %} <span>/ ทดลองใช้ {{ pkg.trial_days }} วัน</span>{% endif %}</div>
                     <p class="plan-desc">{{ pkg.description }}</p>
                     <ul class="plan-features">
-                        {% for item in pkg.highlight_features %}
+                        <li>ผู้ใช้สูงสุด {{ pkg.effective_max_users }} คน</li>
+                        {% if pkg.public_feature_intro %}
+                        <li class="plan-intro">{{ pkg.public_feature_intro }}</li>
+                        {% endif %}
+                        {% for item in pkg.public_feature_items %}
                         <li>{{ item }}</li>
-                        {% empty %}
-                        <li>{{ pkg.feature_keys|length }} ฟีเจอร์ในแพ็กเกจ</li>
                         {% endfor %}
+                        {% if not pkg.public_feature_intro and not pkg.public_feature_items %}
+                        <li>{{ pkg.feature_keys|length }} ฟีเจอร์ในแพ็กเกจ</li>
+                        {% endif %}
                     </ul>
                     {% if pkg.trial_days %}
                     <button type="button"

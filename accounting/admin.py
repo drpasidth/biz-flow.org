@@ -48,7 +48,7 @@ class PackageAdminForm(forms.ModelForm):
         fields = (
             'code', 'name', 'tagline', 'description', 'price_label', 'price_note',
             'trial_days', 'is_featured', 'is_active', 'sort_order',
-            'highlight_features', 'feature_selector',
+            'overwrite_public_highlights', 'highlight_features', 'feature_selector',
         )
 
     def __init__(self, *args, **kwargs):
@@ -87,6 +87,8 @@ class PackageAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        from .permissions import sync_all_package_public_highlights
+        sync_all_package_public_highlights()
         for tenant in obj.tenants.all():
             invalidate_tenant_permissions(tenant)
 

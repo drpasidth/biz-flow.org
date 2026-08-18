@@ -1,6 +1,12 @@
 {% extends 'accounting/base.html' %}
 {% load accounting_extras %}
 
+{% block extra_head %}
+<style>
+    .pkg-public-features { max-height: 16rem; overflow-y: auto; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
@@ -85,13 +91,17 @@
                 <div class="small text-muted mb-2">{{ pkg.price_note }}</div>
                 {% endif %}
                 <p class="small text-muted">{{ pkg.description }}</p>
-                <ul class="small mb-3">
-                    {% for item in pkg.highlight_features %}
-                    <li>{{ item }}</li>
-                    {% empty %}
-                    <li>{{ pkg.feature_keys|length }} ฟีเจอร์</li>
+                {% if pkg.public_feature_intro %}
+                <div class="small fw-semibold text-muted mb-1">{{ pkg.public_feature_intro }}</div>
+                {% endif %}
+                <ul class="small mb-3 pkg-public-features">
                     <li>ผู้ใช้สูงสุด {{ pkg.effective_max_users }} คน</li>
+                    {% for item in pkg.public_feature_items %}
+                    <li>{{ item }}</li>
                     {% endfor %}
+                    {% if not pkg.public_feature_intro and not pkg.public_feature_items %}
+                    <li>{{ pkg.feature_keys|length }} ฟีเจอร์</li>
+                    {% endif %}
                 </ul>
                 <div class="mt-auto">
                     {% if pkg.is_free_tier %}

@@ -10,7 +10,10 @@ from .permissions import (
     FEATURES,
     FEATURE_GROUPS,
     FEATURE_KEYS,
+    attach_public_feature_lines,
     invalidate_tenant_permissions,
+    ordered_feature_labels,
+    sync_all_package_public_highlights,
     sync_tenant_package_permissions,
 )
 
@@ -37,7 +40,7 @@ def _parse_highlights(raw_text):
         text = line.strip().lstrip('•-').strip()
         if text:
             lines.append(text)
-    return lines[:12]
+    return lines[:40]
 
 
 def _parse_int(raw, default=0, minimum=0):
@@ -59,6 +62,10 @@ def _normalize_package_code(raw):
     return code
 
 
+def _after_package_change():
+    sync_all_package_public_highlights()
+
+
 def _apply_package_fields(package, posted):
     package.name = (posted.get('name') or package.name or '').strip()
     package.tagline = (posted.get('tagline') or '').strip()
@@ -72,8 +79,14 @@ def _apply_package_fields(package, posted):
     package.sort_order = _parse_int(posted.get('sort_order'), default=package.sort_order or 0, minimum=0)
     package.is_featured = posted.get('is_featured') == 'on'
     package.is_active = posted.get('is_active') == 'on'
-    package.highlight_features = _parse_highlights(posted.get('highlight_features'))
     package.feature_keys = _parse_feature_keys(posted)
+    package.overwrite_public_highlights = posted.get('overwrite_public_highlights') == 'on'
+    if package.overwrite_public_highlights:
+        custom = _parse_highlights(posted.get('highlight_features'))
+        if custom:
+            package.highlight_features = custom
+        else:
+            package.overwrite_public_highlights = False
 
 
 @user_passes_test(_is_superuser, login_url='/login/')
@@ -105,6 +118,7 @@ def packages_view(request):
             if not package.name:
                 package.name = name
             package.save()
+            _after_package_change()
             messages.success(request, f'สร้างแพ็กเกจ {package.name} ({package.code}) แล้ว')
             return redirect('packages')
 
@@ -120,6 +134,7 @@ def packages_view(request):
             for tenant in package.tenants.all():
                 sync_tenant_package_permissions(tenant)
                 invalidate_tenant_permissions(tenant)
+            _after_package_change()
 
             messages.success(request, f'บันทึกแพ็กเกจ {package.name} แล้ว ({len(package.feature_keys)} ฟีเจอร์)')
             return redirect('packages')
@@ -133,6 +148,7 @@ def packages_view(request):
                 for tenant in package.tenants.all():
                     sync_tenant_package_permissions(tenant)
                     invalidate_tenant_permissions(tenant)
+                _after_package_change()
                 messages.success(request, f'รีเซ็ตฟีเจอร์ {package.name} เป็นค่าเริ่มต้นแล้ว')
             else:
                 messages.warning(request, f'ไม่มีค่าเริ่มต้นสำหรับรหัส “{package.code}”')
@@ -150,8 +166,12 @@ def packages_view(request):
                 return redirect('packages')
             label = f'{package.name} ({package.code})'
             package.delete()
+            _after_package_change()
             messages.success(request, f'ลบแพ็กเกจ {label} แล้ว')
             return redirect('packages')
+
+    active = [pkg for pkg in packages if pkg.is_active]
+    attach_public_feature_lines(active)
 
     feature_groups = []
     for group_key, group_label in FEATURE_GROUPS:
@@ -166,10 +186,23 @@ def packages_view(request):
     package_rows = []
     for pkg in packages:
         enabled = set(pkg.feature_keys or [])
+        intro = getattr(pkg, 'public_feature_intro', '') or ''
+        items = list(
+            getattr(pkg, 'public_feature_items', None) or ordered_feature_labels(enabled)
+        )
+        auto_lines = ([intro] + items) if intro else list(items)
+        overwrite = bool(pkg.overwrite_public_highlights)
+        if overwrite and pkg.highlight_features:
+            highlight_text = '\n'.join(pkg.highlight_features)
+        else:
+            highlight_text = '\n'.join(auto_lines)
         package_rows.append({
             'package': pkg,
             'enabled': enabled,
-            'highlight_text': '\n'.join(pkg.highlight_features or []),
+            'public_feature_intro': intro,
+            'public_feature_items': items,
+            'overwrite': overwrite,
+            'highlight_text': highlight_text,
             'tenant_count': pkg.tenants.count(),
         })
 

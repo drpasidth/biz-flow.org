@@ -394,6 +394,14 @@
             letter-spacing: -.03em;
             font-family: "Segoe UI", Arial, sans-serif;
         }
+        .ai-chat-symbol.icon-bi {
+            background: var(--app-accent);
+            color: var(--app-primary);
+        }
+        .ai-chat-symbol.icon-bi .bi {
+            font-size: 1.35rem;
+            line-height: 1;
+        }
         .ai-chat-messages {
             height: 360px;
             overflow-y: auto;
@@ -695,7 +703,7 @@
                         {% if nav_can.ap_aging %}<a href="{% tenant_url 'accounting:ap_aging' %}" class="nav-link {% if analysis_subsection == 'ap_aging' %}active{% endif %}">{% ui_nav_item "nav.ap_aging" %}</a>{% endif %}
                         {% if nav_can.budget_analysis %}<a href="{% tenant_url 'accounting:budget_analysis' %}" class="nav-link {% if analysis_subsection == 'budget_analysis' %}active{% endif %}">{% ui_nav_item "nav.budget_analysis" %}</a>{% endif %}
                         {% if nav_can.reports %}<a href="{% tenant_url 'accounting:reports' %}" class="nav-link {% if section == 'reports' %}active{% endif %}">{% ui_nav_item "nav.reports" %}</a>{% endif %}
-                        {% if nav_can.reports %}<a href="{% tenant_url 'accounting:auditor_pack' %}" class="nav-link {% if section == 'auditor_pack' %}active{% endif %}">{% ui_nav_item "nav.auditor_pack" %}</a>{% endif %}
+                        {% if nav_can.auditor_pack %}<a href="{% tenant_url 'accounting:auditor_pack' %}" class="nav-link {% if section == 'auditor_pack' %}active{% endif %}">{% ui_nav_item "nav.auditor_pack" %}</a>{% endif %}
                         {% if nav_can.dbd_xbrl %}<a href="{% tenant_url 'accounting:dbd_xbrl' %}" class="nav-link {% if section == 'dbd_xbrl' %}active{% endif %}">{% ui_nav_item "nav.dbd_xbrl" %}</a>{% endif %}
                         {% if nav_can.job_cost_report %}<a href="{% tenant_url 'accounting:job_cost_report' %}" class="nav-link {% if section == 'job_cost_report' %}active{% endif %}">{% ui_nav_item "nav.job_cost_report" %}</a>{% endif %}
                         <a href="{% tenant_url 'accounting:manual_accounting' %}" class="nav-link" target="_blank" rel="noopener">{% ui_nav_item "nav.manual" %}</a>
@@ -815,19 +823,7 @@
 {% if ai_assistant_allowed %}
 <!-- AI Accounting Advisor -->
 <button type="button" class="btn btn-primary ai-chat-fab" data-bs-toggle="modal" data-bs-target="#aiChatModal" title="AI Accounting Advisor">
-    {% if ai_advisor_icon == 'robot' %}
-    <span class="ai-chat-symbol" role="img" aria-label="AI Accounting Advisor">🤖</span>
-    {% elif ai_advisor_icon == 'sparkles' %}
-    <span class="ai-chat-symbol" role="img" aria-label="AI Accounting Advisor">✨</span>
-    {% elif ai_advisor_icon == 'brain' %}
-    <span class="ai-chat-symbol" role="img" aria-label="AI Accounting Advisor">🧠</span>
-    {% elif ai_advisor_icon == 'chat' %}
-    <span class="ai-chat-symbol" role="img" aria-label="AI Accounting Advisor">💬</span>
-    {% elif ai_advisor_icon == 'calculator' %}
-    <span class="ai-chat-symbol" role="img" aria-label="AI Accounting Advisor">🧮</span>
-    {% else %}
-    <span class="ai-chat-symbol text-icon" aria-label="AI Accounting Advisor">AI</span>
-    {% endif %}
+    {% ai_advisor_icon_html ai_advisor_icon %}
 </button>
 
 <div class="modal fade" id="aiChatModal" tabindex="-1" aria-hidden="true">
@@ -1567,5 +1563,6 @@ document.getElementById('aiConfirmJournalBtn')?.addEventListener('click', async 
 </script>
 
 {% block extra_scripts %}{% endblock %}
+{% include 'accounting/partials/idle_session.html' %}
 </body>
 </html>

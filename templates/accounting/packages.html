@@ -10,6 +10,7 @@
         .feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .35rem .75rem; }
         .pkg-card { border: 0; box-shadow: 0 8px 24px rgba(15, 31, 46, .06); }
         .pkg-card.featured { outline: 2px solid #0d9488; }
+        .pkg-public-features { max-height: 16rem; overflow-y: auto; }
     </style>
 </head>
 <body>
@@ -17,7 +18,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
             <h1 class="h3 mb-1">จัดการแพ็กเกจ</h1>
-            <p class="text-muted mb-0">Superuser สามารถสร้าง / แก้ไขแพ็กเกจและเลือกฟีเจอร์ได้ — ผู้เช่าจะใช้ได้เฉพาะฟีเจอร์ในแพ็กเกจ</p>
+            <p class="text-muted mb-0">ติ๊กฟีเจอร์ = สิทธิ์ผู้เช่า · รายการหน้าเว็บตามช่องติ๊กโดยอัตโนมัติ หรือติ๊ก Overwrite เพื่อเขียนทับข้อความเอง</p>
         </div>
         <div class="d-flex gap-2">
             <a href="{% url 'tenants' %}" class="btn btn-outline-secondary">Tenants</a>
@@ -99,8 +100,12 @@
                         <input type="text" name="description" class="form-control">
                     </div>
                     <div class="col-12">
-                        <label class="form-label">จุดเด่นหน้าเว็บ (หนึ่งบรรทัดต่อข้อ)</label>
-                        <textarea name="highlight_features" class="form-control" rows="3"></textarea>
+                        <label class="form-check mb-2">
+                            <input type="checkbox" class="form-check-input js-overwrite-toggle" name="overwrite_public_highlights">
+                            Overwrite รายการบนหน้าเว็บ (เขียนทับรายการอัตโนมัติจากช่องติ๊ก)
+                        </label>
+                        <textarea name="highlight_features" class="form-control js-overwrite-text" rows="4"
+                                  placeholder="หนึ่งบรรทัดต่อข้อ — ใช้เมื่อติ๊ก Overwrite"></textarea>
                     </div>
                 </div>
 
@@ -211,8 +216,32 @@
                         <input type="text" name="description" class="form-control" value="{{ pkg.description }}">
                     </div>
                     <div class="col-12">
-                        <label class="form-label">จุดเด่นหน้าเว็บ (หนึ่งบรรทัดต่อข้อ)</label>
-                        <textarea name="highlight_features" class="form-control" rows="4">{{ row.highlight_text }}</textarea>
+                        <label class="form-label">ตัวอย่างรายการบนหน้าเว็บ / อัปเกรด-ต่ออายุ</label>
+                        <div class="border rounded bg-light p-3 small mb-2">
+                            {% if row.overwrite %}
+                            <div class="badge text-bg-warning mb-2">Overwrite</div>
+                            {% endif %}
+                            {% if row.public_feature_intro %}
+                            <div class="fw-semibold text-muted mb-1">{{ row.public_feature_intro }}</div>
+                            {% endif %}
+                            <ul class="mb-0 pkg-public-features">
+                                <li>ผู้ใช้สูงสุด {{ pkg.effective_max_users }} คน</li>
+                                {% for item in row.public_feature_items %}
+                                <li>{{ item }}</li>
+                                {% endfor %}
+                                {% if not row.public_feature_intro and not row.public_feature_items %}
+                                <li class="text-muted">ยังไม่มีฟีเจอร์ที่ติ๊ก (นอกจาก Dashboard)</li>
+                                {% endif %}
+                            </ul>
+                        </div>
+                        <label class="form-check mb-2">
+                            <input type="checkbox" class="form-check-input js-overwrite-toggle" name="overwrite_public_highlights"
+                                   {% if row.overwrite %}checked{% endif %}>
+                            Overwrite รายการบนหน้าเว็บ (เขียนทับรายการอัตโนมัติ)
+                        </label>
+                        <textarea name="highlight_features" class="form-control js-overwrite-text" rows="6"
+                                  placeholder="หนึ่งบรรทัดต่อข้อ">{{ row.highlight_text }}</textarea>
+                        <div class="form-text">ไม่ติ๊ก = ใช้รายการจากช่องติ๊กฟีเจอร์ · ติ๊กแล้วบันทึก = ใช้ข้อความนี้บนหน้าแรกและอัปเกรด/ต่ออายุ</div>
                     </div>
                 </div>
 
@@ -242,5 +271,16 @@
     <div class="alert alert-warning">ยังไม่มีแพ็กเกจ — สร้างด้านบน หรือรัน migration</div>
     {% endfor %}
 </div>
+<script>
+document.querySelectorAll('.js-overwrite-toggle').forEach(function (box) {
+    var form = box.closest('form');
+    var area = form && form.querySelector('.js-overwrite-text');
+    if (!area) return;
+    function sync() { area.disabled = !box.checked; }
+    box.addEventListener('change', sync);
+    sync();
+});
+</script>
+{% include 'accounting/partials/idle_session.html' %}
 </body>
 </html>

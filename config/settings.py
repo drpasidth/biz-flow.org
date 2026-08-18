@@ -37,6 +37,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounting.middleware.TenantMiddleware',
+    'accounting.middleware.IdleSessionMiddleware',
     'accounting.middleware.UILanguageMiddleware',
     'accounting.permission_middleware.FeaturePermissionMiddleware',
     'accounting.middleware.PackageLockMiddleware',
@@ -92,6 +93,14 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGOUT_REDIRECT_URL = '/'
 LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
+
+# Idle timeout: log out after 15 minutes with no request / no mouse-keyboard activity
+SESSION_IDLE_SECONDS = 15 * 60
+SESSION_COOKIE_AGE = SESSION_IDLE_SECONDS
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
 
 CSRF_TRUSTED_ORIGINS = ['https://biz-flow.org', 'https://www.biz-flow.org']
 
