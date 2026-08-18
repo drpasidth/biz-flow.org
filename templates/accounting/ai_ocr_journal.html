@@ -1,0 +1,435 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras static %}
+
+{% block extra_head %}
+<style>
+.js-mobile-attach .js-attach-preview img {
+    max-height: 120px;
+    border-radius: 8px;
+}
+.ai-ocr-hero {
+    border: 1px solid #dbe4ef;
+    border-radius: 1rem;
+    background: linear-gradient(135deg, #f8fbff, #eef6ff);
+    padding: 1.25rem 1.5rem;
+}
+.ocr-json {
+    max-height: 280px;
+    overflow: auto;
+    font-size: .85rem;
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: .75rem;
+    padding: 1rem;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">🤖 AI-OCR → Journal Draft</h1>
+        <small class="text-muted">ถ่าย/อัปโหลดใบเสร็จหรือใบกำกับ → ส่ง n8n OCR → สร้างรายการบัญชีแบบร่าง</small>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if nav_can.virtual_journals %}
+        <a href="{% tenant_url 'accounting:virtual_journals' %}" class="btn btn-outline-warning">สมุดรายวันเสมือน</a>
+        {% endif %}
+        <a href="{% tenant_url 'accounting:journals' %}" class="btn btn-outline-secondary">บันทึกรายการ</a>
+    </div>
+</div>
+
+<div class="ai-ocr-hero mb-3">
+    <div class="row g-3 align-items-center">
+        <div class="col-lg-8">
+            <div class="fw-semibold mb-1">วิธีใช้</div>
+            <ol class="mb-0 small ps-3">
+                <li>มือถือ: สแกน QR → ถ่ายใบกำกับ → กด <strong>บันทึกรูปไว้ทำทีหลัง</strong></li>
+                <li>คอมพิวเตอร์: เปิดหน้านี้อีกครั้ง → กด <strong>ทำรายการ</strong> บนรูปที่บันทึก → ส่ง OCR</li>
+                <li>เลือกปลายทาง: ลงสมุดบัญชี (เสมือน) / ใบสำคัญจ่าย / ใบสั่งซื้อ-สั่งจ้าง</li>
+            </ol>
+        </div>
+        <div class="col-lg-4 small text-muted">
+            {% if saved_docs_count %}
+            <div class="alert alert-warning py-2 mb-2 mb-lg-0">
+                มีเอกสารรอทำรายการ <strong>{{ saved_docs_count }}</strong> ไฟล์
+            </div>
+            {% endif %}
+            Webhook:<br>
+            <code class="text-break">{{ webhook_url }}</code>
+        </div>
+    </div>
+</div>
+
+{% if saved_docs %}
+<div class="panel mb-3" id="savedDocsPanel">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h3 class="mb-0">📁 เอกสารที่บันทึกค้างไว้ (รอทำรายการ)</h3>
+        <span class="badge text-bg-warning">{{ saved_docs|length }} ไฟล์</span>
+    </div>
+    <div class="row g-3">
+        {% for doc in saved_docs %}
+        <div class="col-md-6 col-xl-4">
+            <div class="border rounded p-3 h-100 bg-light">
+                {% if doc.is_image %}
+                <a href="{% tenant_url 'accounting:ai_ocr_saved_file' doc.id %}" target="_blank" rel="noopener">
+                    <img src="{% tenant_url 'accounting:ai_ocr_saved_file' doc.id %}"
+                         alt="{{ doc.original_name }}"
+                         class="img-fluid rounded mb-2"
+                         style="max-height:160px;width:100%;object-fit:contain;background:#fff;">
+                </a>
+                {% else %}
+                <div class="mb-2 small"><i class="bi bi-file-earmark-pdf"></i> PDF / ไฟล์</div>
+                {% endif %}
+                <div class="fw-semibold text-truncate" title="{{ doc.original_name }}">{{ doc.original_name }}</div>
+                <div class="small text-muted mb-2">
+                    {{ doc.created_at|date:"d/m/Y H:i" }}
+                    {% if doc.uploaded_by %} · {{ doc.uploaded_by.username }}{% endif %}
+                    {% if doc.note %}<br>{{ doc.note }}{% endif %}
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <form method="post" class="d-inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="process_saved" value="1">
+                        <input type="hidden" name="saved_id" value="{{ doc.id }}">
+                        <button type="submit" class="btn btn-primary btn-sm">ทำรายการ (OCR)</button>
+                    </form>
+                    <a href="{% tenant_url 'accounting:ai_ocr_saved_file' doc.id %}" class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener">ดูไฟล์</a>
+                    <form method="post" class="d-inline" onsubmit="return confirm('ลบเอกสารนี้?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="delete_saved" value="1">
+                        <input type="hidden" name="saved_id" value="{{ doc.id }}">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">ลบ</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="panel mb-3">
+    <form method="post" enctype="multipart/form-data" id="aiOcrForm">
+        {% csrf_token %}
+        <input type="hidden" name="auto_create" id="autoCreateFlag" value="0">
+
+        {% include 'accounting/includes/mobile_handoff_qr.html' with show_always='1' qr_image=qr_image_url mobile_url=mobile_page_url card_id='aiOcrHandoff' img_id='aiOcrQrImg' link_id='aiOcrMobileUrl' title='สแกน QR เพื่อถ่ายเอกสารบนมือถือ' help_text='มือถือ: ถ่ายรูปแล้วกด «บันทึกรูปไว้ทำทีหลัง» · คอมพิวเตอร์: เปิดหน้านี้อีกครั้งแล้วกด «ทำรายการ»' %}
+
+        <div class="mb-3">
+            {% include 'accounting/includes/mobile_file_attach.html' with name='document' multiple='' label='เอกสารใบเสร็จ / ใบกำกับ (ถ่ายจากมือถือหรือเลือกไฟล์)' help_text='รองรับ JPG, PNG, WEBP, PDF · ไม่เกิน 10 MB' input_id='aiOcrDocument' %}
+        </div>
+        <div class="mb-3">
+            <label class="form-label">หมายเหตุ (ถ้ามี)</label>
+            <input type="text" name="note" class="form-control" placeholder="เช่น ค่าใช้จ่ายสำนักงาน / ซื้อวัตถุดิบ">
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" name="save_for_later" value="1" class="btn btn-success" id="aiOcrSaveBtn">
+                บันทึกรูปไว้ทำทีหลัง
+            </button>
+            <button type="submit" class="btn btn-primary" id="aiOcrSubmitBtn">
+                ส่งไป OCR เลย
+            </button>
+        </div>
+        <div class="form-text mt-2">แนะนำบนมือถือ: ใช้ปุ่มเขียวเพื่อเซฟรูป แล้วมาทำ OCR บนคอมพิวเตอร์</div>
+    </form>
+</div>
+
+{% if processed_docs %}
+<details class="panel mb-3 p-3">
+    <summary class="fw-semibold">เอกสารที่ทำรายการแล้ว (ล่าสุด {{ processed_docs|length }})</summary>
+    <ul class="mb-0 mt-2 small">
+        {% for doc in processed_docs %}
+        <li class="mb-1">
+            <a href="{% tenant_url 'accounting:ai_ocr_saved_file' doc.id %}" target="_blank" rel="noopener">{{ doc.original_name }}</a>
+            · {{ doc.processed_at|date:"d/m/Y H:i" }}
+            <form method="post" class="d-inline" onsubmit="return confirm('ลบเอกสารนี้?');">
+                {% csrf_token %}
+                <input type="hidden" name="delete_saved" value="1">
+                <input type="hidden" name="saved_id" value="{{ doc.id }}">
+                <button type="submit" class="btn btn-link btn-sm text-danger p-0 align-baseline">ลบ</button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+</details>
+{% endif %}
+
+{% if has_pending_draft or ocr_result or ocr_raw %}
+<div class="panel mb-3">
+    <h3 class="mb-3">ผลจาก n8n</h3>
+    {% if has_pending_draft or ocr_action %}
+    <div class="alert alert-success">
+        ได้ข้อมูลจาก OCR แล้ว — ตรวจ Debit/Credit ด้านล่าง เลือกปลายทาง แล้วกดดำเนินการต่อ
+    </div>
+
+    {% if draft_meta %}
+    <div class="row g-2 small text-muted mb-2">
+        {% if draft_meta.vendor_name %}<div class="col-12"><strong>ผู้ขาย:</strong> {{ draft_meta.vendor_name }}</div>{% endif %}
+        {% if draft_meta.description %}<div class="col-12"><strong>รายละเอียด:</strong> {{ draft_meta.description }}</div>{% endif %}
+        {% if draft_meta.date %}<div class="col-sm-4"><strong>วันที่:</strong> {{ draft_meta.date }}</div>{% endif %}
+        {% if draft_meta.invoice_number %}<div class="col-sm-4"><strong>เลขที่ใบกำกับ:</strong> {{ draft_meta.invoice_number }}</div>{% endif %}
+        {% if draft_meta.vendor_tax_id %}<div class="col-sm-4"><strong>เลขผู้เสียภาษี:</strong> {{ draft_meta.vendor_tax_id }}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data" class="mb-3" id="aiOcrConfirmForm">
+        {% csrf_token %}
+        <input type="hidden" name="confirm_draft" value="1">
+
+        <div class="mb-3">
+            <div class="fw-semibold mb-2">เลือกปลายทาง</div>
+            <div class="list-group">
+                <label class="list-group-item list-group-item-action">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="destination" id="destJournal" value="journal" checked>
+                        <label class="form-check-label w-100" for="destJournal">
+                            <strong>1. ลงสมุดบัญชี</strong>
+                            <div class="small text-muted">สร้าง Journal Draft ในสมุดรายวันเสมือน — แก้บัญชี / รายละเอียด / จำนวนเงินได้ก่อนบันทึก</div>
+                        </label>
+                    </div>
+                </label>
+                <label class="list-group-item list-group-item-action">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="destination" id="destPv" value="payment_voucher">
+                        <label class="form-check-label w-100" for="destPv">
+                            <strong>2. สร้างใบสำคัญจ่าย</strong>
+                            <div class="small text-muted">เปิดฟอร์มใบสำคัญจ่ายค่าใช้จ่าย พร้อมเติมข้อมูลจาก OCR แล้วบันทึกตามปกติ</div>
+                        </label>
+                    </div>
+                </label>
+                <label class="list-group-item list-group-item-action">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="destination" id="destPo" value="purchase_order">
+                        <label class="form-check-label w-100" for="destPo">
+                            <strong>3. สร้างใบสั่งซื้อ / สั่งจ้าง</strong>
+                            <div class="small text-muted">เปิดฟอร์มใบสั่งซื้อ พร้อมบรรทัดรายการจาก OCR แล้วบันทึกตามปกติ</div>
+                        </label>
+                    </div>
+                </label>
+            </div>
+        </div>
+
+        {% if draft_preview %}
+        <div class="mb-3" id="aiOcrJournalLines">
+            <div class="fw-semibold mb-2">รายการลงสมุดบัญชี (Debit / Credit)</div>
+            {% if draft_meta %}
+            <div class="mb-2">
+                <label class="form-label small mb-1">รายละเอียดเอกสาร (หัวรายการ)</label>
+                <input type="text" name="header_description" class="form-control form-control-sm js-ocr-edit"
+                       value="{{ draft_meta.description }}">
+            </div>
+            {% endif %}
+            <div class="table-responsive mb-2">
+                <table class="table table-bordered table-sm align-middle mb-0" id="aiOcrLinesTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="min-width:220px;">รหัสบัญชี</th>
+                            <th style="min-width:200px;">รายละเอียด</th>
+                            <th class="text-end" style="width:140px;">เดบิต (Debit)</th>
+                            <th class="text-end" style="width:140px;">เครดิต (Credit)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in draft_preview.rows %}
+                        <tr {% if not row.matched %}class="table-warning"{% endif %}>
+                            <td>
+                                <select name="line_account" class="form-select form-select-sm js-ocr-account js-ocr-edit" required>
+                                    <option value="">— เลือกบัญชี —</option>
+                                    {% for a in journal_accounts %}
+                                    <option value="{{ a.code }}" {% if row.code == a.code %}selected{% endif %}>
+                                        {{ a.code }} — {{ a.name }}
+                                    </option>
+                                    {% endfor %}
+                                    {% if row.code and not row.matched %}
+                                    <option value="{{ row.code }}" selected>{{ row.code }} — {{ row.name }} (ยังไม่อยู่ในผัง)</option>
+                                    {% endif %}
+                                </select>
+                            </td>
+                            <td>
+                                <input type="text" name="line_description" class="form-control form-control-sm js-ocr-edit"
+                                       value="{{ row.description }}">
+                            </td>
+                            <td>
+                                <input type="number" step="0.01" min="0" name="line_debit"
+                                       class="form-control form-control-sm text-end js-ocr-amt js-ocr-debit js-ocr-edit"
+                                       value="{{ row.debit|floatformat:2 }}">
+                            </td>
+                            <td>
+                                <input type="number" step="0.01" min="0" name="line_credit"
+                                       class="form-control form-control-sm text-end js-ocr-amt js-ocr-credit js-ocr-edit"
+                                       value="{{ row.credit|floatformat:2 }}">
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold" id="aiOcrTotalsRow">
+                            <td colspan="2" class="text-end">รวม</td>
+                            <td class="text-end" id="aiOcrTotalDebit">{{ draft_preview.total_debit|floatformat:2 }}</td>
+                            <td class="text-end" id="aiOcrTotalCredit">{{ draft_preview.total_credit|floatformat:2 }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div id="aiOcrBalanceHint" class="form-text">
+                แก้รายละเอียดและจำนวนเงินได้ก่อนกดดำเนินการต่อ (ใช้เมื่อเลือกปลายทางข้อ 1)
+            </div>
+            <div id="aiOcrBalanceWarn" class="alert alert-warning py-2 small mb-0 d-none">
+                เดบิตและเครดิตยังไม่สมดุล — ปรับจำนวนเงินให้เท่ากันก่อนลงสมุดบัญชี
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="mb-2" id="aiOcrAttachWrap">
+            <label class="form-label">แนบไฟล์ต้นฉบับอีกครั้ง (สำหรับลงสมุดบัญชี)</label>
+            <input type="file" name="document" class="form-control" accept="image/*,.pdf,application/pdf">
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-success" id="aiOcrConfirmBtn">ดำเนินการต่อ</button>
+            <button type="submit" class="btn btn-outline-secondary" name="discard_draft" value="1" formnovalidate>ล้างผล OCR</button>
+        </div>
+    </form>
+
+    <details class="mb-2">
+        <summary class="small text-muted">ดู JSON ดิบจาก OCR</summary>
+        {% if ocr_action_json %}<pre class="ocr-json mt-2">{{ ocr_action_json }}</pre>{% endif %}
+    </details>
+    {% endif %}
+    {% if ocr_result %}
+    <details class="mt-2">
+        <summary class="small text-muted">JSON ตอบกลับทั้งหมด</summary>
+        <pre class="ocr-json mt-2">{{ ocr_result }}</pre>
+    </details>
+    {% elif ocr_raw %}
+    <details class="mt-2">
+        <summary class="small text-muted">ข้อความตอบกลับ</summary>
+        <pre class="ocr-json mt-2">{{ ocr_raw }}</pre>
+    </details>
+    {% endif %}
+</div>
+{% endif %}
+
+<script src="{% static 'accounting/js/mobile_file_attach.js' %}"></script>
+<script>
+(function () {
+    const params = new URLSearchParams(location.search);
+    if (params.get('open') === 'upload') {
+        const cam = document.querySelector('#aiOcrForm .js-attach-camera');
+        if (cam) setTimeout(function () { cam.focus(); }, 300);
+        const saveBtn = document.getElementById('aiOcrSaveBtn');
+        if (saveBtn) saveBtn.classList.add('btn-lg');
+    }
+    const form = document.getElementById('aiOcrForm');
+    const ocrBtn = document.getElementById('aiOcrSubmitBtn');
+    const saveBtn = document.getElementById('aiOcrSaveBtn');
+    let sending = false;
+    let submitter = null;
+    form?.querySelectorAll('button[type="submit"]').forEach(function (b) {
+        b.addEventListener('click', function () { submitter = b; });
+    });
+    form?.addEventListener('submit', function (event) {
+        if (sending) {
+            event.preventDefault();
+            return;
+        }
+        sending = true;
+        const isSave = submitter && submitter.name === 'save_for_later';
+        if (isSave && saveBtn) {
+            saveBtn.textContent = 'กำลังบันทึก…';
+        } else if (ocrBtn) {
+            ocrBtn.textContent = 'กำลังส่ง OCR…';
+        }
+        setTimeout(function () {
+            form.querySelectorAll('button[type="submit"]').forEach(function (b) {
+                b.disabled = true;
+            });
+        }, 0);
+    });
+
+    function money(n) {
+        return (Math.round((Number(n) || 0) * 100) / 100);
+    }
+    function fmtMoney(n) {
+        return money(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function recalcOcrTotals() {
+        let dr = 0;
+        let cr = 0;
+        document.querySelectorAll('.js-ocr-debit').forEach(function (el) { dr += money(el.value); });
+        document.querySelectorAll('.js-ocr-credit').forEach(function (el) { cr += money(el.value); });
+        const drEl = document.getElementById('aiOcrTotalDebit');
+        const crEl = document.getElementById('aiOcrTotalCredit');
+        const row = document.getElementById('aiOcrTotalsRow');
+        const warn = document.getElementById('aiOcrBalanceWarn');
+        const hint = document.getElementById('aiOcrBalanceHint');
+        if (drEl) drEl.textContent = fmtMoney(dr);
+        if (crEl) crEl.textContent = fmtMoney(cr);
+        const balanced = Math.abs(dr - cr) < 0.005 && dr > 0;
+        if (row) {
+            row.classList.toggle('table-success', balanced);
+            row.classList.toggle('table-danger', !balanced);
+        }
+        if (warn) warn.classList.toggle('d-none', balanced);
+        if (hint) hint.classList.toggle('d-none', !balanced);
+        return balanced;
+    }
+
+    function syncDestinationUI() {
+        const selected = document.querySelector('input[name="destination"]:checked');
+        const attachWrap = document.getElementById('aiOcrAttachWrap');
+        const linesWrap = document.getElementById('aiOcrJournalLines');
+        const confirmBtn = document.getElementById('aiOcrConfirmBtn');
+        if (!selected || !confirmBtn) return;
+        const isJournal = selected.value === 'journal';
+        if (attachWrap) {
+            attachWrap.classList.toggle('d-none', !isJournal);
+        }
+        if (linesWrap) {
+            linesWrap.classList.toggle('opacity-50', !isJournal);
+        }
+        document.querySelectorAll('.js-ocr-account').forEach(function (sel) {
+            sel.required = isJournal;
+            sel.disabled = !isJournal;
+        });
+        document.querySelectorAll('.js-ocr-edit').forEach(function (el) {
+            if (el.classList.contains('js-ocr-account')) return;
+            el.disabled = !isJournal;
+        });
+        const balanced = recalcOcrTotals();
+        if (isJournal) {
+            confirmBtn.textContent = 'ลงสมุดบัญชี (เสมือน)';
+            confirmBtn.disabled = !balanced;
+        } else if (selected.value === 'payment_voucher') {
+            confirmBtn.textContent = 'ไปสร้างใบสำคัญจ่าย';
+            confirmBtn.disabled = false;
+        } else {
+            confirmBtn.textContent = 'ไปสร้างใบสั่งซื้อ/สั่งจ้าง';
+            confirmBtn.disabled = false;
+        }
+    }
+    document.querySelectorAll('input[name="destination"]').forEach(function (el) {
+        el.addEventListener('change', syncDestinationUI);
+    });
+    document.querySelectorAll('.js-ocr-amt').forEach(function (el) {
+        el.addEventListener('input', syncDestinationUI);
+        el.addEventListener('change', syncDestinationUI);
+    });
+    // Keep only one side filled when typing (optional UX)
+    document.querySelectorAll('#aiOcrLinesTable tbody tr').forEach(function (tr) {
+        const debit = tr.querySelector('.js-ocr-debit');
+        const credit = tr.querySelector('.js-ocr-credit');
+        if (!debit || !credit) return;
+        debit.addEventListener('input', function () {
+            if (money(debit.value) > 0) credit.value = '0.00';
+            syncDestinationUI();
+        });
+        credit.addEventListener('input', function () {
+            if (money(credit.value) > 0) debit.value = '0.00';
+            syncDestinationUI();
+        });
+    });
+    syncDestinationUI();
+})();
+</script>
+{% endblock %}

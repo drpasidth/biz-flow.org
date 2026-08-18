@@ -14,6 +14,7 @@ from . import installment_views
 from . import petty_cash_views
 from . import payment_voucher_views
 from . import auditor_pack_views
+from . import ai_ocr_views
 
 app_name = 'accounting'
 
@@ -162,6 +163,10 @@ urlpatterns = [
     path('app-version/', views.app_version_view, name='app_version'),
     path('ai-chat/', views.ai_chat_view, name='ai_chat'),
     path('ai-chat/post-journal/', views.ai_post_journal_view, name='ai_post_journal'),
+    path('ai-ocr/journal/', ai_ocr_views.ai_ocr_journal_view, name='ai_ocr_journal'),
+    path('ai-ocr/journal/qr.png', ai_ocr_views.ai_ocr_journal_qr_view, name='ai_ocr_journal_qr'),
+    path('ai-ocr/journal/api/', ai_ocr_views.ai_ocr_journal_api_view, name='ai_ocr_journal_api'),
+    path('ai-ocr/saved/<int:doc_id>/file/', ai_ocr_views.ai_ocr_saved_file_view, name='ai_ocr_saved_file'),
     path('reports/trial-balance.xlsx', views.export_trial_balance_excel_view, name='export_trial_balance_excel'),
     path('reports/trial-balance.pdf', views.export_trial_balance_pdf_view, name='export_trial_balance_pdf'),
     path('reports/income-statement.xlsx', views.export_income_statement_excel_view, name='export_income_statement_excel'),

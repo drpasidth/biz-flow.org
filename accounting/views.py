@@ -984,14 +984,16 @@ def home_view(request):
             if profile and profile.tenant and profile.tenant.is_active:
                 dashboard_url = f'/{profile.tenant.slug}/'
 
+    from .contact_views import _contact_context
     from .models import Package, AppSetting
     from .permissions import build_package_compare_matrix
     from django.conf import settings as dj_settings
     packages = list(Package.objects.filter(is_active=True).order_by('sort_order', 'id'))
     compare = build_package_compare_matrix(packages)
+    app_setting = AppSetting.get_singleton()
     rd_software_notice = ''
     try:
-        rd_software_notice = (AppSetting.get_singleton().rd_software_notice or '').strip()
+        rd_software_notice = (app_setting.rd_software_notice or '').strip()
     except Exception:
         pass
 
@@ -1001,6 +1003,7 @@ def home_view(request):
         'google_client_id': getattr(dj_settings, 'GOOGLE_CLIENT_ID', '') or '',
         'google_redirect_uri': getattr(dj_settings, 'GOOGLE_REDIRECT_URI', '') or request.build_absolute_uri('/register/google/callback/'),
         'rd_software_notice': rd_software_notice,
+        **_contact_context(app_setting),
         **compare,
     })
 
@@ -9794,6 +9797,15 @@ def purchase_orders_view(request):
                     'unit': item.unit or '',
                     'cost': item.cost,
                 })
+
+    elif (request.GET.get('from_ocr') or '').strip() == '1':
+        from .ai_ocr_views import OCR_PO_PREFILL_SESSION
+        ocr_pack = request.session.pop(OCR_PO_PREFILL_SESSION, None)
+        if isinstance(ocr_pack, dict):
+            po_prefill = ocr_pack.get('header') or None
+            po_prefill_items = ocr_pack.get('items') or []
+            if po_prefill and not po_prefill.get('source_no'):
+                po_prefill['source_no'] = 'AI-OCR'
 
     from .cost_accounting import get_open_job_orders
     from .warehouse_stock import list_active_warehouses

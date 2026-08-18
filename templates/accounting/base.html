@@ -578,6 +578,7 @@
                         {% if nav_can.journals %}<a href="{% tenant_url 'accounting:journals' %}" class="nav-link {% if section == 'journals' %}active{% endif %}">{% ui_nav_item "nav.journals" %}</a>{% endif %}
                         {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_stale %} <span class="badge text-bg-danger" title="รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ควร Post">{{ virtual_journal_stale }}!</span>{% elif virtual_journal_pending %} <span class="badge text-bg-warning">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.auto_journal %}<a href="{% tenant_url 'accounting:auto_journal' %}" class="nav-link {% if section == 'auto_journal' %}active{% endif %}">{% ui_nav_item "nav.auto_journal" %}</a>{% endif %}
+                        {% if nav_can.ai_ocr_journal %}<a href="{% tenant_url 'accounting:ai_ocr_journal' %}" class="nav-link {% if section == 'ai_ocr_journal' %}active{% endif %}">{% ui_nav_item "nav.ai_ocr_journal" %}</a>{% endif %}
                     </div>
                 </div>
 

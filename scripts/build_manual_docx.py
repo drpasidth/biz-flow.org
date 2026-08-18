@@ -610,6 +610,30 @@ def generate_images() -> dict[str, Path]:
     ])
     out['deposits'] = _save(img, '19_deposits.png')
 
+    # 20 AI-OCR flow
+    img = Image.new('RGB', (W, H), LIGHT)
+    d = ImageDraw.Draw(img)
+    _browser_chrome(d, W, 'AI-OCR → Draft — Biz-Flow')
+    _sidebar(d, H, 'บันทึกบัญชี')
+    _text(d, (130, 95), 'อัปโหลดใบเสร็จ / ใบกำกับ → OCR อ่านยอด VAT → เลือกปลายทาง', _font(16, True), PRIMARY)
+    steps = [
+        (140, 145, '📷 อัปโหลด', ['รูป / PDF จากมือถือ', 'หรือสแกน QR ถ่ายรูป'], False),
+        (320, 145, '🤖 OCR', ['n8n workflow', 'อ่านผู้ขาย · ยอด · VAT'], True),
+        (500, 145, '✏️ ตรวจทาน', ['แก้บัญชี/จำนวนเงิน', 'ยืนยันความถูกต้อง'], False),
+        (680, 145, '🎯 ปลายทาง', ['VJ · PV · PO', 'แนบไฟล์อัตโนมัติ'], False),
+    ]
+    for x, y, title, lines, accent in steps:
+        _label_box(d, x, y, 160, 120, title, lines, accent=accent)
+    for x in (300, 480, 660):
+        _text(d, (x, 200), '→', _font(28, True), ACCENT)
+    _label_box(d, 140, 300, 700, 280, '📋 ปลายทางที่เลือกได้', [
+        '1. สมุดรายวันเสมือน (VJ) — ร่าง Journal พร้อมแนบไฟล์ต้นฉบับ · Post เป็น JV ภายหลัง',
+        '2. ใบสำคัญจ่าย — เติมผู้รับเงิน VAT/WHT · ไฟล์ OCR แนบอัตโนมัติเมื่อบันทึก',
+        '3. ใบสั่งซื้อ/สั่งจ้าง — บรรทัดรายการจาก OCR · ต่อรับสินค้า/จ่ายชำระตามปกติ',
+        'แพ็กเกจ Business+ · ตรวจยอดก่อนบันทึกจริง · ตั้งค่า N8N_INVOICE_OCR_WEBHOOK_URL',
+    ], accent=True)
+    out['ai_ocr'] = _save(img, '20_ai_ocr.png')
+
     return out
 
 
@@ -1113,6 +1137,14 @@ SECTION_IMAGES: dict[str, list[tuple[str, str, str, str]]] = {
             'ภาพที่ 19 — รับเงินมัดจำและจ่ายเงินมัดจำ',
             'เงินมัดจำยังไม่ใช่รายได้/ต้นทุน จนกว่าจะตัดเข้าใบกำกับหรือใบซื้อ',
             'ขั้นตอนรับมัดจำลูกค้า (2205) และจ่ายมัดจำผู้ขาย (1403)',
+        ),
+    ],
+    'feat-ai-ocr': [
+        (
+            'ai_ocr',
+            'ภาพที่ 20 — AI-OCR อ่านใบเสร็จ/ใบกำกับ',
+            'อัปโหลดรูป/PDF แล้ว OCR อ่านยอดและ VAT เพื่อร่างรายการบัญชี — เลือกลงสมุดเสมือน ใบสำคัญจ่าย หรือใบสั่งซื้อ',
+            'ปุ่ม AI-OCR → Draft · ขั้นอัปโหลด → OCR → ตรวจทาน → เลือก VJ / PV / PO · แนบไฟล์อัตโนมัติ',
         ),
     ],
 }

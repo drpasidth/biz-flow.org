@@ -168,6 +168,30 @@
             background: #fff; border: 1px solid #fdba74;
             padding: 1.4mm 2.6mm; font-size: .58rem; font-weight: 600; color: #7c2d12;
         }
+        .ocr-band {
+            margin-top: 5mm;
+            display: grid;
+            grid-template-columns: 28mm 1fr;
+            background: #f5f3ff;
+            border: 1px solid #c4b5fd;
+        }
+        .ocr-band-label {
+            background: #7c3aed;
+            color: #fff;
+            font-weight: 800; font-size: .68rem;
+            display: flex; align-items: center; justify-content: center;
+            text-align: center; padding: 3mm; line-height: 1.3;
+            font-family: 'Syne', sans-serif;
+        }
+        .ocr-band-body { padding: 3.5mm 4mm; }
+        .ocr-band-body h2 {
+            font-size: .88rem; font-weight: 800; color: #5b21b6; margin-bottom: 1.5mm;
+        }
+        .ocr-pills { display: flex; flex-wrap: wrap; gap: 1.8mm; }
+        .ocr-pills span {
+            background: #fff; border: 1px solid #c4b5fd;
+            padding: 1.4mm 2.6mm; font-size: .58rem; font-weight: 600; color: #5b21b6;
+        }
         .flow {
             margin-top: 5mm;
             display: flex; flex-wrap: wrap; align-items: center; gap: 1.6mm;
@@ -264,6 +288,7 @@
     <span>Biz-Flow · อินโฟกราฟิกฟังก์ชันทั้งหมด · พิมพ์แนวนอน A4</span>
     <div class="links">
         <a href="biz-flow-brochure.html">โบรชัวร์</a>
+        <a href="biz-flow-ai-ocr-infographic.html">AI-OCR</a>
         <a href="biz-flow-function-map.html">แผนผังฟังก์ชัน</a>
         <button type="button" onclick="window.print()">พิมพ์ / PDF</button>
     </div>
@@ -285,6 +310,7 @@
                 <span>ประกาศฯ 89</span>
                 <span>Audit Trail</span>
                 <span>XBRL (DBD)</span>
+                <span>AI-OCR ใบเสร็จ</span>
             </div>
         </div>
         <aside class="hero-aside">
@@ -353,6 +379,7 @@
                     <li>สมุดเสมือน VJ → Post → JV</li>
                     <li>เตือนค้าง Post เกิน 10 วัน</li>
                     <li>บันทึกอัตโนมัติ + VAT/WHT + แนบ</li>
+                    <li>AI-OCR → VJ / PV / PO</li>
                     <li>Reverse Entry (RD89)</li>
                     <li>สินทรัพย์ถาวร · ค่าเสื่อม</li>
                     <li>เงินเดือน · สปส. · ค่าไฟฟ้า</li>
@@ -367,6 +394,22 @@
                     <li>Dashboard · Aging · งบประมาณ</li>
                 </ul>
             </article>
+        </div>
+
+        <div class="ocr-band">
+            <div class="ocr-band-label">AI-OCR<br>ใหม่</div>
+            <div class="ocr-band-body">
+                <h2>🤖 อ่านใบเสร็จ/ใบกำกับ → ร่างบัญชีอัตโนมัติ (Business+)</h2>
+                <div class="ocr-pills">
+                    <span>อัปโหลดรูป / PDF</span>
+                    <span>QR ถ่ายจากมือถือ</span>
+                    <span>n8n OCR อ่าน VAT</span>
+                    <span>→ สมุดเสมือน VJ</span>
+                    <span>→ ใบสำคัญจ่าย + แนบไฟล์</span>
+                    <span>→ ใบสั่งซื้อ PO</span>
+                    <span>ดูอินโฟกราฟิก AI-OCR แยก</span>
+                </div>
+            </div>
         </div>
 
         <div class="tax-band">
@@ -404,7 +447,7 @@
         </div>
 
         <div class="footer">
-            <span>Biz-Flow · อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · สิงหาคม 2026 (ผู้ใช้ CRUD · งวด · เงินสดย่อย · ใบสำคัญจ่าย · QR แนบมือถือ)</span>
+            <span>Biz-Flow · อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · สิงหาคม 2026 (ผู้ใช้ CRUD · งวด · เงินสดย่อย · ใบสำคัญจ่าย · AI-OCR · QR แนบมือถือ)</span>
             <span>1 / 2</span>
         </div>
     </div>
@@ -533,6 +576,11 @@
                 <div class="tag">ต้นทุน</div>
                 <h3>PV → ใบสั่งงาน</h3>
                 <p>เชื่อมใบสำคัญจ่ายเข้า Job Order เป็นต้นทุนค่าใช้จ่าย เหมือนผูกใบสั่งซื้อ</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">บัญชี · AI</div>
+                <h3>AI-OCR อ่านใบเสร็จ</h3>
+                <p>ถ่ายใบเสร็จ/ใบกำกับ → OCR อ่านยอด VAT → ร่างสมุดเสมือน · ใบสำคัญจ่าย · PO · แนบไฟล์อัตโนมัติ</p>
             </article>
             <article class="new-card">
                 <div class="tag">เอกสาร</div>

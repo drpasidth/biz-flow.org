@@ -14,6 +14,7 @@ FEATURES = [
     ('virtual_journals', 'สมุดรายวันเสมือน', 'journals'),
     ('auto_journal', 'บันทึกอัตโนมัติ', 'journals'),
     ('ai_assistant', 'AI Assistant', 'journals'),
+    ('ai_ocr_journal', 'AI-OCR อ่านใบเสร็จ/ใบกำกับ', 'journals'),
     ('contacts', 'ลูกค้า/คู่ค้า', 'contacts'),
     ('inventory', 'สต็อคสินค้า', 'contacts'),
     ('inventory_reports', 'รายงานสินค้า', 'contacts'),
@@ -47,7 +48,7 @@ DEFAULT_PACKAGE_FEATURES = {
     ],
     'business': [
         'dashboard', 'company_settings', 'fiscal_years', 'accounts', 'fixed_assets',
-        'journals', 'virtual_journals', 'auto_journal', 'ai_assistant', 'contacts', 'inventory', 'inventory_reports',
+        'journals', 'virtual_journals', 'auto_journal', 'ai_assistant', 'ai_ocr_journal', 'contacts', 'inventory', 'inventory_reports',
         'sales', 'purchases', 'electricity_bills', 'payments', 'customer_deposits',
         'ecommerce',
         'vendor_deposits', 'petty_cash', 'payment_vouchers', 'payroll', 'finance_hub', 'tax_reports', 'wht_reports', 'audit_trail',
@@ -211,6 +212,10 @@ URL_FEATURE_MAP = {
     'accounting:export_job_cost_report_pdf': 'job_costing',
     'accounting:ai_chat': 'ai_assistant',
     'accounting:ai_post_journal': 'ai_assistant',
+    'accounting:ai_ocr_journal': 'ai_ocr_journal',
+    'accounting:ai_ocr_journal_qr': 'ai_ocr_journal',
+    'accounting:ai_ocr_journal_api': 'ai_ocr_journal',
+    'accounting:ai_ocr_saved_file': 'ai_ocr_journal',
 }
 
 EXEMPT_URL_NAMES = {
@@ -252,6 +257,7 @@ NAV_FEATURE_MAP = {
     'journals': 'journals',
     'virtual_journals': 'virtual_journals',
     'auto_journal': 'auto_journal',
+    'ai_ocr_journal': 'ai_ocr_journal',
     'contacts': 'contacts',
     'inventory': 'inventory',
     'stock_issue_receive': 'inventory',

@@ -1,6 +1,7 @@
-from datetime import date, datetime, timedelta
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
+import uuid
 
 from django.conf import settings
 from django.db import models
@@ -230,6 +231,11 @@ class AppSetting(models.Model):
     )
     contact_website = models.URLField(max_length=255, blank=True, default='', verbose_name='เว็บไซต์')
     contact_line = models.CharField(max_length=100, blank=True, default='', verbose_name='LINE ID')
+    contact_facebook = models.URLField(
+        max_length=255, blank=True, default='',
+        verbose_name='Facebook Page URL',
+        help_text='ลิงก์เพจ Facebook สำหรับแสดงบนหน้า Home',
+    )
     contact_hours = models.CharField(
         max_length=255, blank=True, default='',
         verbose_name='เวลาทำการ',
@@ -3885,4 +3891,52 @@ class PaymentVoucherPayment(models.Model):
 
     def __str__(self):
         return self.pay_no
+
+
+def ai_ocr_saved_upload_to(instance, filename):
+    from django.utils.text import get_valid_filename
+    tenant_slug = getattr(getattr(instance, 'tenant', None), 'slug', None) or 'default'
+    today = date.today()
+    safe_name = get_valid_filename(Path(filename).name) or 'document.bin'
+    return f'ai_ocr/{tenant_slug}/{today:%Y/%m}/{uuid.uuid4().hex[:8]}_{safe_name}'
+
+
+class AiOcrSavedDocument(models.Model):
+    """Invoice image/PDF saved from mobile (or desktop) for later AI-OCR processing."""
+
+    STATUS_SAVED = 'saved'
+    STATUS_PROCESSED = 'processed'
+    STATUS_CHOICES = [
+        (STATUS_SAVED, 'รอทำรายการ'),
+        (STATUS_PROCESSED, 'ทำรายการแล้ว'),
+    ]
+
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='ai_ocr_saved_documents',
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='ai_ocr_saved_documents',
+    )
+    file = models.FileField(upload_to=ai_ocr_saved_upload_to)
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=100, blank=True)
+    note = models.CharField(max_length=255, blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_SAVED, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'เอกสาร AI-OCR ที่บันทึกค้าง'
+        verbose_name_plural = 'เอกสาร AI-OCR ที่บันทึกค้าง'
+
+    def __str__(self):
+        return self.original_name or f'OCR#{self.pk}'
+
+    @property
+    def is_image(self):
+        ct = (self.content_type or '').lower()
+        name = (self.original_name or '').lower()
+        return ct.startswith('image/') or name.endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif'))
 

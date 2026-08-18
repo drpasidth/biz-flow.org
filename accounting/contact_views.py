@@ -7,23 +7,54 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from django.conf import settings
+
 from .mail_notify import notify_admin_contact_message
 from .models import AppSetting, ContactMessage
+
+
+def _line_contact_url(line_id):
+    line_id = (line_id or '').strip()
+    if not line_id:
+        return ''
+    if line_id.startswith('http://') or line_id.startswith('https://'):
+        return line_id
+    if line_id.startswith('@'):
+        return f'https://line.me/ti/p/{line_id[1:]}'
+    if line_id.startswith('~'):
+        return f'https://line.me/ti/p/{line_id}'
+    return f'https://line.me/ti/p/~{line_id.lstrip("~")}'
+
+
+def _phone_tel_href(phone):
+    digits = ''.join(ch for ch in (phone or '') if ch.isdigit())
+    if not digits:
+        return ''
+    if digits.startswith('0'):
+        digits = '66' + digits[1:]
+    return f'tel:+{digits}'
 
 
 def _contact_context(app=None):
     app = app or AppSetting.get_singleton()
     company = (app.billing_company_name or app.app_title or '').strip()
     public_email = (app.contact_email or app.notify_email or '').strip()
+    contact_phone = (app.contact_phone or '').strip()
+    contact_line = (app.contact_line or '').strip()
+    contact_facebook = (app.contact_facebook or getattr(settings, 'SITE_CONTACT_FACEBOOK', '') or '').strip()
     return {
         'app': app,
         'company_name': company,
         'company_address': (app.billing_address or '').strip(),
         'company_tax_id': (app.billing_tax_id or '').strip(),
-        'contact_phone': (app.contact_phone or '').strip(),
+        'contact_phone': contact_phone,
+        'contact_phone_href': _phone_tel_href(contact_phone),
         'contact_email': public_email,
+        'contact_email_href': f'mailto:{public_email}' if public_email else '',
         'contact_website': (app.contact_website or '').strip(),
-        'contact_line': (app.contact_line or '').strip(),
+        'contact_line': contact_line,
+        'contact_line_url': _line_contact_url(contact_line),
+        'contact_facebook': contact_facebook,
         'contact_hours': (app.contact_hours or '').strip(),
     }
 

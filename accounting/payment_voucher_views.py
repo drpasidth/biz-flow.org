@@ -488,6 +488,13 @@ def payment_vouchers_view(request):
     payment_vouchers_path = tenant_path(request, 'accounting:payment_vouchers')
     mobile_page_url = f'{mobile_base_url}{payment_vouchers_path}'
 
+    pv_prefill = None
+    ocr_attachment = None
+    if (request.GET.get('from_ocr') or '').strip() == '1':
+        from .ai_ocr_views import OCR_PV_PREFILL_SESSION, peek_ocr_payment_voucher_attachment
+        pv_prefill = request.session.pop(OCR_PV_PREFILL_SESSION, None)
+        ocr_attachment = peek_ocr_payment_voucher_attachment(request, tenant)
+
     return render(request, 'accounting/payment_vouchers.html', {
         'section': 'payment_vouchers',
         'vouchers': vouchers,
@@ -506,6 +513,8 @@ def payment_vouchers_view(request):
         'vat_rate_pct': vat_rate_pct,
         'company_settings': company_settings,
         'mobile_page_url': mobile_page_url,
+        'pv_prefill': pv_prefill,
+        'ocr_attachment': ocr_attachment,
     })
 
 
@@ -645,6 +654,10 @@ def _action_create_voucher(request, tenant):
                 file=uploaded,
                 original_name=getattr(uploaded, 'name', '')[:255],
             )
+        ocr_attached = False
+        from .ai_ocr_views import attach_stashed_ocr_to_payment_voucher
+        if attach_stashed_ocr_to_payment_voucher(request, tenant, voucher):
+            ocr_attached = True
         if pay_now:
             if pay_amount <= 0:
                 pay_amount = amount
@@ -657,6 +670,9 @@ def _action_create_voucher(request, tenant):
                 note=note,
                 proof=request.FILES.get('payment_proof'),
             )
+            if ocr_attached or request.FILES.getlist('attachments'):
+                from .services import copy_payment_voucher_attachments_to_journals
+                copy_payment_voucher_attachments_to_journals(voucher)
         else:
             from .cost_accounting import sync_payment_voucher_job_cost
             sync_payment_voucher_job_cost(tenant, voucher)
@@ -672,6 +688,8 @@ def _action_create_voucher(request, tenant):
         msg += f' · ต้นทุนเข้างาน {job_order.job_no}'
     if pay_now:
         msg += ' และบันทึกการจ่ายแล้ว'
+    if ocr_attached:
+        msg += ' · แนบไฟล์จาก AI-OCR แล้ว'
     if not has_receipt and kind == 'expense':
         msg += ' (ไม่มีใบเสร็จ — ระวังรายจ่ายต้องห้ามทางภาษี)'
     messages.success(request, msg)

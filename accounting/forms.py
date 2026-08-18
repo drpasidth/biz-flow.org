@@ -705,7 +705,7 @@ class AppSettingForm(forms.ModelForm):
             'billing_bank_name', 'billing_bank_branch',
             'billing_bank_account_no', 'billing_bank_account_name',
             'billing_tenant', 'package_quotation_tenant',
-            'contact_phone', 'contact_email', 'contact_website', 'contact_line', 'contact_hours',
+            'contact_phone', 'contact_email', 'contact_website', 'contact_line', 'contact_facebook', 'contact_hours',
             'rd_software_notice',
         ]
         widgets = {
@@ -736,6 +736,7 @@ class AppSettingForm(forms.ModelForm):
             'contact_email': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'contact@example.com'}),
             'contact_website': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://'}),
             'contact_line': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '@lineid'}),
+            'contact_facebook': forms.URLInput(attrs={'class': 'form-control', 'placeholder': 'https://www.facebook.com/yourpage'}),
             'contact_hours': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'จันทร์–ศุกร์ 09:00–18:00 น.'}),
             'rd_software_notice': forms.Textarea(attrs={
                 'class': 'form-control',

@@ -69,7 +69,7 @@
 <div class="card panel p-4 mb-4">
     {% if po_prefill %}
     <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <span>กำลังคัดลอกจาก <strong>{{ po_prefill.source_no }}</strong> — ระบบยังไม่บันทึกเอกสารใหม่</span>
+        <span>กำลัง{% if 'AI-OCR' in po_prefill.source_no %}นำข้อมูลจาก <strong>{{ po_prefill.source_no }}</strong>{% else %}คัดลอกจาก <strong>{{ po_prefill.source_no }}</strong>{% endif %} — ระบบยังไม่บันทึกเอกสารใหม่ · ตรวจแล้วกดบันทึก</span>
     </div>
     {% endif %}
     <h3>สร้างรายการสั่งซื้อ</h3>
@@ -113,10 +113,10 @@
             <div class="col-md-3">
                 <label class="form-label">การชำระ</label>
                 <select name="payment_type" id="poPaymentType" class="form-select">
-                    <option value="credit">เครดิต (เจ้าหนี้)</option>
-                    <option value="เงินสด">เงินสด</option>
-                    <option value="โอนเงิน">โอนเงิน</option>
-                    <option value="เช็ค">เช็ค</option>
+                    <option value="credit" {% if not po_prefill or po_prefill.payment_type == 'credit' %}selected{% endif %}>เครดิต (เจ้าหนี้)</option>
+                    <option value="เงินสด" {% if po_prefill and po_prefill.payment_type == 'เงินสด' %}selected{% endif %}>เงินสด</option>
+                    <option value="โอนเงิน" {% if po_prefill and po_prefill.payment_type == 'โอนเงิน' %}selected{% endif %}>โอนเงิน</option>
+                    <option value="เช็ค" {% if po_prefill and po_prefill.payment_type == 'เช็ค' %}selected{% endif %}>เช็ค</option>
                 </select>
             </div>
             <div class="col-md-3 d-none" id="poCashAccountWrap">

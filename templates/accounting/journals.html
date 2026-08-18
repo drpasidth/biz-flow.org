@@ -67,6 +67,11 @@ tbody tr:hover:not(.journal-alt-row) {
             📒 สมุดรายวันเสมือน{% if virtual_journal_pending %} ({{ virtual_journal_pending }}){% endif %}
         </a>
         {% endif %}
+        {% if nav_can.ai_ocr_journal %}
+        <a href="{% tenant_url 'accounting:ai_ocr_journal' %}" class="btn btn-outline-primary">
+            🤖 AI-OCR → Draft
+        </a>
+        {% endif %}
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newJournalModal">บันทึกรายการใหม่</button>
     </div>
 </div>

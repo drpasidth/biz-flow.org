@@ -7,7 +7,7 @@ from django.utils.safestring import mark_safe
 
 from accounting.amount_words import amount_to_english_words
 from accounting.permissions import user_has_feature_permission, NAV_FEATURE_MAP
-from accounting.ui_i18n import get_current_language, nav_icon_class, nav_label, translate
+from accounting.ui_i18n import get_current_language, nav_icon_class, nav_label, translate, translate_phrase
 
 register = template.Library()
 
@@ -16,6 +16,30 @@ register = template.Library()
 def ui(context, key, default=''):
     lang = context.get('ui_language', get_current_language())
     return translate(key, lang, default or key)
+
+
+class _UiTranslateNode(template.Node):
+    def __init__(self, nodelist):
+        self.nodelist = nodelist
+
+    def render(self, context):
+        text = self.nodelist.render(context)
+        lang = context.get('ui_language', get_current_language())
+        return translate_phrase(text, lang)
+
+
+@register.tag('ui_t')
+def do_ui_t(parser, token):
+    """Wrap static Thai UI text: {% ui_t %}ยกเลิก{% endui_t %}."""
+    nodelist = parser.parse(('endui_t',))
+    parser.delete_first_token()
+    return _UiTranslateNode(nodelist)
+
+
+@register.filter(name='ui_t')
+def ui_t_filter(value):
+    """Filter form: {{ some_thai_literal|ui_t }} — for Thai chrome only, not business data."""
+    return translate_phrase(value, get_current_language())
 
 
 @register.simple_tag(takes_context=True)
