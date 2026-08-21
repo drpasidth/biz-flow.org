@@ -756,15 +756,37 @@ class AppSettingForm(forms.ModelForm):
         self.fields['package_quotation_tenant'].required = False
         self.fields['package_quotation_tenant'].empty_label = '— ใช้ Tenant ออกใบกำกับ (ค่าเริ่มต้น) —'
 
+    def clean_smtp_password(self):
+        return (self.cleaned_data.get('smtp_password') or '').strip()
+
     def save(self, commit=True):
-        instance = super().save(commit=False)
         new_password = (self.cleaned_data.get('smtp_password') or '').strip()
+        pk = getattr(self.instance, 'pk', None)
+        raw_pw = None
+        if pk and not new_password:
+            from django.db import connection
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'SELECT smtp_password FROM accounting_appsetting WHERE id = %s',
+                    [pk],
+                )
+                row = cursor.fetchone()
+                raw_pw = row[0] if row else None
+
+        instance = super().save(commit=False)
         if new_password:
             instance.smtp_password = new_password
-        elif self.instance and self.instance.pk:
-            instance.smtp_password = self.instance.smtp_password
         if commit:
             instance.save()
+            # Preserve existing ciphertext when the password field was left blank
+            if raw_pw is not None and not new_password:
+                from django.db import connection
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        'UPDATE accounting_appsetting SET smtp_password = %s WHERE id = %s',
+                        [raw_pw, instance.pk],
+                    )
+                instance.refresh_from_db()
         return instance
 
 

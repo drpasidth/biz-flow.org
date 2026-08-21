@@ -721,6 +721,11 @@
             <hr class="my-4">
             <h3 class="h6 fw-bold mb-2">SMTP ระบบ (ส่งอีเมลแจ้งแอดมินเมื่อมีผู้สมัคร)</h3>
             <p class="text-muted small mb-3">เฉพาะ Superuser · ใช้ส่งอีเมลแจ้งคำขอสมัคร / ติดต่อเรา / ใกล้หมดอายุ — ไม่ใช่ SMTP ของแต่ละบริษัท</p>
+            {% if not app_form.instance.smtp_password %}
+            <div class="alert alert-warning small">
+                <strong>ยังไม่มี App Password ของระบบ</strong> — อีเมลแจ้งเตือนเมื่อมีผู้สมัครใหม่จะส่งไม่ได้จนกว่าจะกรอก App Password แล้วกดบันทึก + ทดสอบ SMTP ระบบ
+            </div>
+            {% endif %}
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label fw-semibold" for="{{ app_form.smtp_host.id_for_label }}">SMTP Host</label>

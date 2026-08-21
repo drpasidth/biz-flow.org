@@ -32,6 +32,18 @@
         {% endfor %}
     {% endif %}
 
+    {% if not platform_smtp_ok %}
+    <div class="alert alert-danger">
+        <strong>ยังส่งอีเมลแจ้งเตือนผู้สมัครไม่ได้</strong> —
+        SMTP ระบบยังไม่มี App Password
+        (มี Username: <code>{{ platform_smtp_username|default:"—" }}</code>
+        · ผู้รับ: <code>{{ platform_notify_email|default:"—" }}</code>)
+        · ให้ Superuser ไปที่ตั้งค่าบริษัท → ส่วน
+        <em>SMTP ระบบ</em> กรอก App Password แล้วกด
+        <strong>ทดสอบ SMTP ระบบ</strong>
+    </div>
+    {% endif %}
+
     <div class="row g-2 mb-3">
         <div class="col-auto"><span class="badge text-bg-secondary">ทั้งหมด {{ counts.all }}</span></div>
         <div class="col-auto"><span class="badge text-bg-warning">รออนุมัติ {{ counts.pending_approval }}</span></div>

@@ -18,6 +18,21 @@ def _require_superuser(request):
     return True
 
 
+def _platform_smtp_status_context():
+    from .mail_notify import platform_smtp_configured
+    from .models import AppSetting
+
+    try:
+        app = AppSetting.get_singleton()
+    except Exception:
+        app = None
+    return {
+        'platform_smtp_ok': platform_smtp_configured(app),
+        'platform_smtp_username': (getattr(app, 'smtp_username', '') or '').strip() if app else '',
+        'platform_notify_email': (getattr(app, 'notify_email', '') or '').strip() if app else '',
+    }
+
+
 def _apply_login_password(applicant, raw_password, *, changed_by=None):
     """Update Django auth password only — never persist plaintext credentials."""
     password = (raw_password or '').strip()
@@ -136,6 +151,7 @@ def package_applicants_view(request):
         'q': q,
         'counts': counts,
         'status_choices': PackageApplicant.STATUS_CHOICES,
+        **_platform_smtp_status_context(),
     })
 
 

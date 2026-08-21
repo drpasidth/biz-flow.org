@@ -108,8 +108,24 @@ def send_platform_mail(*, subject, message, recipient_list, html_message=None, r
     """Send via AppSetting SMTP when configured; else Django default EMAIL_*."""
     recipients = [e for e in (recipient_list or []) if e]
     if not recipients:
+        logger.warning('Platform mail skipped: empty recipient_list subject=%s', subject)
         return False
     connection = get_platform_mail_connection()
+    if connection is None:
+        fallback_host = (getattr(settings, 'EMAIL_HOST', '') or '').strip().lower()
+        if fallback_host in ('', 'localhost', '127.0.0.1'):
+            logger.error(
+                'Platform SMTP not configured (AppSetting.smtp_username / smtp_password empty). '
+                'Refusing silent fallback to EMAIL_HOST=%r. '
+                'Superuser must save platform SMTP App Password in Company Settings, then Test SMTP.',
+                fallback_host or '(empty)',
+            )
+            if fail_silently:
+                return False
+            raise RuntimeError(
+                'ยังไม่ได้ตั้งค่า SMTP ระบบ (Username / App Password) '
+                'ในตั้งค่าบริษัท (เฉพาะ Superuser) — ไม่สามารถส่งอีเมลแจ้งเตือนได้'
+            )
     from_email = get_platform_from_email()
     try:
         if html_message or reply_to:
