@@ -4,11 +4,11 @@ from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
 from .models import (
-    Account, AIChatSetting, AppVersion, Customer, CustomerDeposit, FixedAsset,
+    Account, AIChatSetting, AppVersion, ConsentRecord, Customer, CustomerDeposit, FixedAsset,
     Invoice, InvoiceItem, JobCost, JobOrder, JobOrderEmployee, Journal, JournalLine,
     OverheadPool, Package, Payment, Product, Purchase, PurchaseItem, QuickTutorial,
-    Receipt, StockBalance, StockMove, Supplier, Tenant, UserProfile, VendorDeposit,
-    Warehouse,
+    Receipt, StockBalance, StockMove, Supplier, Tenant, UserProfile, UserTwoFactor,
+    VendorDeposit, Warehouse,
 )
 from .permissions import FEATURES, FEATURE_GROUPS, invalidate_tenant_permissions
 
@@ -152,3 +152,34 @@ admin.site.register(JobOrder)
 admin.site.register(JobOrderEmployee)
 admin.site.register(JobCost)
 admin.site.register(OverheadPool)
+
+
+@admin.register(UserTwoFactor)
+class UserTwoFactorAdmin(admin.ModelAdmin):
+    list_display = ('user', 'is_enabled', 'confirmed_at', 'updated_at')
+    list_filter = ('is_enabled',)
+    search_fields = ('user__username', 'user__email')
+    readonly_fields = ('secret', 'confirmed_at', 'updated_at')
+
+
+@admin.register(ConsentRecord)
+class ConsentRecordAdmin(admin.ModelAdmin):
+    list_display = (
+        'created_at', 'purpose', 'granted', 'subject_email', 'subject_name',
+        'privacy_version', 'terms_version', 'tenant', 'ip_address',
+    )
+    list_filter = ('purpose', 'granted', 'privacy_version')
+    search_fields = ('subject_email', 'subject_name', 'subject_phone', 'evidence', 'related_object_id')
+    readonly_fields = (
+        'purpose', 'granted', 'privacy_version', 'terms_version',
+        'subject_name', 'subject_email', 'subject_phone', 'user', 'tenant',
+        'ip_address', 'user_agent', 'evidence', 'source_path',
+        'related_object_type', 'related_object_id', 'meta', 'created_at',
+    )
+    ordering = ('-created_at',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

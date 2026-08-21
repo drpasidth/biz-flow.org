@@ -9,10 +9,13 @@ class TenantMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        from django.conf import settings as dj_settings
+
+        admin_prefix = '/' + getattr(dj_settings, 'ADMIN_URL', 'admin/').lstrip('/')
         # Skip tenant extraction for admin, login, logout, and tenant management URLs
         if (
             request.path == '/'
-            or request.path.startswith('/admin/')
+            or request.path.startswith(admin_prefix)
             or request.path.startswith('/tenants/')
             or request.path.startswith('/packages/')
             or request.path.startswith('/package-payments/')
@@ -23,6 +26,10 @@ class TenantMiddleware:
             or request.path.startswith('/register/')
             or request.path.startswith('/contact/')
             or request.path.startswith('/contact-messages/')
+            or request.path.startswith('/privacy/')
+            or request.path.startswith('/terms/')
+            or request.path.startswith('/dpa/')
+            or request.path.startswith('/security/')
             or request.path.startswith('/media/')
             or request.path == '/manual-accounting.html'
             or request.path == '/manual-accounting.docx'
@@ -176,4 +183,45 @@ class IdleSessionMiddleware:
 
         request.session[SESSION_LAST_ACTIVITY_KEY] = now
         request.session.set_expiry(idle_seconds)
+        return self.get_response(request)
+
+
+class RequireElevated2FAMiddleware:
+    """Force superuser (and optional staff) to enable 2FA before using the app."""
+
+    ALLOW_PREFIXES = (
+        '/login/',
+        '/logout/',
+        '/security/2fa/',
+        '/session/',
+        '/static/',
+        '/media/',
+        '/privacy/',
+        '/terms/',
+        '/dpa/',
+        '/contact/',
+    )
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.conf import settings as dj_settings
+
+        user = getattr(request, 'user', None)
+        path = request.path or ''
+        if user and getattr(user, 'is_authenticated', False):
+            from .security_utils import user_has_2fa_enabled, user_requires_2fa
+
+            if user_requires_2fa(user) and not user_has_2fa_enabled(user):
+                if not any(path.startswith(p) for p in self.ALLOW_PREFIXES):
+                    from django.contrib import messages
+                    from django.shortcuts import redirect
+
+                    admin_prefix = '/' + getattr(dj_settings, 'ADMIN_URL', 'admin/').lstrip('/')
+                    if path.startswith(admin_prefix):
+                        messages.warning(request, 'บัญชีสิทธิสูงต้องเปิด 2FA ก่อนใช้งาน Admin')
+                        return redirect('two_factor_setup')
+                    messages.warning(request, 'บัญชีสิทธิสูงต้องเปิดใช้งาน 2FA ก่อนใช้งานระบบ')
+                    return redirect('two_factor_setup')
         return self.get_response(request)

@@ -28,6 +28,33 @@ OCR_SAVED_DOC_SESSION = 'ai_ocr_saved_doc_id'
 OCR_PV_ATTACHMENT_SESSION = 'ai_ocr_pv_attachment_doc_id'
 
 
+def _require_ocr_consent(request, *, evidence: str):
+    """Validate OCR PDPA consent checkbox and write an audit row. Returns error message or ''."""
+    from .consent import PURPOSE_OCR, PRIVACY_VERSION, record_consent, request_accepted
+
+    if not request_accepted(request, 'accepted_ocr_privacy', 'accepted_privacy', 'consent_ocr'):
+        return 'กรุณายินยอมให้ประมวลผลเอกสารด้วย AI-OCR ตามประกาศความเป็นส่วนตัวก่อนดำเนินการ'
+    subject = ''
+    email = ''
+    if request.user.is_authenticated:
+        subject = (request.user.get_full_name() or request.user.username or '').strip()
+        email = (request.user.email or '').strip()
+    record_consent(
+        request,
+        purpose=PURPOSE_OCR,
+        granted=True,
+        tenant=getattr(request, 'tenant', None),
+        user=request.user if request.user.is_authenticated else None,
+        subject_name=subject,
+        subject_email=email,
+        privacy_version=PRIVACY_VERSION,
+        evidence=evidence,
+        related_object_type='ai_ocr',
+        related_object_id=evidence,
+    )
+    return ''
+
+
 def _ocr_attachment_doc_id(request):
     return request.session.get(OCR_PV_ATTACHMENT_SESSION) or request.session.get(OCR_SAVED_DOC_SESSION)
 
@@ -118,9 +145,34 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 def _ocr_webhook_url():
-    return (
-        getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or ''
-    ).strip() or 'http://137.184.86.182:5678/webhook/invoice-ocr'
+    """Return OCR webhook URL — HTTPS required unless explicitly allowed for lab."""
+    raw = (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+    allow_insecure = getattr(settings, 'ALLOW_INSECURE_OCR_WEBHOOK', False)
+    if not raw:
+        return ''
+    lower = raw.lower()
+    if lower.startswith('https://'):
+        return raw
+    if lower.startswith('http://') and allow_insecure:
+        return raw
+    return ''
+
+
+def _ocr_webhook_error():
+    raw = (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+    if not raw:
+        return (
+            'ยังไม่ได้ตั้งค่า N8N_INVOICE_OCR_WEBHOOK_URL — '
+            'ต้องเป็น URL แบบ https:// ตามนโยบาย DPA/HTTPS'
+        )
+    if raw.lower().startswith('http://') and not getattr(settings, 'ALLOW_INSECURE_OCR_WEBHOOK', False):
+        return (
+            'ปฏิเสธ webhook แบบ http:// — ตามนโยบายบังคับ HTTPS กับผู้ประมวลผลภายนอก '
+            'กรุณาใช้ https:// หรือตั้ง ALLOW_INSECURE_OCR_WEBHOOK=true เฉพาะสภาพแวดล้อมทดสอบ'
+        )
+    if not raw.lower().startswith('https://'):
+        return 'URL ของ OCR webhook ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://'
+    return ''
 
 
 def _validate_upload(uploaded):
@@ -159,6 +211,9 @@ def _ascii_filename(filename: str) -> str:
 
 def send_file_to_n8n_ocr(uploaded, *, tenant=None, user=None, extra_fields=None):
     """POST uploaded file to n8n invoice-ocr webhook. Returns (parsed_dict_or_None, raw_text, error)."""
+    url_error = _ocr_webhook_error()
+    if url_error:
+        return None, '', url_error
     url = _ocr_webhook_url()
     filename = Path(getattr(uploaded, 'name', '') or 'document.jpg').name
     mime_type = (getattr(uploaded, 'content_type', None) or '').strip() or 'application/octet-stream'
@@ -1036,6 +1091,10 @@ def ai_ocr_journal_view(request):
             return tenant_redirect(request, 'accounting:ai_ocr_journal')
 
         if request.POST.get('process_saved') == '1':
+            consent_err = _require_ocr_consent(request, evidence='checkbox_ocr_process_saved')
+            if consent_err:
+                messages.error(request, consent_err)
+                return tenant_redirect(request, 'accounting:ai_ocr_journal')
             doc = get_object_or_404(
                 AiOcrSavedDocument, pk=request.POST.get('saved_id'), tenant=tenant,
             )
@@ -1148,9 +1207,17 @@ def ai_ocr_journal_view(request):
             return _ocr_error_page(request, err or 'อัปโหลดไฟล์ไม่สำเร็จ — Try again')
 
         note = (request.POST.get('note') or '').strip()
+        is_save_later = request.POST.get('save_for_later') == '1'
+        consent_err = _require_ocr_consent(
+            request,
+            evidence='checkbox_ocr_save_later' if is_save_later else 'checkbox_ocr_process',
+        )
+        if consent_err:
+            messages.error(request, consent_err)
+            return render(request, 'accounting/ai_ocr_journal.html', _ai_ocr_page_context(request))
 
         # Save for later (mobile capture → desktop process)
-        if request.POST.get('save_for_later') == '1':
+        if is_save_later:
             try:
                 doc = _save_document_for_later(request, tenant, uploaded, note=note)
             except Exception as exc:
@@ -1214,6 +1281,10 @@ def ai_ocr_journal_api_view(request):
         return JsonResponse({'error': 'Tenant not found'}, status=404)
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'กรุณาเข้าสู่ระบบ'}, status=401)
+
+    consent_err = _require_ocr_consent(request, evidence='checkbox_ocr_api')
+    if consent_err:
+        return JsonResponse({'error': consent_err}, status=400)
 
     uploaded = request.FILES.get('document') or request.FILES.get('file') or request.FILES.get('attachments')
     ok, err = _validate_upload(uploaded)

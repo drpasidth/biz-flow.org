@@ -47,7 +47,10 @@
             <strong>ภาษีมูลค่าเพิ่ม (ภ.พ.30)</strong>
             <div>ภาษีขาย: {{ vat_report.sales_vat_total|currency }}</div>
             <div>ภาษีซื้อ: {{ vat_report.purchase_vat_total|currency }}</div>
-            <div><strong>VAT สุทธิ: {{ vat_report.net_vat_payable|currency }}</strong></div>
+            <div>สุทธิ (ขาย-ซื้อ): {{ vat_report.net_vat_payable|currency }}</div>
+            <div>ภาษีชำระเกินยกมา: {{ vat_report.vat_excess_brought_forward|currency }}</div>
+            <div><strong>ยอดที่ต้องชำระ: {{ vat_report.vat_amount_to_pay|currency }}</strong></div>
+            <div>ภาษีชำระเกินยกไป: {{ vat_report.vat_excess_carry_forward|currency }}</div>
         </div>
         <div class="box">
             <strong>ภาษีหัก ณ ที่จ่าย</strong>

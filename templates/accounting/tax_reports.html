@@ -56,8 +56,10 @@
     <div class="tab-content" id="vatReportTabsContent">
         <div class="tab-pane fade show active" id="vat-report-data-pane" role="tabpanel" aria-labelledby="vat-report-data-tab" tabindex="0">
             <div class="alert alert-light border small mb-3">
-                ไฟล์ <strong>vat_summary_rd_prep.txt</strong> ใช้ชื่อคอลัมน์ตามแบบ ภ.พ.30
-                (ยอดขายในเดือนนี้, ยอดขายที่ต้องเสียภาษี, ภาษีขายเดือนนี้, ยอดซื้อ, ภาษีซื้อเดือนนี้)
+                ไฟล์ <strong>vat_summary_rd_prep.txt</strong> ตามคู่มือ RD Prep:
+                นำคอลัมน์ <strong>ภาษีชำระเกินยกมา</strong> ไป map ที่ข้อ 3
+                · ข้อ 4 = ข้อ 1 − ข้อ 2 − ข้อ 3
+                · ข้อ 8/9 = |ภาษีขาย − ภาษีซื้อ|
                 สาขาสำนักงานใหญ่ใช้ <code>00000</code> — ตั้งเลขผู้เสียภาษี 13 หลักใน
                 <a href="{% tenant_url 'accounting:company_settings' %}">ตั้งค่าบริษัท</a> ก่อนดาวน์โหลด
             </div>
@@ -78,10 +80,100 @@
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <div class="border rounded p-3 h-100 {% if net_vat_is_payable %}bg-warning-subtle{% else %}bg-success-subtle{% endif %}">
-                        <div class="text-muted small">VAT สุทธิ</div>
-                        <div class="fs-5 fw-bold">{{ net_vat_payable|currency }}</div>
-                        <div class="small text-muted">{% if net_vat_is_payable %}ยอดที่ต้องชำระ{% else %}ยอดภาษีซื้อเกิน/ขอคืน{% endif %}</div>
+                    <div class="border rounded p-3 h-100 {% if vat_amount_to_pay > 0 %}bg-warning-subtle{% else %}bg-success-subtle{% endif %}">
+                        <div class="text-muted small">ยอดที่ต้องชำระ (หลังหักยกมา)</div>
+                        <div class="fs-5 fw-bold">{{ vat_amount_to_pay|currency }}</div>
+                        <div class="small text-muted">
+                            {% if vat_amount_to_pay > 0 %}
+                                ยอดชำระใหม่
+                            {% elif vat_excess_carry_forward > 0 %}
+                                ภาษีชำระเกินยกไป {{ vat_excess_carry_forward|currency }}
+                            {% else %}
+                                ไม่มียอดต้องชำระ
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="border rounded p-3 mb-4">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <h5 class="mb-1">สรุปภาษีมูลค่าเพิ่ม (ภ.พ.30)</h5>
+                        <div class="small text-muted">หักภาษีที่ชำระเกินยกมา แล้วคำนวณยอดที่ต้องชำระใหม่</div>
+                    </div>
+                    {% if vat_excess_bf_manual %}
+                    <span class="badge text-bg-secondary">ระบุยกมาเอง</span>
+                    {% else %}
+                    <span class="badge text-bg-light border">ดึงจากเดือนก่อนอัตโนมัติ</span>
+                    {% endif %}
+                </div>
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-7">
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                                <tr>
+                                    <td>ภาษีขายเดือนนี้</td>
+                                    <td class="text-end">{{ sales_vat_total|currency }}</td>
+                                </tr>
+                                <tr>
+                                    <td>ภาษีซื้อเดือนนี้</td>
+                                    <td class="text-end">{{ purchase_vat_total|currency }}</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        {% if vat_payable_before_bf > 0 %}ภาษีต้องชำระ (ก่อนหักยกมา)
+                                        {% else %}ภาษีชำระเกินเดือนนี้{% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        {% if vat_payable_before_bf > 0 %}{{ vat_payable_before_bf|currency }}
+                                        {% else %}{{ vat_excess_this_month|currency }}{% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>ภาษีที่ชำระเกินยกมา</td>
+                                    <td class="text-end">{{ vat_excess_brought_forward|currency }}</td>
+                                </tr>
+                                {% if vat_credit_used > 0 %}
+                                <tr>
+                                    <td>หักภาษีชำระเกินยกมา</td>
+                                    <td class="text-end text-success">-{{ vat_credit_used|currency }}</td>
+                                </tr>
+                                {% endif %}
+                                <tr class="fw-semibold">
+                                    <td>ยอดที่ต้องชำระใหม่</td>
+                                    <td class="text-end">{{ vat_amount_to_pay|currency }}</td>
+                                </tr>
+                                <tr>
+                                    <td>ภาษีที่ชำระเกินยกไปเดือนถัดไป</td>
+                                    <td class="text-end">{{ vat_excess_carry_forward|currency }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="col-lg-5">
+                        <form method="post" class="border rounded p-3 bg-light h-100">
+                            {% csrf_token %}
+                            <input type="hidden" name="tax_month" value="{{ tax_month_value }}">
+                            <label for="vatExcessBfInput" class="form-label small mb-1">เพิ่ม/แก้ ยอดภาษีที่ชำระเกินยกมา</label>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="number" step="0.01" min="0" id="vatExcessBfInput"
+                                       name="vat_excess_brought_forward" class="form-control"
+                                       value="{{ vat_excess_brought_forward }}">
+                                <span class="input-group-text">บาท</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" name="action" value="save_vat_excess_bf" class="btn btn-primary btn-sm">
+                                    บันทึกและคำนวณใหม่
+                                </button>
+                                <button type="submit" name="action" value="reset_vat_excess_bf" class="btn btn-outline-secondary btn-sm">
+                                    ใช้ยอดจากเดือนก่อน
+                                </button>
+                            </div>
+                            <div class="small text-muted mt-2 mb-0">
+                                ถ้าเดือนก่อนมีภาษีซื้อเกิน ระบบจะยกมายอดนั้นให้อัตโนมัติ หรือกรอกเพิ่มเองได้
+                            </div>
+                        </form>
                     </div>
                 </div>
             </div>

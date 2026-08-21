@@ -76,6 +76,7 @@ URL_FEATURE_MAP = {
     'accounting:company_settings': 'company_settings',
     'accounting:company_settings_export_sql': 'company_settings',
     'accounting:company_settings_import_sql': 'company_settings',
+    'accounting:dsar_rights': 'company_settings',
     'accounting:fiscal_years': 'fiscal_years',
     'accounting:clear_transactions': 'fiscal_years',
     'accounting:reset_tenant_data': 'fiscal_years',
@@ -319,12 +320,15 @@ def invalidate_tenant_permissions(tenant):
 
 def provision_user_package_permissions(tenant, user, *, overwrite_empty=False):
     """Grant CRUD permissions for all features included in the tenant package."""
-    from .models import UserFeaturePermission
+    from .models import UserFeaturePermission, UserProfile
     from .services import is_tenant_admin_user
 
     if not tenant or not user or not getattr(user, 'is_authenticated', False):
         return
     if is_tenant_admin_user(user, tenant):
+        return
+    # Refuse to create permission rows for users with no membership on this tenant.
+    if not user.is_superuser and not UserProfile.objects.filter(user=user, tenant=tenant).exists():
         return
 
     allowed = tenant.enabled_feature_keys()
@@ -390,7 +394,7 @@ def get_tenant_package_features(tenant):
 
 
 def load_user_permissions(user, tenant):
-    from .models import UserFeaturePermission
+    from .models import UserFeaturePermission, UserProfile
     from .services import is_tenant_admin_user
 
     if not user or not getattr(user, 'is_authenticated', False) or not tenant:
@@ -403,6 +407,10 @@ def load_user_permissions(user, tenant):
             key: {f'can_{action}': True for action in PERM_ACTIONS}
             for key in package_features
         }
+
+    # Never auto-provision permissions for users who are not members of this tenant.
+    if not UserProfile.objects.filter(user=user, tenant=tenant).exists():
+        return {}
 
     if not UserFeaturePermission.objects.filter(tenant=tenant, user=user).exists():
         provision_user_package_permissions(tenant, user, overwrite_empty=True)

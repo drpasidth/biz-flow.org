@@ -61,6 +61,8 @@ def _contact_context(app=None):
 
 @require_http_methods(['GET', 'POST'])
 def contact_view(request):
+    from .security_utils import action_is_rate_limited, record_action
+
     app = AppSetting.get_singleton()
     ctx = _contact_context(app)
     form_data = {
@@ -72,6 +74,9 @@ def contact_view(request):
     }
 
     if request.method == 'POST':
+        if action_is_rate_limited(request, 'contact'):
+            messages.error(request, 'ส่งข้อความบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่')
+            return redirect('contact')
         if (request.POST.get('company_website') or '').strip():
             messages.success(request, 'ส่งข้อความเรียบร้อยแล้ว ขอบคุณที่ติดต่อเรา')
             return redirect('contact')
@@ -95,6 +100,7 @@ def contact_view(request):
             for err in errors:
                 messages.error(request, err)
         else:
+            record_action(request, 'contact')
             notify_admin_contact_message(
                 name=form_data['name'],
                 email=form_data['email'],

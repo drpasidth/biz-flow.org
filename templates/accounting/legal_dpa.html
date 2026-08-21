@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ข้อตกลงประมวลผลข้อมูล (DPA) — {{ app_title }}</title>
+    <meta name="description" content="Data Processing Agreement และรายชื่อผู้ประมวลผลภายนอกของ {{ app_title }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0d9488;
+            --brand-deep: #115e59;
+            --ink: #0f1f2e;
+            --ink-soft: #4a5d6e;
+            --surface: #ffffff;
+            --mist: #f0fdfa;
+            --line: rgba(15, 31, 46, 0.08);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            color: var(--ink);
+            background: var(--mist);
+            line-height: 1.7;
+        }
+        a { color: var(--brand-deep); }
+        .wrap { width: min(860px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 4rem; }
+        .top {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;
+        }
+        .back {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            font-size: 0.92rem; font-weight: 500; text-decoration: none;
+            color: var(--brand-deep);
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 1rem;
+            padding: 1.5rem 1.35rem 1.75rem;
+            box-shadow: 0 10px 30px rgba(15, 31, 46, 0.05);
+        }
+        h1 { font-size: 1.55rem; color: var(--brand-deep); margin-bottom: 0.35rem; }
+        .meta { color: var(--ink-soft); font-size: 0.88rem; margin-bottom: 1.25rem; }
+        h2 {
+            font-size: 1.05rem; margin: 1.35rem 0 0.5rem; color: var(--brand-deep);
+            border-top: 1px solid var(--line); padding-top: 0.9rem;
+        }
+        h2:first-of-type { border-top: 0; padding-top: 0; }
+        p, li { margin-bottom: 0.55rem; }
+        ul { padding-left: 1.2rem; margin-bottom: 0.75rem; }
+        .note {
+            background: #ecfeff; border: 1px solid var(--line); border-radius: 0.65rem;
+            padding: 0.85rem 1rem; font-size: 0.9rem; color: var(--ink-soft); margin: 0.85rem 0;
+        }
+        table {
+            width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 0.75rem 0 1rem;
+        }
+        th, td {
+            border: 1px solid var(--line); padding: 0.55rem 0.65rem; vertical-align: top; text-align: left;
+        }
+        th { background: #f0fdfa; color: var(--brand-deep); }
+        .footer-links { margin-top: 1.25rem; font-size: 0.9rem; }
+        .footer-links a { margin-right: 0.85rem; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <a class="back" href="{% url 'home' %}">← กลับหน้าแรก</a>
+        <span class="meta">เวอร์ชัน {{ dpa_version }} · มีผล {{ dpa_effective_date }}</span>
+    </div>
+    <article class="card">
+        <h1>ข้อตกลงประมวลผลข้อมูลส่วนบุคคล (DPA)</h1>
+        <p class="meta">
+            Data Processing Agreement / สัญญาประมวลผลข้อมูล ระหว่างผู้ควบคุมข้อมูลกับผู้ประมวลผล
+            สำหรับบริการ {{ app_title }}
+        </p>
+
+        <div class="note">
+            เอกสารนี้ใช้เป็นกรอบมาตรฐานของ {{ app_title }} สำหรับการว่าจ้างผู้ประมวลผลภายนอก
+            และเปิดเผยรายชื่อผู้ประมวลผลให้เจ้าของข้อมูลทราบตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
+            การใช้งานเชิงพาณิชย์ควรลงนาม DPA ฉบับเต็มกับผู้ประมวลผลแต่ละรายเพิ่มเติม
+        </div>
+
+        <h2>1. คู่สัญญาและบทบาท</h2>
+        <ul>
+            <li><strong>ผู้ควบคุมข้อมูล (Controller):</strong> {{ controller_name }} — ผู้ให้บริการแพลตฟอร์ม {{ app_title }}</li>
+            <li><strong>ลูกค้าองค์กร (Tenant):</strong> เป็นผู้ควบคุมข้อมูลของข้อมูลลูกค้า/ผู้ขาย/พนักงานของตนในระบบ</li>
+            <li><strong>ผู้ประมวลผล (Processor):</strong> บุคคลหรือนิติบุคคลที่ประมวลผลข้อมูลตามคำสั่งของผู้ควบคุม</li>
+        </ul>
+
+        <h2>2. วัตถุประสงค์ของการประมวลผล</h2>
+        <p>ประมวลผลข้อมูลเท่าที่จำเป็นเพื่อให้บริการบัญชีออนไลน์ การยืนยันตัวตน การแจ้งเตือน และการประมวลผลเอกสาร (เช่น AI-OCR) ตามที่เปิดใช้</p>
+
+        <h2>3. พันธะของผู้ประมวลผล</h2>
+        <ul>
+            <li>ประมวลผลตามคำสั่งที่เป็นลายลักษณ์อักษรหรือการตั้งค่าระบบเท่านั้น</li>
+            <li>รักษาความลับ และจำกัดการเข้าถึงเฉพาะผู้ที่จำเป็น</li>
+            <li>ใช้มาตรการรักษาความมั่นคงปลอดภัยที่เหมาะสม รวมถึงการสื่อสารผ่าน HTTPS/TLS</li>
+            <li>ไม่ใช้ข้อมูลเพื่อประโยชน์ของตนเองนอกเหนือจากขอบเขตบริการ</li>
+            <li>แจ้งเหตุละเมิดข้อมูลโดยไม่ชักช้า</li>
+            <li>ลบหรือคืนข้อมูลเมื่อสิ้นสุดบริการ เว้นแต่กฎหมายกำหนดให้เก็บ</li>
+            <li>ช่วยเหลือผู้ควบคุมในการตอบสนองสิทธิเจ้าของข้อมูลตามสมควร</li>
+        </ul>
+
+        <h2>4. การบังคับใช้ HTTPS / การเข้ารหัสการสื่อสาร</h2>
+        <ul>
+            <li>เว็บไซต์และการเข้าสู่ระบบของผู้ใช้: บังคับ HTTPS ในสภาพแวดล้อมจริง (HSTS + Secure cookies)</li>
+            <li>การส่งอีเมลผ่าน SMTP: ใช้ TLS หรือ SSL ตามการตั้งค่า</li>
+            <li>การส่งเอกสารไป AI-OCR / webhook: อนุญาตเฉพาะ URL ที่ขึ้นต้นด้วย <code>https://</code></li>
+            <li>Google OAuth: ใช้ช่องทาง HTTPS ตามที่ผู้ให้บริการกำหนด</li>
+        </ul>
+
+        <h2>5. รายชื่อผู้ประมวลผลภายนอก (Sub-processors)</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>ผู้ประมวลผล</th>
+                    <th>วัตถุประสงค์</th>
+                    <th>หมวดข้อมูล</th>
+                    <th>มาตรการ / DPA</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in processors %}
+                <tr>
+                    <td>
+                        <strong>{{ p.name }}</strong>
+                        <div style="color:var(--ink-soft);font-size:0.8rem;">{{ p.role }}</div>
+                    </td>
+                    <td>{{ p.purpose }}</td>
+                    <td>{{ p.data_categories }}</td>
+                    <td>
+                        {{ p.transfer_safeguard }}
+                        <div style="margin-top:0.35rem;color:var(--ink-soft);">{{ p.dpa_status }}</div>
+                        {% if p.location %}<div style="margin-top:0.25rem;font-size:0.8rem;">ที่ตั้ง/ปลายทาง: {{ p.location }}</div>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <h2>6. การโอนข้อมูลไปต่างประเทศ</h2>
+        <p>
+            หากผู้ประมวลผลอยู่ต่างประเทศ เราจะใช้มาตรการคุ้มครองที่เหมาะสมตามกฎหมาย
+            เช่น ข้อสัญญามาตรฐาน หรือเงื่อนไขการให้บริการที่เทียบเท่า DPA
+        </p>
+
+        <h2>7. การติดต่อ</h2>
+        <p>สอบถามเรื่อง DPA หรือรายชื่อผู้ประมวลผล:</p>
+        <ul>
+            {% if pdpa_email %}<li>อีเมล: <a href="mailto:{{ pdpa_email }}">{{ pdpa_email }}</a></li>{% endif %}
+            {% if pdpa_phone %}<li>โทร: {{ pdpa_phone }}</li>{% endif %}
+            <li><a href="{% url 'contact' %}">แบบฟอร์มติดต่อเรา</a></li>
+            <li><a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว</a></li>
+        </ul>
+
+        <div class="footer-links">
+            <a href="{% url 'privacy_notice' %}">PDPA</a>
+            <a href="{% url 'terms_of_service' %}">เงื่อนไข</a>
+            <a href="{% url 'home' %}">หน้าแรก</a>
+        </div>
+    </article>
+</div>
+</body>
+</html>

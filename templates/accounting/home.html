@@ -947,6 +947,170 @@
         }
         .btn-trial:hover { filter: brightness(1.05); transform: translateY(-1px); }
         .btn-trial:disabled { opacity: .65; cursor: wait; transform: none; }
+
+        .consent-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1200;
+            background: rgba(15, 31, 46, 0.55);
+            align-items: center;
+            justify-content: center;
+            padding: 1.25rem;
+        }
+        .consent-modal.open { display: flex; }
+        .consent-dialog {
+            width: min(720px, 100%);
+            max-height: min(90vh, 820px);
+            background: #fff;
+            border-radius: 1rem;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(15, 31, 46, 0.28);
+        }
+        .consent-header {
+            padding: 1.1rem 1.25rem 0.75rem;
+            border-bottom: 1px solid var(--line);
+            position: relative;
+        }
+        .consent-header h2 {
+            font-size: 1.15rem;
+            margin: 0 2rem 0.35rem 0;
+            color: var(--brand-deep);
+        }
+        .consent-steps {
+            display: flex;
+            gap: 0.5rem;
+            font-size: 0.78rem;
+            color: var(--ink-soft);
+            flex-wrap: wrap;
+        }
+        .consent-steps span {
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            background: #f1f5f9;
+        }
+        .consent-steps span.active {
+            background: #ccfbf1;
+            color: var(--brand-deep);
+            font-weight: 600;
+        }
+        .consent-steps span.done {
+            background: #ecfdf5;
+            color: #047857;
+        }
+        .consent-close {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.85rem;
+            border: none;
+            background: transparent;
+            font-size: 1.5rem;
+            line-height: 1;
+            color: #94a3b8;
+            cursor: pointer;
+        }
+        .consent-body {
+            flex: 1 1 auto;
+            min-height: 0; /* allow scroll inside flex dialog */
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 1rem 1.25rem;
+            font-size: 0.9rem;
+            line-height: 1.65;
+            overscroll-behavior: contain;
+        }
+        .consent-scroll-pad {
+            height: max(48vh, 260px);
+            width: 100%;
+            pointer-events: none;
+            flex-shrink: 0;
+        }
+        .consent-scroll-sentinel {
+            height: 8px;
+            width: 100%;
+            pointer-events: none;
+            flex-shrink: 0;
+        }
+        .consent-body h1 { font-size: 1.2rem; margin-bottom: 0.35rem; }
+        .consent-body h2 {
+            font-size: 1rem;
+            margin: 1.15rem 0 0.45rem;
+            color: var(--brand-deep);
+            border-top: 1px solid var(--line);
+            padding-top: 0.75rem;
+        }
+        .consent-body h2:first-of-type { border-top: 0; padding-top: 0; }
+        .consent-body .meta, .consent-body .note { color: var(--ink-soft); font-size: 0.82rem; }
+        .consent-body ul { padding-left: 1.2rem; margin-bottom: 0.65rem; }
+        .consent-body .contact-box {
+            background: #f0fdfa;
+            border: 1px solid var(--line);
+            border-radius: 0.65rem;
+            padding: 0.85rem 1rem;
+            margin: 0.65rem 0;
+        }
+        .consent-body .contact-box dt { font-weight: 600; font-size: 0.8rem; color: var(--ink-soft); margin-top: 0.45rem; }
+        .consent-body .contact-box dt:first-child { margin-top: 0; }
+        .consent-body .contact-box dd { margin: 0.1rem 0 0; }
+        .consent-body .footer-links, .consent-body .top { display: none; }
+        .consent-body .loading {
+            color: var(--ink-soft);
+            text-align: center;
+            padding: 2rem 1rem;
+        }
+        .consent-footer {
+            padding: 0.85rem 1.25rem 1.1rem;
+            border-top: 1px solid var(--line);
+            background: #fff;
+            display: grid;
+            gap: 0.45rem;
+        }
+        .consent-hint {
+            font-size: 0.8rem;
+            color: var(--ink-soft);
+            min-height: 1.2em;
+        }
+        .consent-actions { display: flex; gap: 0.6rem; justify-content: flex-end; flex-wrap: wrap; }
+        .consent-btn {
+            border: none;
+            border-radius: 0.6rem;
+            padding: 0.7rem 1.15rem;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .consent-btn-primary {
+            background: var(--brand);
+            color: #fff;
+        }
+        .consent-btn-primary:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            pointer-events: none;
+            filter: none;
+        }
+        .consent-btn-ghost {
+            background: #f1f5f9;
+            color: var(--ink-soft);
+        }
+        @media (max-width: 640px) {
+            .consent-dialog { max-height: 94vh; }
+            .consent-actions { flex-direction: column-reverse; }
+            .consent-btn { width: 100%; }
+        }
+
+        .pricing.pricing-pick-hint {
+            outline: 3px solid rgba(13, 148, 136, 0.45);
+            outline-offset: 8px;
+            border-radius: 1rem;
+            animation: pricingPulse 1.2s ease-in-out 2;
+        }
+        @keyframes pricingPulse {
+            0%, 100% { outline-color: rgba(13, 148, 136, 0.25); }
+            50% { outline-color: rgba(13, 148, 136, 0.7); }
+        }
         .signup-login-line {
             text-align: center;
             margin: .9rem 0 1rem;
@@ -1192,7 +1356,7 @@
                     </ul>
                     {% if pkg.trial_days %}
                     <button type="button"
-                            class="btn {% if pkg.is_featured %}btn-primary{% else %}btn-login{% endif %} js-open-signup w-100"
+                            class="btn {% if pkg.is_featured %}btn-primary{% else %}btn-login{% endif %} js-select-package w-100"
                             data-package-id="{{ pkg.id }}"
                             data-package-name="{{ pkg.name }}"
                             data-trial-days="{{ pkg.trial_days }}">เริ่มทดลองฟรี</button>
@@ -1211,7 +1375,7 @@
                         <li>ผังบัญชีมาตรฐาน</li>
                         <li>รายงานสรุปยอดขาย</li>
                     </ul>
-                    <a class="btn btn-login js-open-signup" href="#">เริ่มต้นใช้งาน</a>
+                    <a class="btn btn-login js-select-package" href="#">เริ่มต้นใช้งาน</a>
                 </article>
                 <article class="price-plan featured">
                     <span class="plan-tag">แนะนำ</span>
@@ -1363,6 +1527,9 @@
                 <h4>ช่วยเหลือ</h4>
                 <ul>
                     <li><a href="{% url 'login' %}">เข้าสู่ระบบ</a></li>
+                    <li><a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว</a></li>
+                    <li><a href="{% url 'terms_of_service' %}">เงื่อนไขการใช้บริการ</a></li>
+                    <li><a href="{% url 'dpa_notice' %}">DPA / ผู้ประมวลผล</a></li>
                     <li><a href="{% static 'brochure/biz-flow-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิกฟังก์ชัน + ภาษีสรรพากร</a></li>
                     <li><a href="{% static 'brochure/biz-flow-ai-ocr-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิก AI-OCR อ่านใบเสร็จ</a></li>
                     <li><a href="#pricing">ราคา</a></li>
@@ -1372,7 +1539,13 @@
         </div>
         <div class="footer-bottom">
             <span>© {% now "Y" %} {{ app_title }}</span>
-            <span>ใช้งานง่าย ครบทุกฟังก์ชั่นบัญชี</span>
+            <span>
+                <a href="{% url 'privacy_notice' %}" style="color:inherit;text-decoration:underline;">PDPA</a>
+                ·
+                <a href="{% url 'terms_of_service' %}" style="color:inherit;text-decoration:underline;">เงื่อนไข</a>
+                ·
+                <a href="{% url 'dpa_notice' %}" style="color:inherit;text-decoration:underline;">DPA</a>
+            </span>
         </div>
         {% if rd_software_notice %}
         <div class="footer-rd-notice" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--line);font-size:0.78rem;color:var(--ink-soft);line-height:1.55;max-width:52rem;">
@@ -1381,6 +1554,29 @@
         {% endif %}
     </div>
 </footer>
+
+<div class="consent-modal" id="consentModal" aria-hidden="true" data-consent-lock="scroll-v2">
+    <div class="consent-dialog" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+        <div class="consent-header">
+            <button type="button" class="consent-close" id="consentClose" aria-label="ปิด">&times;</button>
+            <h2 id="consentTitle">ประกาศความเป็นส่วนตัว (PDPA)</h2>
+            <div class="consent-steps" aria-hidden="true">
+                <span id="consentStepBadge1" class="active">1. ประกาศ PDPA</span>
+                <span id="consentStepBadge2">2. เงื่อนไขการใช้บริการ</span>
+            </div>
+        </div>
+        <div class="consent-body" id="consentBody">
+            <div class="loading">กำลังโหลดเอกสาร…</div>
+        </div>
+        <div class="consent-footer">
+            <div class="consent-hint" id="consentHint"></div>
+            <div class="consent-actions">
+                <button type="button" class="consent-btn consent-btn-ghost" id="consentCancel">ยกเลิก</button>
+                <button type="button" class="consent-btn consent-btn-primary" id="consentAction" disabled>รับทราบ</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div class="signup-modal" id="signupModal" aria-hidden="true">
     <div class="signup-dialog" role="dialog" aria-modal="true" aria-labelledby="signupTitle">
@@ -1392,6 +1588,8 @@
         <form id="signupForm" novalidate>
             {% csrf_token %}
             <input type="hidden" name="package_id" id="signupPackageId" value="">
+            <input type="hidden" name="accepted_privacy" id="acceptedPrivacy" value="">
+            <input type="hidden" name="accepted_terms" id="acceptedTerms" value="">
             <div class="signup-field">
                 <label for="signupCompanyName">ชื่อบริษัท*</label>
                 <input type="text" id="signupCompanyName" name="company_name" placeholder="ชื่อบริษัทตามใบกำกับภาษี" required autocomplete="organization">
@@ -1469,11 +1667,16 @@
                 Apple
             </button>
         </div>
+        <p class="signup-legal" style="margin-top:.35rem;">
+            หากขึ้น Error <code>redirect_uri_mismatch</code>
+            <a href="{% url 'google_oauth_setup' %}" target="_blank" rel="noopener">ดูค่าที่ต้องใส่ใน Google Console</a>
+        </p>
         <p class="signup-legal">
-            ในการสมัครใช้งาน ฉันได้ยอมรับ
-            <a href="#">ประกาศความเป็นส่วนตัวสำหรับลูกค้าและผู้รับบริการ</a>
+            ท่านได้อ่านและยอมรับ
+            <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">ประกาศความเป็นส่วนตัว</a>
             และ
-            <a href="#">เงื่อนไขการใช้บริการ</a>
+            <a href="{% url 'terms_of_service' %}" target="_blank" rel="noopener">เงื่อนไขการใช้บริการ</a>
+            แล้วก่อนกรอกแบบฟอร์มนี้
         </p>
     </div>
 </div>
@@ -1489,6 +1692,15 @@
     }
 
     const modal = document.getElementById('signupModal');
+    const consentModal = document.getElementById('consentModal');
+    const consentBody = document.getElementById('consentBody');
+    const consentTitle = document.getElementById('consentTitle');
+    const consentHint = document.getElementById('consentHint');
+    const consentAction = document.getElementById('consentAction');
+    const consentStepBadge1 = document.getElementById('consentStepBadge1');
+    const consentStepBadge2 = document.getElementById('consentStepBadge2');
+    const acceptedPrivacy = document.getElementById('acceptedPrivacy');
+    const acceptedTerms = document.getElementById('acceptedTerms');
     const form = document.getElementById('signupForm');
     const alertBox = document.getElementById('signupAlert');
     const submitBtn = document.getElementById('signupSubmit');
@@ -1499,6 +1711,16 @@
     const csrfToken = form?.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
     const defaultSignupTitle = signupTitle ? signupTitle.textContent : 'สมัครใช้งานฟรี!';
     const defaultSignupSub = signupSub ? signupSub.textContent : '';
+    const PRIVACY_URL = '{% url "privacy_notice" %}';
+    const TERMS_URL = '{% url "terms_of_service" %}';
+    const legalCache = {};
+    let consentStep = 1;
+    let docScrolledToEnd = false;
+    let consentUserScrolled = false;
+    let pendingSignupTrigger = null;
+    let legalConsentDone = false;
+    let ignorePackageClickUntil = 0;
+    let consentEndObserver = null;
 
     function getCookie(name) {
         const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)'));
@@ -1532,16 +1754,201 @@
         }
     }
 
-    function openSignup(e) {
-        if (e) e.preventDefault();
+    function isNearBottom(el) {
+        if (!el) return false;
+        const maxScroll = el.scrollHeight - el.clientHeight;
+        if (maxScroll <= 8) return false; // ไม่ปลดล็อกถ้ายังเลื่อนไม่ได้ — รอ spacer/layout
+        // ต้องเลื่อนจริงจากด้านบนก่อน
+        if (el.scrollTop < 24) return false;
+        return el.scrollTop >= maxScroll - 24;
+    }
+
+    function disconnectConsentEndObserver() {
+        if (consentEndObserver) {
+            consentEndObserver.disconnect();
+            consentEndObserver = null;
+        }
+    }
+
+    function markConsentScrolledToEnd() {
+        if (docScrolledToEnd) return;
+        // ต้องมีการเลื่อนโดยผู้ใช้ก่อนเสมอ — กันปลดล็อกจาก IntersectionObserver ตอนโหลด
+        if (!consentUserScrolled && (!consentBody || consentBody.scrollTop < 24)) return;
+        docScrolledToEnd = true;
+        updateConsentChrome();
+        disconnectConsentEndObserver();
+    }
+
+    function attachConsentEndWatcher() {
+        if (!consentBody) return;
+        disconnectConsentEndObserver();
+        const sentinel = consentBody.querySelector('.consent-scroll-sentinel');
+        if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+        consentEndObserver = new IntersectionObserver(
+            (entries) => {
+                const hit = entries.some((entry) => entry.isIntersecting && entry.intersectionRatio > 0);
+                if (!hit) return;
+                if (consentBody.scrollTop < 24 && !consentUserScrolled) return;
+                markConsentScrolledToEnd();
+            },
+            { root: consentBody, threshold: [0, 0.01, 1], rootMargin: '0px' }
+        );
+        consentEndObserver.observe(sentinel);
+    }
+
+    async function loadLegalContent(url) {
+        if (legalCache[url]) return legalCache[url];
+        const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+        if (!res.ok) throw new Error('load failed');
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const article = doc.querySelector('article.card') || doc.querySelector('article') || doc.querySelector('.card');
+        const content = article ? article.innerHTML : '<p>ไม่สามารถโหลดเอกสารได้</p>';
+        legalCache[url] = content;
+        return content;
+    }
+
+    function updateConsentChrome() {
+        const actionLabel = consentStep === 1 ? 'รับทราบ' : 'ยอมรับ';
+        if (consentStep === 1) {
+            if (consentTitle) consentTitle.textContent = 'ประกาศความเป็นส่วนตัว (PDPA)';
+            consentStepBadge1?.classList.add('active');
+            consentStepBadge1?.classList.remove('done');
+            consentStepBadge2?.classList.remove('active', 'done');
+        } else {
+            if (consentTitle) consentTitle.textContent = 'เงื่อนไขการใช้บริการ';
+            consentStepBadge1?.classList.remove('active');
+            consentStepBadge1?.classList.add('done');
+            consentStepBadge2?.classList.add('active');
+            consentStepBadge2?.classList.remove('done');
+        }
+        if (consentAction) {
+            consentAction.textContent = actionLabel;
+            consentAction.disabled = !docScrolledToEnd;
+            consentAction.setAttribute('aria-disabled', docScrolledToEnd ? 'false' : 'true');
+        }
+        if (consentHint) {
+            consentHint.textContent = docScrolledToEnd
+                ? (consentStep === 1
+                    ? 'เลื่อนถึงท้ายเอกสารแล้ว — กด «รับทราบ» เพื่อไปขั้นตอนถัดไป'
+                    : 'เลื่อนถึงท้ายเอกสารแล้ว — กด «ยอมรับ» เพื่อเลือกแพ็กเกจ')
+                : (consentStep === 1
+                    ? 'กรุณาเลื่อนอ่านประกาศ PDPA จนถึงท้ายเอกสารก่อน จึงกด «รับทราบ» ได้'
+                    : 'กรุณาเลื่อนอ่านเงื่อนไขการใช้บริการจนถึงท้ายเอกสารก่อน จึงกด «ยอมรับ» ได้');
+        }
+    }
+
+    function syncScrollUnlock() {
+        if (docScrolledToEnd || !consentBody) return;
+        if (consentBody.scrollTop > 8) consentUserScrolled = true;
+        if (isNearBottom(consentBody)) {
+            markConsentScrolledToEnd();
+        }
+    }
+
+    async function showConsentStep(step) {
+        if (!consentBody) return;
+        consentStep = step;
+        docScrolledToEnd = false;
+        consentUserScrolled = false;
+        disconnectConsentEndObserver();
+        consentBody.innerHTML = '<div class="loading">กำลังโหลดเอกสาร…</div>';
+        updateConsentChrome();
+        try {
+            const url = step === 1 ? PRIVACY_URL : TERMS_URL;
+            // spacer บังคับให้ต้องเลื่อน — กันเอกสารสั้น/จอใหญ่ปลดล็อกทันที
+            consentBody.innerHTML = await loadLegalContent(url)
+                + '<div class="consent-scroll-pad" aria-hidden="true"></div>'
+                + '<div class="consent-scroll-sentinel" aria-hidden="true"></div>';
+            consentBody.scrollTop = 0;
+            attachConsentEndWatcher();
+        } catch (err) {
+            disconnectConsentEndObserver();
+            consentBody.innerHTML = '<p class="loading">โหลดเอกสารไม่สำเร็จ กรุณารีเฟรชหน้าแล้วลองใหม่</p>';
+            if (consentAction) consentAction.disabled = true;
+            if (consentHint) consentHint.textContent = '';
+        }
+    }
+
+    function openConsentWizard() {
+        if (!consentModal) {
+            goToPackageSelect();
+            return;
+        }
+        pendingSignupTrigger = null;
+        if (!legalConsentDone) {
+            if (acceptedPrivacy) acceptedPrivacy.value = '';
+            if (acceptedTerms) acceptedTerms.value = '';
+        }
+        consentModal.classList.add('open');
+        consentModal.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        showConsentStep(1);
+        setTimeout(() => consentAction?.focus(), 50);
+    }
+
+    function closeConsentWizard() {
+        if (!consentModal) return;
+        consentModal.classList.remove('open');
+        consentModal.setAttribute('aria-hidden', 'true');
+        if (!modal?.classList.contains('open')) {
+            document.body.style.overflow = '';
+        }
+        pendingSignupTrigger = null;
+    }
+
+    function goToPackageSelect() {
+        document.body.style.overflow = '';
+        const pricing = document.getElementById('pricing');
+        if (!pricing) return;
+        pricing.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        pricing.classList.add('pricing-pick-hint');
+        window.clearTimeout(goToPackageSelect._hintTimer);
+        goToPackageSelect._hintTimer = window.setTimeout(() => {
+            pricing.classList.remove('pricing-pick-hint');
+        }, 4500);
+    }
+
+    function openSignupForm(trigger) {
         if (!modal) return;
-        setSignupPackage(e && e.currentTarget ? e.currentTarget : null);
+        if (!legalConsentDone) {
+            openConsentWizard();
+            return;
+        }
+        if (acceptedPrivacy) acceptedPrivacy.value = '1';
+        if (acceptedTerms) acceptedTerms.value = '1';
+        setSignupPackage(trigger);
         modal.classList.add('open');
         modal.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
-        const email = document.getElementById('signupEmail');
-        if (email) setTimeout(() => email.focus(), 50);
+        const first = document.getElementById('signupCompanyName') || document.getElementById('signupEmail');
+        if (first) setTimeout(() => first.focus(), 50);
     }
+
+    function openSignup(e) {
+        if (e) e.preventDefault();
+        if (legalConsentDone) {
+            goToPackageSelect();
+            return;
+        }
+        openConsentWizard();
+    }
+
+    function onSelectPackage(e) {
+        if (e) e.preventDefault();
+        if (Date.now() < ignorePackageClickUntil) return;
+        const trigger = e && e.currentTarget ? e.currentTarget : null;
+        if (!legalConsentDone) {
+            openConsentWizard();
+            return;
+        }
+        if (!(trigger && trigger.dataset && trigger.dataset.packageId)) {
+            goToPackageSelect();
+            return;
+        }
+        openSignupForm(trigger);
+    }
+
     function closeSignup() {
         if (!modal) return;
         modal.classList.remove('open');
@@ -1549,10 +1956,61 @@
         document.body.style.overflow = '';
     }
 
+    consentBody?.addEventListener('scroll', syncScrollUnlock, { passive: true });
+
+    consentAction?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        // Hard block: ปุ่มยอมรับ/รับทราบใช้ได้เมื่อเลื่อนถึงท้ายเอกสารแล้วเท่านั้น
+        if (!docScrolledToEnd || consentAction.disabled) {
+            syncScrollUnlock();
+            if (!docScrolledToEnd) {
+                if (consentHint) {
+                    consentHint.textContent = consentStep === 2
+                        ? 'ยังเลื่อนไม่ถึงท้ายเงื่อนไขการใช้บริการ — กรุณาเลื่อนอ่านให้ครบก่อนยอมรับ'
+                        : 'ยังเลื่อนไม่ถึงท้ายเอกสาร — กรุณาเลื่อนอ่านให้ครบก่อน';
+                }
+                return;
+            }
+        }
+        if (consentStep === 1) {
+            if (acceptedPrivacy) acceptedPrivacy.value = '1';
+            showConsentStep(2);
+            return;
+        }
+        if (acceptedPrivacy) acceptedPrivacy.value = '1';
+        if (acceptedTerms) acceptedTerms.value = '1';
+        legalConsentDone = true;
+        // Closing the modal under the cursor can click-through onto a package CTA.
+        ignorePackageClickUntil = Date.now() + 500;
+        if (consentAction) consentAction.blur();
+        closeConsentWizard();
+        window.setTimeout(() => {
+            goToPackageSelect();
+        }, 80);
+    });
+
+    function onConsentDismiss() {
+        closeConsentWizard();
+        document.body.style.overflow = '';
+    }
+
+    document.getElementById('consentClose')?.addEventListener('click', onConsentDismiss);
+    document.getElementById('consentCancel')?.addEventListener('click', onConsentDismiss);
+    consentModal?.addEventListener('click', (e) => { if (e.target === consentModal) onConsentDismiss(); });
+
     document.querySelectorAll('.js-open-signup').forEach(el => el.addEventListener('click', openSignup));
+    document.querySelectorAll('.js-select-package').forEach(el => el.addEventListener('click', onSelectPackage));
     document.getElementById('signupClose')?.addEventListener('click', closeSignup);
     modal?.addEventListener('click', (e) => { if (e.target === modal) closeSignup(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSignup(); });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (consentModal?.classList.contains('open')) {
+            onConsentDismiss();
+            return;
+        }
+        closeSignup();
+    });
 
     document.getElementById('pwToggle')?.addEventListener('click', () => {
         const input = document.getElementById('signupPassword');
@@ -1619,6 +2077,8 @@
             nonce: randomNonce(),
             prompt: 'select_account',
         });
+        // Help diagnose mismatch: stash used URI for the setup page
+        try { sessionStorage.setItem('google_oauth_redirect_uri', GOOGLE_REDIRECT_URI); } catch (err) {}
         window.location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params.toString();
     }
 

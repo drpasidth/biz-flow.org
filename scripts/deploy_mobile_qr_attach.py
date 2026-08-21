@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
 """Deploy mobile QR attachment handoff (journals / PV / petty cash) to cloud."""
 from pathlib import Path
 
@@ -100,7 +104,7 @@ def run(ssh, cmd, timeout=300):
 def main():
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh.connect(HOST, username='root', password='pS@0922648640Sp', timeout=60)
+    ssh.connect(HOST, username='root', password=_ssh_password(), timeout=60)
     parents = sorted({str((Path(REMOTE) / rel).parent).replace('\\', '/') for rel in FILES})
     for parent in parents:
         run(ssh, f'mkdir -p {parent}')

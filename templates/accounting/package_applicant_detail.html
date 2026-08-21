@@ -60,7 +60,7 @@
                         <code>{% firstof applicant.login_username applicant.user.username "-" %}</code>
                     </div>
                     <div class="mb-2"><span class="text-muted">รหัสผ่าน:</span>
-                        {% if applicant.login_password %}<code>{{ applicant.login_password }}</code>{% else %}<span class="text-muted">ยังไม่มีบันทึก</span>{% endif %}
+                        <span class="text-muted">ไม่แสดง (ตั้งใหม่ด้านล่างได้)</span>
                     </div>
                     <form method="post" class="mb-3">
                         {% csrf_token %}

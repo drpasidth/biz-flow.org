@@ -154,6 +154,7 @@ def fiscal_year(request):
         'virtual_journal_stale_days': VIRTUAL_JOURNAL_STALE_DAYS,
         'show_virtual_journals_nav': show_virtual_journals_nav,
         'tenant_pending_payment': pending_payment,
+        'admin_url_path': getattr(settings, 'ADMIN_URL', 'admin/').lstrip('/'),
     }
 
 

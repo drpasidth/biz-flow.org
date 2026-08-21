@@ -1,4 +1,9 @@
 """Sync server from local git bundle (no GitHub credentials needed on server)."""
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
+
 import paramiko
 from pathlib import Path
 import subprocess
@@ -6,7 +11,7 @@ import tempfile
 
 HOST = '178.128.92.242'
 USER = 'root'
-PASSWORD = 'pS@0922648640Sp'
+PASSWORD = _ssh_password()
 REMOTE = '/var/www/accounting_ecommerce'
 LOCAL = Path(r'E:/accounting_2-pos')
 REPO_URL = 'https://github.com/drpasidth/accounting_ecommerce.git'

@@ -93,19 +93,12 @@
                                 <span class="text-muted">user:</span>
                                 <strong>{% firstof a.login_username a.user.username "-" %}</strong>
                             </div>
-                            {% if a.login_password %}
-                            <div class="font-monospace mb-1">
-                                <span class="text-muted">pass:</span>
-                                <strong>{{ a.login_password }}</strong>
-                            </div>
-                            {% else %}
-                            <div class="text-muted mb-1">pass: ยังไม่มีบันทึก</div>
-                            {% endif %}
+                            <div class="text-muted mb-1 small">pass: ไม่แสดง — ตั้งใหม่ด้านล่าง</div>
                             <form method="post" class="d-flex gap-1 align-items-center">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="set_password">
                                 <input type="hidden" name="applicant_id" value="{{ a.id }}">
-                                <input type="password" name="login_password" class="form-control form-control-sm" placeholder="{% if a.login_password %}แก้รหัสผ่าน{% else %}ตั้งรหัสผ่าน{% endif %}" required minlength="4" style="max-width:140px;" autocomplete="new-password">
+                                <input type="password" name="login_password" class="form-control form-control-sm" placeholder="ตั้งรหัสผ่านใหม่" required minlength="4" style="max-width:140px;" autocomplete="new-password">
                                 <button type="submit" class="btn btn-sm btn-outline-secondary">บันทึก</button>
                             </form>
                         </td>

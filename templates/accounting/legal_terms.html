@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>เงื่อนไขการใช้บริการ — {{ app_title }}</title>
+    <meta name="description" content="เงื่อนไขการใช้บริการ {{ app_title }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0d9488;
+            --brand-deep: #115e59;
+            --ink: #0f1f2e;
+            --ink-soft: #4a5d6e;
+            --surface: #ffffff;
+            --mist: #f0fdfa;
+            --line: rgba(15, 31, 46, 0.08);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            color: var(--ink);
+            background: var(--mist);
+            line-height: 1.7;
+        }
+        a { color: var(--brand-deep); }
+        .wrap { width: min(820px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 4rem; }
+        .top {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;
+        }
+        .back {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            font-size: 0.92rem; font-weight: 500; text-decoration: none;
+            color: var(--brand-deep);
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 1rem;
+            padding: 1.75rem 1.5rem;
+        }
+        h1 { font-size: 1.55rem; line-height: 1.35; margin-bottom: 0.35rem; }
+        .meta { color: var(--ink-soft); font-size: 0.9rem; margin-bottom: 1.5rem; }
+        h2 {
+            font-size: 1.1rem; margin: 1.6rem 0 0.55rem;
+            color: var(--brand-deep); padding-top: 0.4rem;
+            border-top: 1px solid var(--line);
+        }
+        h2:first-of-type { border-top: 0; padding-top: 0; }
+        p, li { margin-bottom: 0.55rem; font-size: 0.95rem; }
+        ul { padding-left: 1.25rem; margin-bottom: 0.75rem; }
+        .note {
+            font-size: 0.85rem; color: var(--ink-soft);
+            border-left: 3px solid var(--brand);
+            padding-left: 0.75rem; margin-top: 1.25rem;
+        }
+        .footer-links { margin-top: 1.25rem; font-size: 0.9rem; }
+        .footer-links a { margin-right: 1rem; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <a class="back" href="{% url 'home' %}">← กลับหน้าแรก</a>
+        <a class="back" href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว →</a>
+    </div>
+
+    <article class="card">
+        <h1>เงื่อนไขการใช้บริการ</h1>
+        <p class="meta">
+            {{ app_title }} · เวอร์ชัน {{ terms_version }} · มีผลตั้งแต่ {{ terms_effective_date }}
+        </p>
+
+        <h2>1. การยอมรับเงื่อนไข</h2>
+        <p>
+            การสมัครใช้งานหรือใช้บริการของ <strong>{{ controller_name }}</strong>
+            (“ผู้ให้บริการ”) ผ่านระบบ <strong>{{ app_title }}</strong>
+            ถือว่าท่านยอมรับเงื่อนไขฉบับนี้และ
+            <a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว</a>
+        </p>
+
+        <h2>2. ขอบเขตบริการ</h2>
+        <p>
+            ระบบเป็นซอฟต์แวร์บัญชีและการจัดการธุรกิจแบบออนไลน์ (SaaS)
+            รวมถึงฟีเจอร์ที่เปิดใช้ตามแพ็กเกจที่ท่านเลือก เช่น การออกเอกสาร บัญชี ภาษี สต็อก เงินเดือน หรือร้านค้าออนไลน์
+        </p>
+
+        <h2>3. บัญชีผู้ใช้และความรับผิดชอบของท่าน</h2>
+        <ul>
+            <li>ท่านต้องให้ข้อมูลที่เป็นจริงและเป็นปัจจุบันเมื่อสมัครใช้งาน</li>
+            <li>ท่านรับผิดชอบการรักษาความลับของบัญชีและรหัสผ่าน</li>
+            <li>ท่านรับผิดชอบข้อมูลที่นำเข้าในระบบ รวมถึงความถูกต้องตามกฎหมายบัญชีและภาษี</li>
+            <li>ห้ามใช้บริการในทางที่ผิดกฎหมาย ละเมิดสิทธิผู้อื่น หรือทำลายระบบ</li>
+        </ul>
+
+        <h2>4. ค่าบริการและการทดลองใช้</h2>
+        <p>
+            แพ็กเกจทดลองใช้และแพ็กเกจชำระเงินเป็นไปตามรายละเอียดที่แสดงบนเว็บไซต์ในขณะสมัคร
+            ผู้ให้บริการอาจอนุมัติหรือปฏิเสธการสมัครตามกระบวนการตรวจสอบภายใน
+        </p>
+
+        <h2>5. ข้อมูลและเอกสารทางภาษี</h2>
+        <p>
+            ท่านรับทราบว่าระบบอาจเก็บรักษาเอกสารและร่องรอยทางบัญชี/ภาษีตามข้อกำหนดของกรมสรรพากร
+            ซึ่งอาจไม่สามารถลบข้อมูลบางประเภทได้แม้ท่านจะขอยกเลิกบัญชี
+        </p>
+
+        <h2>6. การระงับหรือยกเลิกบริการ</h2>
+        <p>
+            ผู้ให้บริการอาจระงับหรือยกเลิกการเข้าถึง หากพบการผิดเงื่อนไข การไม่ชำระค่าบริการ
+            หรือความเสี่ยงด้านความมั่นคงปลอดภัย โดยจะแจ้งตามช่องทางที่เหมาะสมเมื่อสามารถทำได้
+        </p>
+
+        <h2>7. ข้อจำกัดความรับผิด</h2>
+        <p>
+            ระบบเป็นเครื่องมือช่วยงานบัญชี ผลลัพธ์ขึ้นกับข้อมูลที่ท่านป้อน
+            ผู้ให้บริการไม่รับประกันว่าการใช้งานจะปราศจากข้อผิดพลาดทุกกรณี
+            และไม่ทดแทนคำแนะนำจากผู้ประกอบวิชาชีพบัญชีหรือที่ปรึกษากฎหมาย
+            ความรับผิดของผู้ให้บริการจำกัดเท่าที่กฎหมายอนุญาต
+        </p>
+
+        <h2>8. กฎหมายที่ใช้บังคับ</h2>
+        <p>เงื่อนไขนี้อยู่ภายใต้กฎหมายแห่งราชอาณาจักรไทย</p>
+
+        <h2>9. ติดต่อเรา</h2>
+        <p>
+            สอบถามทั่วไป:
+            {% if pdpa_email %}<a href="mailto:{{ pdpa_email }}">{{ pdpa_email }}</a>{% else %}ช่องทางในหน้าติดต่อเรา{% endif %}
+            · <a href="{% url 'contact' %}">แบบฟอร์มติดต่อ</a>
+            · เรื่องข้อมูลส่วนบุคคลดูที่ <a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว</a>
+        </p>
+
+        <p class="note">
+            เอกสารนี้เป็นร่างเงื่อนไขการใช้บริการเบื้องต้น แนะนำให้ตรวจทานกับที่ปรึกษากฎหมายก่อนประกาศใช้จริง
+        </p>
+
+        <div class="footer-links">
+            <a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว</a>
+            <a href="{% url 'contact' %}">ติดต่อเรา</a>
+            <a href="{% url 'home' %}">หน้าแรก</a>
+        </div>
+    </article>
+</div>
+</body>
+</html>

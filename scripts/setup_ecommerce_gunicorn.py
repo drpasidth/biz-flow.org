@@ -1,11 +1,16 @@
 """Setup venv + gunicorn for /var/www/accounting_ecommerce on cloud."""
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
+
 from __future__ import annotations
 
 import paramiko
 
 HOST = '178.128.92.242'
 USER = 'root'
-PASSWORD = 'pS@0922648640Sp'
+PASSWORD = _ssh_password()
 REMOTE = '/var/www/accounting_ecommerce'
 PORT = 3014
 SERVICE = 'gunicorn-accounting_ecommerce.service'

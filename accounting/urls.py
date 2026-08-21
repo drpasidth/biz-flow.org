@@ -15,6 +15,7 @@ from . import petty_cash_views
 from . import payment_voucher_views
 from . import auditor_pack_views
 from . import ai_ocr_views
+from . import dsar_views
 
 app_name = 'accounting'
 
@@ -34,6 +35,7 @@ urlpatterns = [
     path('', views.dashboard_view, name='dashboard'),
     path('api/charts/', views.dashboard_charts_api, name='dashboard_charts_api'),
     path('company-settings/', views.company_settings_view, name='company_settings'),
+    path('company-settings/privacy-rights/', dsar_views.dsar_rights_view, name='dsar_rights'),
     path('ecommerce/settings/', views.ecommerce_settings_view, name='ecommerce_settings'),
     path('ecommerce/inbox/', views.ecommerce_inbox_view, name='ecommerce_inbox'),
     path('ecommerce/products/', views.ecommerce_products_manage_view, name='ecommerce_products_manage'),

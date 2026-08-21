@@ -282,6 +282,14 @@ def _google_response(request, *, ok, redirect_url='', error='', message='', extr
 @require_POST
 def register_trial_view(request):
     """Create pending trial signup (inactive until superuser approves)."""
+    from .security_utils import action_is_rate_limited, record_action
+
+    if action_is_rate_limited(request, 'register'):
+        return JsonResponse(
+            {'ok': False, 'error': 'ส่งคำขอมากเกินไป กรุณารอสักครู่แล้วลองใหม่'},
+            status=429,
+        )
+    record_action(request, 'register')
     if request.user.is_authenticated:
         return JsonResponse({'ok': False, 'error': 'คุณเข้าสู่ระบบอยู่แล้ว'}, status=400)
 
@@ -296,9 +304,15 @@ def register_trial_view(request):
     signup_note = (request.POST.get('signup_note') or request.POST.get('note') or '').strip()
     username = _normalize_login_username(request.POST.get('username'))
     package_id = (request.POST.get('package_id') or '').strip()
-    selected_package = _resolve_signup_package(package_id) if package_id else _starter_package()
+    selected_package = _resolve_signup_package(package_id) if package_id else None
 
     errors = {}
+    if not package_id:
+        errors['package_id'] = 'กรุณาเลือกแพ็กเกจก่อนสมัครใช้งาน'
+    elif selected_package is None:
+        errors['package_id'] = 'ไม่พบแพ็กเกจที่เลือก'
+    elif not selected_package.trial_days:
+        errors['package_id'] = 'แพ็กเกจนี้ยังไม่เปิดให้ทดลองใช้ฟรี'
     if not company_name:
         errors['company_name'] = 'กรุณากรอกชื่อบริษัท'
     if not address:
@@ -325,12 +339,17 @@ def register_trial_view(request):
             validate_password(password)
         except ValidationError as exc:
             errors['password'] = ' '.join(exc.messages)
-    if package_id and selected_package is None:
-        errors['package_id'] = 'ไม่พบแพ็กเกจที่เลือก'
-    elif selected_package is None:
-        errors['package_id'] = 'ยังไม่มีแพ็กเกจสำหรับสมัครทดลองใช้'
-    elif not selected_package.trial_days:
-        errors['package_id'] = 'แพ็กเกจนี้ยังไม่เปิดให้ทดลองใช้ฟรี'
+
+    accepted_privacy = (request.POST.get('accepted_privacy') or '').strip() in ('1', 'true', 'on', 'yes')
+    accepted_terms = (request.POST.get('accepted_terms') or '').strip() in ('1', 'true', 'on', 'yes')
+    if not accepted_privacy or not accepted_terms:
+        return JsonResponse(
+            {
+                'ok': False,
+                'error': 'กรุณายอมรับประกาศความเป็นส่วนตัวและเงื่อนไขการใช้บริการก่อนสมัครใช้งาน',
+            },
+            status=400,
+        )
 
     if errors:
         return JsonResponse({'ok': False, 'errors': errors}, status=400)
@@ -364,7 +383,30 @@ def register_trial_view(request):
         company_setting=company,
     )
     from .applicant_tracker import record_signup_application
-    record_signup_application(user=user, tenant=tenant, package=starter, password=password)
+    record_signup_application(user=user, tenant=tenant, package=starter)
+
+    from .consent import (
+        PURPOSE_SIGNUP,
+        TERMS_VERSION,
+        PRIVACY_VERSION,
+        record_consent,
+    )
+    record_consent(
+        request,
+        purpose=PURPOSE_SIGNUP,
+        granted=True,
+        user=user,
+        tenant=tenant,
+        subject_name=' '.join(p for p in [first_name, last_name] if p).strip() or company_name,
+        subject_email=email,
+        subject_phone=phone,
+        privacy_version=PRIVACY_VERSION,
+        terms_version=TERMS_VERSION,
+        evidence='accepted_privacy+accepted_terms',
+        related_object_type='tenant',
+        related_object_id=str(tenant.pk),
+        extra={'package_id': package_id, 'company_name': company_name},
+    )
 
     return JsonResponse({
         'ok': True,
@@ -381,10 +423,26 @@ def register_trial_view(request):
 @require_GET
 def google_oauth_callback_view(request):
     """Landing page after Google OAuth redirect — reads token from URL hash and POSTs to register_google."""
-    redirect_uri = getattr(settings, 'GOOGLE_REDIRECT_URI', '') or request.build_absolute_uri('/register/google/callback/')
-    return render(request, 'accounting/google_oauth_callback.html', {
-        'google_redirect_uri': redirect_uri,
-    })
+    from .google_oauth import google_console_checklist
+    from .models import AppSetting
+
+    ctx = google_console_checklist(request)
+    app = AppSetting.get_singleton()
+    ctx['app_title'] = getattr(app, 'app_title', None) or 'Biz-Flow'
+    return render(request, 'accounting/google_oauth_callback.html', ctx)
+
+
+@require_GET
+def google_oauth_setup_view(request):
+    """Public checklist for Google Cloud Console redirect_uri setup."""
+    from .google_oauth import google_console_checklist
+    from .models import AppSetting
+
+    ctx = google_console_checklist(request)
+    app = AppSetting.get_singleton()
+    ctx['app_title'] = getattr(app, 'app_title', None) or 'Biz-Flow'
+    ctx['force_setup'] = True
+    return render(request, 'accounting/google_oauth_callback.html', ctx)
 
 
 @csrf_exempt
@@ -396,6 +454,14 @@ def register_google_view(request):
     - GIS redirect mode: Google POSTs `credential` (ID token) to this URL (no CSRF)
     - AJAX popup/token mode: `credential` or `access_token` + X-Requested-With
     """
+    from .security_utils import action_is_rate_limited, record_action
+
+    if action_is_rate_limited(request, 'register_google'):
+        return _google_response(
+            request, ok=False, error='ลองหลายครั้งเกินไป กรุณารอสักครู่', status=429,
+        )
+    record_action(request, 'register_google')
+
     if request.user.is_authenticated:
         profile = getattr(request.user, 'profile', None)
         tenant = getattr(profile, 'tenant', None) if profile else None

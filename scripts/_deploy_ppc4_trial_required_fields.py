@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
 """Upload start-trial required-field changes to cloud ppc4."""
 from __future__ import annotations
 
@@ -7,7 +11,7 @@ from scp import SCPClient
 
 HOST = '178.128.92.242'
 USER = 'root'
-PASSWORD = 'pS@0922648640Sp'
+PASSWORD = _ssh_password()
 REMOTE = '/var/www/ppc4'
 SERVICE = 'gunicorn-ppc4_1.service'
 

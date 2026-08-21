@@ -859,7 +859,10 @@ def export_monthly_vat_excel(report):
     ws.append(['สรุป', 'ยอดก่อนภาษี', 'VAT', 'ยอดรวม'])
     ws.append(['ภาษีขาย', float(report['sales_taxable_total']), float(report['sales_vat_total']), float(report['sales_total'])])
     ws.append(['ภาษีซื้อ', float(report['purchase_taxable_total']), float(report['purchase_vat_total']), float(report['purchase_total'])])
-    ws.append(['VAT สุทธิที่ต้องชำระ/(ขอคืน)', '', float(report['net_vat_payable']), ''])
+    ws.append(['VAT สุทธิ (ขาย-ซื้อ)', '', float(report['net_vat_payable']), ''])
+    ws.append(['ภาษีที่ชำระเกินยกมา', '', float(report.get('vat_excess_brought_forward') or 0), ''])
+    ws.append(['ยอดที่ต้องชำระใหม่', '', float(report.get('vat_amount_to_pay') or 0), ''])
+    ws.append(['ภาษีที่ชำระเกินยกไป', '', float(report.get('vat_excess_carry_forward') or 0), ''])
     ws.append([])
 
     def append_section(title, rows):
@@ -945,7 +948,7 @@ RD_PREP_SUMMARY_HEADERS = [
     'ปีพ.ศ.',
     'ยอดขายในเดือนนี้',
     'ยอดขายที่เสียภาษีในอัตราร้อยละ 0',
-    'ยอดขายที่ได้รับยกเว้น',
+    'ภาษีชำระเกินยกมา',
     'ยอดขายที่ต้องเสียภาษี',
     'ภาษีขายเดือนนี้',
     'ยอดซื้อ',
@@ -961,11 +964,14 @@ RD_PREP_README = """คำแนะนำการนำเข้า RD Prep ส
 ================================================
 
 ไฟล์หลัก: vat_summary_rd_prep.txt
-- คอลัมน์ตรงแบบ ภ.พ.30 ข้อ 1-9 (ยอดขายในเดือนนี้, ภาษีขายเดือนนี้, ยอดซื้อ, ฯลฯ)
+- ตามคู่มือ: นำภาษีชำระเกินยกมา มา map ที่ข้อ 3
+- ข้อ 4 = ข้อ 1 − ข้อ 2 − ข้อ 3
+- ข้อ 8/9 = |ภาษีขาย − ภาษีซื้อ|
 - ตั้งค่า: ตัวคั่น | , เปิด "บรรทัดแรกชื่อคอลัมน์"
 - สำนักงานใหญ่: สาขาที่ = 00000
 
 ก่อนดาวน์โหลด: ตั้งเลขประจำตัวผู้เสียภาษี 13 หลักในเมนูตั้งค่าบริษัท
+และตรวจยอดภาษีชำระเกินยกมาในรายงานภาษีซื้อ-ขาย
 
 ไฟล์เสริม (ใบแนบรายการ):
 - rdprep_sales_vat_*.txt
@@ -1037,18 +1043,37 @@ def _build_rd_prep_vat_records(report, report_type):
 
 
 def _rd_prep_summary_amounts(report):
-    net_vat = report['net_vat_payable']
-    if net_vat >= Decimal('0'):
-        return net_vat, Decimal('0.00'), net_vat
-    return Decimal('0.00'), abs(net_vat), Decimal('0.00')
+    """
+    ข้อ 8 = ภาษีต้องชำระ, ข้อ 9 = ภาษีชำระเกิน, ยอดชำระจริง = ข้อ 8 (หรือ 0)
+    ต้องเท่ากับ |ภาษีขาย − ภาษีซื้อ| — ไม่หักภาษีชำระเกินยกมาในไฟล์นี้
+    """
+    zero = Decimal('0.00')
+    sales_vat = Decimal(str(report.get('sales_vat_total') or 0)).quantize(Decimal('0.01'))
+    purchase_vat = Decimal(str(report.get('purchase_vat_total') or 0)).quantize(Decimal('0.01'))
+    net = (sales_vat - purchase_vat).quantize(Decimal('0.01'))
+    if net >= zero:
+        return net, zero, net
+    return zero, abs(net), zero
 
 
 def export_rd_prep_vat_summary_txt(report, company_setting=None, entry_type='1'):
     tax_id_raw = getattr(company_setting, 'tax_id', '') if company_setting else ''
     tax_id, branch = _split_tax_id_and_branch(tax_id_raw)
     period_start = report['tax_period_start']
-    sales_base = report['sales_taxable_total']
     zero = Decimal('0.00')
+    # ตามคู่มือ RD Prep: ภาษีชำระเกินยกมา → ข้อ 3, ข้อ 4 = ข้อ1 − ข้อ2 − ข้อ3
+    sales_this_month = Decimal(str(report.get('sales_taxable_total') or 0)).quantize(Decimal('0.01'))
+    sales_zero_rated = zero  # ข้อ 2
+    excess_bf = Decimal(str(report.get('vat_excess_brought_forward') or 0)).quantize(Decimal('0.01'))
+    if excess_bf < zero:
+        excess_bf = zero
+    taxable_sales = (sales_this_month - sales_zero_rated - excess_bf).quantize(Decimal('0.01'))  # ข้อ 4
+    if taxable_sales < zero:
+        taxable_sales = zero
+
+    purchase_base = Decimal(str(report.get('purchase_taxable_total') or 0)).quantize(Decimal('0.01'))
+    sales_vat = Decimal(str(report.get('sales_vat_total') or 0)).quantize(Decimal('0.01'))
+    purchase_vat = Decimal(str(report.get('purchase_vat_total') or 0)).quantize(Decimal('0.01'))
     vat_payable, vat_excess, actual_payment = _rd_prep_summary_amounts(report)
     record = [
         str(entry_type),
@@ -1056,13 +1081,13 @@ def export_rd_prep_vat_summary_txt(report, company_setting=None, entry_type='1')
         branch,
         f'{period_start.month:02d}',
         str(period_start.year + 543),
-        _format_rd_prep_money(sales_base),
-        _format_rd_prep_money(zero),
-        _format_rd_prep_money(zero),
-        _format_rd_prep_money(sales_base),
-        _format_rd_prep_money(report['sales_vat_total']),
-        _format_rd_prep_money(report['purchase_taxable_total']),
-        _format_rd_prep_money(report['purchase_vat_total']),
+        _format_rd_prep_money(sales_this_month),
+        _format_rd_prep_money(sales_zero_rated),
+        _format_rd_prep_money(excess_bf),
+        _format_rd_prep_money(taxable_sales),
+        _format_rd_prep_money(sales_vat),
+        _format_rd_prep_money(purchase_base),
+        _format_rd_prep_money(purchase_vat),
         _format_rd_prep_money(vat_payable),
         _format_rd_prep_money(vat_excess),
         _format_rd_prep_money(zero),

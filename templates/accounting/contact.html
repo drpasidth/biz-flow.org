@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ติดต่อเรา — {{ company_name|default:app.app_title }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand-deep: #115e59;
+            --ink: #0f1f2e;
+            --ink-soft: #4a5d6e;
+            --surface: #fff;
+            --mist: #f0fdfa;
+            --line: rgba(15, 31, 46, 0.08);
+            --danger: #b91c1c;
+            --ok: #047857;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Prompt', sans-serif; color: var(--ink); background: var(--mist); line-height: 1.6; }
+        a { color: var(--brand-deep); }
+        .wrap { width: min(720px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
+        .card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.5rem; }
+        h1 { font-size: 1.45rem; margin-bottom: 0.35rem; }
+        .sub { color: var(--ink-soft); font-size: 0.92rem; margin-bottom: 1.25rem; }
+        label { display: block; font-size: 0.85rem; font-weight: 500; margin: 0.75rem 0 0.3rem; }
+        input, textarea {
+            width: 100%; padding: 0.65rem 0.75rem; border: 1px solid var(--line);
+            border-radius: 0.5rem; font: inherit;
+        }
+        textarea { min-height: 120px; resize: vertical; }
+        .btn {
+            margin-top: 1rem; background: var(--brand-deep); color: #fff; border: 0;
+            border-radius: 0.55rem; padding: 0.7rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer;
+        }
+        .hp { position: absolute; left: -9999px; opacity: 0; height: 0; width: 0; }
+        .msg { padding: 0.7rem 0.85rem; border-radius: 0.5rem; margin-bottom: 0.85rem; font-size: 0.9rem; }
+        .msg.ok { background: #ecfdf5; color: var(--ok); }
+        .msg.err { background: #fef2f2; color: var(--danger); }
+        .channels { margin-top: 1.25rem; font-size: 0.92rem; }
+        .channels li { margin: 0.35rem 0; }
+        .top { margin-bottom: 1rem; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top"><a href="{% url 'home' %}">← กลับหน้าแรก</a></div>
+    <div class="card">
+        <h1>ติดต่อเรา</h1>
+        <p class="sub">สอบถามทั่วไป หรือยื่นคำขอเกี่ยวกับข้อมูลส่วนบุคคล (PDPA)</p>
+
+        {% if messages %}
+        {% for message in messages %}
+        <div class="msg {% if message.tags == 'success' %}ok{% else %}err{% endif %}">{{ message }}</div>
+        {% endfor %}
+        {% endif %}
+
+        <form method="post" action="{% url 'contact' %}">
+            {% csrf_token %}
+            <div class="hp" aria-hidden="true">
+                <label>Company website<input type="text" name="company_website" tabindex="-1" autocomplete="off"></label>
+            </div>
+            <label for="name">ชื่อ *</label>
+            <input id="name" name="name" required value="{{ form.name }}">
+            <label for="email">อีเมล *</label>
+            <input id="email" type="email" name="email" required value="{{ form.email }}">
+            <label for="phone">โทรศัพท์</label>
+            <input id="phone" name="phone" value="{{ form.phone }}">
+            <label for="subject">หัวข้อ</label>
+            <input id="subject" name="subject" value="{{ form.subject }}" placeholder="เช่น คำขอ PDPA / สอบถามแพ็กเกจ">
+            <label for="message">ข้อความ *</label>
+            <textarea id="message" name="message" required>{{ form.message }}</textarea>
+            <button class="btn" type="submit">ส่งข้อความ</button>
+        </form>
+
+        <ul class="channels">
+            {% if contact_email %}<li>อีเมล: <a href="{{ contact_email_href }}">{{ contact_email }}</a></li>{% endif %}
+            {% if contact_phone %}<li>โทร: {% if contact_phone_href %}<a href="{{ contact_phone_href }}">{{ contact_phone }}</a>{% else %}{{ contact_phone }}{% endif %}</li>{% endif %}
+            {% if contact_line %}<li>LINE: {% if contact_line_url %}<a href="{{ contact_line_url }}" target="_blank" rel="noopener">{{ contact_line }}</a>{% else %}{{ contact_line }}{% endif %}</li>{% endif %}
+            <li><a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว (PDPA)</a></li>
+        </ul>
+    </div>
+</div>
+</body>
+</html>

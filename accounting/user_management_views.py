@@ -120,7 +120,6 @@ def user_management_view(request):
                     user=user,
                     tenant=tenant,
                     role=role,
-                    login_password=password,
                 )
                 if role != 'tenant_admin':
                     has_perm_input = any(
@@ -169,7 +168,9 @@ def user_management_view(request):
                     messages.error(request, ' '.join(exc.messages))
                     return tenant_redirect(request, 'accounting:user_management')
                 user.set_password(new_password)
-                profile.login_password = new_password
+                # Do not store plaintext copies of passwords.
+                if profile.login_password:
+                    profile.login_password = ''
             user.save()
 
             profile.role = role

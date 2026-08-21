@@ -7,6 +7,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Sum
 
+from .secret_crypto import EncryptedCharField
+
 
 VAT_RATE = Decimal('0.07')
 ACCOUNT_TYPES = [
@@ -166,8 +168,8 @@ class AppSetting(models.Model):
         max_length=255, blank=True, default='',
         verbose_name='SMTP Username / Email (ระบบ)',
     )
-    smtp_password = models.CharField(
-        max_length=255, blank=True, default='',
+    smtp_password = EncryptedCharField(
+        max_length=512, blank=True, default='',
         verbose_name='SMTP App Password (ระบบ)',
     )
     smtp_from_email = models.EmailField(
@@ -472,6 +474,13 @@ class Customer(models.Model):
         verbose_name='Account Type',
     )
     credit_days = models.PositiveIntegerField(default=30)
+    pdpa_erased_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='ลบ/ปกปิดตาม PDPA เมื่อ',
+    )
+    pdpa_retained_for_tax = models.BooleanField(
+        default=False,
+        verbose_name='คงข้อมูลระบุตัวตนเพื่อเอกสารภาษี',
+    )
 
     class Meta:
         ordering = ['name']
@@ -511,6 +520,13 @@ class Supplier(models.Model):
         verbose_name='Account Type',
     )
     credit_days = models.PositiveIntegerField(default=30)
+    pdpa_erased_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='ลบ/ปกปิดตาม PDPA เมื่อ',
+    )
+    pdpa_retained_for_tax = models.BooleanField(
+        default=False,
+        verbose_name='คงข้อมูลระบุตัวตนเพื่อเอกสารภาษี',
+    )
 
     class Meta:
         ordering = ['name']
@@ -1473,7 +1489,7 @@ class PackageApplicant(models.Model):
     )
     login_password = models.CharField(
         max_length=128, blank=True, default='',
-        verbose_name='รหัสผ่านตอนสมัคร (สำหรับติดตามโดยแอดมิน)',
+        verbose_name='รหัสผ่าน (เลิกใช้ — อย่าเก็บ plaintext)',
     )
     note = models.TextField(blank=True, default='')
     package_name = models.CharField(max_length=100, blank=True, default='')
@@ -1829,6 +1845,24 @@ class TaxMonthClose(models.Model):
     sales_vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     purchase_vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     net_vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    # ภ.พ.30: ภาษีชำระเกินยกมา → หักจากภาษีต้องชำระ → ยอดชำระใหม่ / ยกไปเดือนถัดไป
+    vat_excess_brought_forward = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ภาษีที่ชำระเกินยกมา',
+    )
+    vat_excess_bf_manual = models.BooleanField(
+        default=False,
+        verbose_name='ระบุภาษีชำระเกินยกมาเอง',
+        help_text='True = ใช้ยอดที่ผู้ใช้กรอก, False = ดึงจากยอดยกไปของเดือนก่อน',
+    )
+    vat_excess_carry_forward = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ภาษีที่ชำระเกินยกไป',
+    )
+    vat_amount_to_pay = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ยอดภาษีที่ต้องชำระ (หลังหักยกมา)',
+    )
 
     wht_pnd1 = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     wht_pnd1k = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
@@ -1909,8 +1943,8 @@ class UserProfile(models.Model):
         max_length=128,
         blank=True,
         default='',
-        verbose_name='รหัสผ่าน (สำเนาสำหรับ Tenant Admin)',
-        help_text='เก็บเพื่อให้ Tenant Admin ดู/แจกจ่ายได้ — อัปเดตเมื่อสร้างหรือเปลี่ยนรหัสผ่าน',
+        verbose_name='รหัสผ่าน (เลิกใช้ — อย่าเก็บ plaintext)',
+        help_text='เลิกใช้งานแล้ว: ห้ามเก็บรหัสผ่านแบบอ่านได้ ใช้เฉพาะ Django auth password',
     )
 
     class Meta:
@@ -1930,6 +1964,28 @@ class UserProfile(models.Model):
     @property
     def is_tenant_admin(self):
         return self.role == 'tenant_admin'
+
+
+class UserTwoFactor(models.Model):
+    """TOTP 2FA for staff/superuser accounts."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='two_factor',
+    )
+    secret = EncryptedCharField(max_length=255, blank=True, default='')
+    is_enabled = models.BooleanField(default=False)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Two-Factor Auth'
+        verbose_name_plural = 'Two-Factor Auth'
+
+    def __str__(self):
+        state = 'on' if self.is_enabled else 'off'
+        return f'{self.user.username} 2FA ({state})'
 
 
 class UserFeaturePermission(models.Model):
@@ -2050,10 +2106,10 @@ class CompanySetting(models.Model):
         verbose_name='SMTP Username / Email',
         help_text='ปกติเป็นอีเมล Gmail ที่ใช้ส่ง',
     )
-    smtp_password = models.CharField(
-        max_length=255, blank=True, default='',
+    smtp_password = EncryptedCharField(
+        max_length=512, blank=True, default='',
         verbose_name='SMTP App Password',
-        help_text='App Password จาก Google Account (ไม่ใช่รหัสผ่านปกติ)',
+        help_text='App Password จาก Google Account (ไม่ใช่รหัสผ่านปกติ) — เก็บแบบเข้ารหัส',
     )
     smtp_from_email = models.EmailField(
         max_length=255, blank=True, default='',
@@ -3271,6 +3327,13 @@ class Employee(models.Model):
         verbose_name='หักประกันสังคม',
         help_text='ยกเลิกเมื่อเป็นผู้บริหารหรือผู้ที่ไม่ต้องหักประกันสังคม',
     )
+    pdpa_erased_at = models.DateTimeField(
+        null=True, blank=True, verbose_name='ลบ/ปกปิดตาม PDPA เมื่อ',
+    )
+    pdpa_retained_for_tax = models.BooleanField(
+        default=False,
+        verbose_name='คงข้อมูลระบุตัวตนเพื่อเอกสารภาษี',
+    )
 
     class Meta:
         ordering = ['emp_no']
@@ -3962,4 +4025,63 @@ class AiOcrSavedDocument(models.Model):
         ct = (self.content_type or '').lower()
         name = (self.original_name or '').lower()
         return ct.startswith('image/') or name.endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif'))
+
+
+class ConsentRecord(models.Model):
+    """Immutable PDPA consent audit trail (signup / checkout / OCR / payments)."""
+    PURPOSE_SIGNUP = 'signup'
+    PURPOSE_CHECKOUT = 'checkout'
+    PURPOSE_OCR = 'ocr'
+    PURPOSE_PACKAGE_PAYMENT = 'package_payment'
+    PURPOSE_DSAR_EXPORT = 'dsar_export'
+    PURPOSE_DSAR_ERASE = 'dsar_erase'
+    PURPOSE_CHOICES = [
+        (PURPOSE_SIGNUP, 'สมัครใช้งาน'),
+        (PURPOSE_CHECKOUT, 'Checkout ร้านค้าออนไลน์'),
+        (PURPOSE_OCR, 'AI-OCR ประมวลผลเอกสาร'),
+        (PURPOSE_PACKAGE_PAYMENT, 'ชำระ/ต่ออายุแพ็กเกจ'),
+        (PURPOSE_DSAR_EXPORT, 'สิทธิเจ้าของข้อมูล — ส่งออก'),
+        (PURPOSE_DSAR_ERASE, 'สิทธิเจ้าของข้อมูล — ลบ/ปกปิด'),
+    ]
+
+    purpose = models.CharField(max_length=40, choices=PURPOSE_CHOICES, db_index=True)
+    granted = models.BooleanField(default=True)
+    privacy_version = models.CharField(max_length=20, blank=True, default='')
+    terms_version = models.CharField(max_length=20, blank=True, default='')
+    subject_name = models.CharField(max_length=255, blank=True, default='')
+    subject_email = models.EmailField(blank=True, default='')
+    subject_phone = models.CharField(max_length=40, blank=True, default='')
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='consent_records',
+    )
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='consent_records',
+    )
+    ip_address = models.CharField(max_length=64, blank=True, default='')
+    user_agent = models.CharField(max_length=500, blank=True, default='')
+    evidence = models.CharField(
+        max_length=255, blank=True, default='',
+        help_text='เช่น accepted_privacy+accepted_terms / checkbox_ocr',
+    )
+    source_path = models.CharField(max_length=255, blank=True, default='')
+    related_object_type = models.CharField(max_length=60, blank=True, default='')
+    related_object_id = models.CharField(max_length=60, blank=True, default='')
+    meta = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'บันทึกความยินยอม (PDPA)'
+        verbose_name_plural = 'บันทึกความยินยอม (PDPA)'
+        indexes = [
+            models.Index(fields=['purpose', '-created_at']),
+            models.Index(fields=['subject_email', 'purpose']),
+        ]
+
+    def __str__(self):
+        flag = 'ยอมรับ' if self.granted else 'ปฏิเสธ'
+        who = self.subject_email or self.subject_name or (self.user_id and f'user#{self.user_id}') or 'anon'
+        return f'{self.get_purpose_display()} · {flag} · {who}'
 

@@ -15,8 +15,9 @@
             <a href="{% url 'package_applicants' %}" class="btn btn-outline-warning">รายการผู้สมัครใช้งาน</a>
             <a href="{% url 'package_payments_admin' %}" class="btn btn-outline-success">อนุมัติชำระแพ็กเกจ</a>
             <a href="{% url 'contact_messages_admin' %}" class="btn btn-outline-info">ข้อความสอบถาม/แจ้งปัญหา</a>
+            <a href="{% url 'two_factor_setup' %}" class="btn btn-outline-dark">2FA</a>
             <a href="{% url 'home' %}" class="btn btn-outline-secondary">หน้าแรก</a>
-            <a href="/admin/" class="btn btn-outline-secondary">Django Admin</a>
+            <a href="/{{ admin_url_path }}" class="btn btn-outline-secondary">Django Admin</a>
         </div>
     </div>
 

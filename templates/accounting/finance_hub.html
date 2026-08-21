@@ -33,7 +33,12 @@
             <div class="border rounded p-3 bg-light h-100">
                 <div class="text-muted small">ภาษีมูลค่าเพิ่ม (ภ.พ.30)</div>
                 <div class="fs-6 fw-bold">ขาย {{ vat_report.sales_vat_total|currency }} / ซื้อ {{ vat_report.purchase_vat_total|currency }}</div>
-                <div class="small text-muted">VAT สุทธิ {{ vat_report.net_vat_payable|currency }}</div>
+                <div class="small text-muted">
+                    ต้องชำระ {{ vat_report.vat_amount_to_pay|currency }}
+                    {% if vat_report.vat_excess_brought_forward %}
+                    · ยกมา {{ vat_report.vat_excess_brought_forward|currency }}
+                    {% endif %}
+                </div>
             </div>
         </div>
         <div class="col-md-4">

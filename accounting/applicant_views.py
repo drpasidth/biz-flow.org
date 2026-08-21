@@ -19,13 +19,14 @@ def _require_superuser(request):
 
 
 def _apply_login_password(applicant, raw_password, *, changed_by=None):
-    """Store plaintext for CRM and update Django auth password when user exists."""
+    """Update Django auth password only — never persist plaintext credentials."""
     password = (raw_password or '').strip()
     if not password:
         return False
-    applicant.login_password = password
     if not applicant.login_username and applicant.user_id:
         applicant.login_username = applicant.user.username
+    # Clear any previously stored plaintext copy.
+    applicant.login_password = ''
     applicant.save(update_fields=['login_password', 'login_username', 'updated_at'])
     if applicant.user_id:
         user = applicant.user
@@ -35,7 +36,7 @@ def _apply_login_password(applicant, raw_password, *, changed_by=None):
         applicant,
         PackageApplicantEvent.EVENT_NOTE,
         title='ตั้ง/อัปเดตรหัสผ่านโดยแอดมิน',
-        detail='บันทึกรหัสผ่านสำหรับติดตาม และอัปเดตรหัสผ่านล็อกอินในระบบแล้ว',
+        detail='อัปเดตรหัสผ่านล็อกอินในระบบแล้ว (ไม่เก็บรหัสผ่านแบบ plaintext)',
         created_by=changed_by,
     )
     return True

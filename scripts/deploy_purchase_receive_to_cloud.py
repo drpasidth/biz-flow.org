@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
 """Deploy accounting_2-pos changes to cloud ecommerce."""
 from pathlib import Path
 
@@ -7,7 +11,7 @@ from scp import SCPClient
 
 HOST = '178.128.92.242'
 USER = 'root'
-PASSWORD = 'pS@0922648640Sp'
+PASSWORD = _ssh_password()
 REMOTE = '/var/www/accounting_ecommerce'
 LOCAL = Path(r'e:\accounting_2-pos')
 SERVICE = 'gunicorn-accounting_ecommerce.service'
@@ -83,7 +87,7 @@ FILES = [
     'templates/accounting/package_quotation_preview.html',
     'templates/accounting/package_payment.html',
     'templates/accounting/purchase_orders.html',
-    'config/settings.py',
+    # Never deploy config/settings.py — cloud has no .env; local settings hard-require DJANGO_SECRET_KEY.
     'accounting/middleware.py',
     'accounting/package_renewal_views.py',
     'accounting/package_payment_views.py',

@@ -71,6 +71,24 @@
 </div>
 
 {% if user.is_superuser or is_tenant_admin %}
+<div class="card panel mb-4 border-info">
+    <div class="card-header d-flex align-items-center gap-2">
+        <span style="font-size:1.2rem;">🛡️</span>
+        <strong>สิทธิเจ้าของข้อมูล (PDPA)</strong>
+    </div>
+    <div class="card-body">
+        <p class="mb-2 small text-muted">
+            ส่งออกหรือลบ/ปกปิดข้อมูลส่วนบุคคลของลูกค้า ผู้ขาย พนักงาน คำสั่งซื้อออนไลน์
+            — เอกสารภาษียังเก็บตามกฎหมาย
+        </p>
+        <a href="{% tenant_url 'accounting:dsar_rights' %}" class="btn btn-outline-primary">
+            เปิดเครื่องมือ PDPA
+        </a>
+    </div>
+</div>
+{% endif %}
+
+{% if user.is_superuser or is_tenant_admin %}
 <div class="card panel mb-4 border-warning">
     <div class="card-header d-flex align-items-center gap-2">
         <span style="font-size:1.2rem;">🗄️</span>

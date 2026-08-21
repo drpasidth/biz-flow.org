@@ -1,9 +1,13 @@
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
 import paramiko
 from pathlib import Path
 
 host = '178.128.92.242'
 user = 'root'
-password = 'pS@0922648640Sp'
+password=_ssh_password()
 remote_root = '/var/www/accounting_3'
 local_root = Path(r'E:/accounting_2')
 

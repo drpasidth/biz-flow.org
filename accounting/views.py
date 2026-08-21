@@ -985,6 +985,7 @@ def home_view(request):
                 dashboard_url = f'/{profile.tenant.slug}/'
 
     from .contact_views import _contact_context
+    from .google_oauth import resolve_google_redirect_uri
     from .models import Package, AppSetting
     from .permissions import attach_public_feature_lines, build_package_compare_matrix
     from django.conf import settings as dj_settings
@@ -998,15 +999,19 @@ def home_view(request):
     except Exception:
         pass
 
-    return render(request, 'accounting/home.html', {
+    response = render(request, 'accounting/home.html', {
         'dashboard_url': dashboard_url,
         'packages': packages,
         'google_client_id': getattr(dj_settings, 'GOOGLE_CLIENT_ID', '') or '',
-        'google_redirect_uri': getattr(dj_settings, 'GOOGLE_REDIRECT_URI', '') or request.build_absolute_uri('/register/google/callback/'),
+        'google_redirect_uri': resolve_google_redirect_uri(request),
         'rd_software_notice': rd_software_notice,
         **_contact_context(app_setting),
         **compare,
     })
+    # Avoid stale consent/terms scroll-lock JS being served from browser/CDN cache
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response['Pragma'] = 'no-cache'
+    return response
 
 
 def _safe_login_next(request):
@@ -1033,6 +1038,19 @@ def session_keep_alive_view(request):
 
 def login_view(request):
     """Login page with username and password authentication"""
+    from .security_utils import (
+        clear_login_failures,
+        login_is_rate_limited,
+        record_login_failure,
+        user_has_2fa_enabled,
+        user_requires_2fa,
+    )
+    from .two_factor_views import (
+        PRE_2FA_BACKEND_KEY,
+        PRE_2FA_NEXT_KEY,
+        PRE_2FA_USER_KEY,
+    )
+
     next_url = _safe_login_next(request)
     if request.user.is_authenticated:
         if next_url:
@@ -1044,10 +1062,26 @@ def login_view(request):
         if profile and profile.tenant and profile.tenant.is_active:
             return redirect(f'/{profile.tenant.slug}/')
     if request.method == 'POST':
-        username = request.POST.get('username')
+        username = (request.POST.get('username') or '').strip()
         password = request.POST.get('password')
+        if login_is_rate_limited(request, username):
+            messages.error(
+                request,
+                'พยายามเข้าสู่ระบบผิดหลายครั้ง กรุณารอ 15 นาทีแล้วลองใหม่',
+            )
+            return render(request, 'accounting/login.html')
         user = authenticate(request, username=username, password=password)
         if user is not None:
+            clear_login_failures(request, username)
+            # Superuser/staff with 2FA: hold session until TOTP verified
+            if user_has_2fa_enabled(user):
+                request.session[PRE_2FA_USER_KEY] = user.pk
+                request.session[PRE_2FA_BACKEND_KEY] = getattr(
+                    user, 'backend', 'django.contrib.auth.backends.ModelBackend',
+                )
+                request.session[PRE_2FA_NEXT_KEY] = next_url or ''
+                return redirect('login_2fa')
+
             auth_login(request, user)
             request.session.set_expiry(int(getattr(settings, 'SESSION_IDLE_SECONDS', 15 * 60)))
             # RD89 ข้อ 14: บันทึกการใช้รหัสผ่าน / การเข้าใช้งาน
@@ -1069,14 +1103,19 @@ def login_view(request):
                     )
             except Exception:
                 pass
+
+            if user_requires_2fa(user) and not user_has_2fa_enabled(user):
+                from .services import ensure_superusers_are_tenant_admins
+                ensure_superusers_are_tenant_admins()
+                messages.warning(request, 'กรุณาเปิดใช้งาน 2FA สำหรับบัญชีสิทธิสูง')
+                return redirect('two_factor_setup')
+
             if next_url:
                 return redirect(next_url)
-            # If superuser, redirect to tenant management page
             if user.is_superuser:
                 from .services import ensure_superusers_are_tenant_admins
                 ensure_superusers_are_tenant_admins()
                 return redirect('tenants')
-            # Get user's tenant from profile
             from .services import get_user_profile
             profile = get_user_profile(user)
             if profile and profile.tenant and profile.tenant.is_active:
@@ -1092,6 +1131,7 @@ def login_view(request):
             auth_logout(request)
             return redirect('login')
         else:
+            record_login_failure(request, username)
             messages.error(request, 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง')
     return render(request, 'accounting/login.html')
 
@@ -1879,6 +1919,68 @@ def parse_monthly_vat_period_range(month_from=None, month_to=None):
     return start_a, end_b, val_a, val_b, label, value_key
 
 
+def _vat_report_voided_doc_journal_ids(tenant, start_date, end_date):
+    """
+    Journal IDs for voided purchases/invoices still dated in this VAT period.
+
+    Cancel clears the document→journal FK, so those posted lines would otherwise
+    reappear in the orphan-journal fallback of build_monthly_vat_report.
+    """
+    ids = set()
+    period_journals = Journal.objects.filter(
+        tenant=tenant,
+        is_posted=True,
+        jdate__gte=start_date,
+        jdate__lt=end_date,
+    )
+
+    voided_pur_nos = list(
+        Purchase.objects.filter(tenant=tenant, status='voided').values_list('pur_no', flat=True)
+    )
+    if voided_pur_nos:
+        pur_ref_ids = [str(n) for n in voided_pur_nos]
+        purchase_jids = set(
+            period_journals.filter(ref_type='purchase', ref_id__in=pur_ref_ids).values_list('id', flat=True)
+        )
+        ids |= purchase_jids
+        voided_pay_nos = list(
+            Payment.objects.filter(tenant=tenant, purchase__status='voided')
+            .exclude(pay_no='')
+            .values_list('pay_no', flat=True)
+        )
+        if voided_pay_nos:
+            ids |= set(
+                period_journals.filter(
+                    ref_type='payment',
+                    ref_id__in=[str(n) for n in voided_pay_nos],
+                ).values_list('id', flat=True)
+            )
+
+    voided_inv_nos = list(
+        Invoice.objects.filter(tenant=tenant, status='voided').values_list('inv_no', flat=True)
+    )
+    if voided_inv_nos:
+        inv_ref_ids = [str(n) for n in voided_inv_nos]
+        ids |= set(
+            period_journals.filter(ref_type__in=['invoice', 'sale'], ref_id__in=inv_ref_ids).values_list(
+                'id', flat=True
+            )
+        )
+        ids |= set(
+            period_journals.filter(ref_type='cogs', ref_id__in=inv_ref_ids).values_list('id', flat=True)
+        )
+
+    if ids:
+        ids |= set(
+            Journal.objects.filter(
+                tenant=tenant,
+                ref_type='reverse_entry',
+                ref_id__in=[str(i) for i in ids],
+            ).values_list('id', flat=True)
+        )
+    return ids
+
+
 def build_monthly_vat_report(tenant, month_value=None):
     from .tax_compliance import party_branch_code
 
@@ -1997,6 +2099,10 @@ def build_monthly_vat_report(tenant, month_value=None):
     purchase_journal_ids |= pv_journal_ids
 
     linked_journal_ids = invoice_journal_ids | purchase_journal_ids
+    # Cancel clears document.journal FK then posts a reverse entry. Voided docs are
+    # already excluded above, but their original VAT lines would reappear via the
+    # orphan journal fallback — suppress those journals (and their reverses).
+    linked_journal_ids |= _vat_report_voided_doc_journal_ids(tenant, start_date, end_date)
     tax_lines_qs = (
         JournalLine.objects
         .filter(
@@ -2006,6 +2112,7 @@ def build_monthly_vat_report(tenant, month_value=None):
             journal__jdate__lt=end_date,
         )
         .exclude(journal_id__in=linked_journal_ids)
+        .exclude(journal__ref_type='reverse_entry')
         .select_related('journal', 'account')
         .order_by('journal__jdate', 'journal__entry_no', 'id')
     )
@@ -2065,6 +2172,11 @@ def build_monthly_vat_report(tenant, month_value=None):
     purchase_total = sum((row['total'] for row in purchase_rows), Decimal('0.00'))
     net_vat_payable = sales_vat_total - purchase_vat_total
 
+    from .tax_month_close import apply_and_persist_vat_settlement
+    settlement = apply_and_persist_vat_settlement(
+        tenant, start_date.year, start_date.month, sales_vat_total, purchase_vat_total,
+    )
+
     return {
         'tax_month_value': selected_month,
         'tax_month_label': start_date.strftime('%m/%Y'),
@@ -2079,7 +2191,15 @@ def build_monthly_vat_report(tenant, month_value=None):
         'purchase_vat_total': purchase_vat_total,
         'purchase_total': purchase_total,
         'net_vat_payable': net_vat_payable,
-        'net_vat_is_payable': net_vat_payable >= Decimal('0.00'),
+        'net_vat_is_payable': settlement['net_vat_is_payable'],
+        'vat_payable_before_bf': settlement['vat_payable_before_bf'],
+        'vat_excess_this_month': settlement['vat_excess_this_month'],
+        'vat_excess_brought_forward': settlement['vat_excess_brought_forward'],
+        'vat_credit_used': settlement['vat_credit_used'],
+        'vat_amount_to_pay': settlement['vat_amount_to_pay'],
+        'vat_excess_carry_forward': settlement['vat_excess_carry_forward'],
+        'vat_excess_bf_manual': settlement['vat_excess_bf_manual'],
+        'has_vat_excess': settlement['has_vat_excess'],
     }
 
 
@@ -2745,10 +2865,25 @@ def document_upload_view(request):
     if not request.user.is_superuser:
         return HttpResponse('Forbidden — superuser only', status=403)
 
+    allowed_ext = {'.pdf', '.doc', '.docx', '.xls', '.xlsx', '.png', '.jpg', '.jpeg', '.zip', '.txt'}
+    max_bytes = 20 * 1024 * 1024
+
     if request.method == 'POST':
         uploaded_file = request.FILES.get('document')
         if not uploaded_file:
             messages.error(request, 'กรุณาเลือกไฟล์เอกสาร')
+            return tenant_redirect(request, 'accounting:document_upload')
+
+        filename = get_valid_filename(Path(uploaded_file.name).name)
+        ext = Path(filename).suffix.lower()
+        if ext not in allowed_ext:
+            messages.error(
+                request,
+                f'ชนิดไฟล์ไม่ได้รับอนุญาต ({ext or "ไม่มีนามสกุล"}) — ใช้ได้: {", ".join(sorted(allowed_ext))}',
+            )
+            return tenant_redirect(request, 'accounting:document_upload')
+        if uploaded_file.size and uploaded_file.size > max_bytes:
+            messages.error(request, 'ไฟล์ใหญ่เกิน 20MB')
             return tenant_redirect(request, 'accounting:document_upload')
 
         try:
@@ -2757,7 +2892,6 @@ def document_upload_view(request):
             messages.error(request, str(exc))
             return tenant_redirect(request, 'accounting:document_upload')
 
-        filename = get_valid_filename(Path(uploaded_file.name).name)
         document_path = document_dir / filename
         with open(document_path, 'wb+') as destination:
             for chunk in uploaded_file.chunks():
@@ -7952,10 +8086,15 @@ def journal_attach_qr_view(request, journal_id):
         Journal, pk=journal_id, tenant=request.tenant, is_posted=True,
     )
     from io import BytesIO
+    from urllib.parse import quote
+    from .security_utils import make_journal_mobile_attach_token
+
+    token = make_journal_mobile_attach_token(tenant_id=request.tenant.pk, journal_id=journal.id)
     mobile_base_url = getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
     page_url = (
         f'{mobile_base_url}'
         f'{tenant_path(request, "accounting:journal_mobile_attach", journal.id)}'
+        f'?t={quote(token, safe="")}'
     )
     try:
         import qrcode
@@ -7970,12 +8109,35 @@ def journal_attach_qr_view(request, journal_id):
 
 
 def journal_mobile_attach_view(request, journal_id):
-    """หน้าถ่ายรูป/แนบไฟล์สำหรับมือถือ (เปิดจากการสแกน QR) — เพิ่มไฟล์เข้ารายการโดยตรง"""
+    """หน้าถ่ายรูป/แนบไฟล์สำหรับมือถือ (เปิดจากการสแกน QR) — ต้องมี signed token หรือเป็นสมาชิก tenant"""
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
     journal = get_object_or_404(Journal, pk=journal_id, tenant=tenant, is_posted=True)
-    post_url = tenant_path(request, 'accounting:journal_mobile_attach', journal.id)
+
+    from urllib.parse import quote
+    from .security_utils import (
+        make_journal_mobile_attach_token,
+        user_belongs_to_tenant,
+        verify_journal_mobile_attach_token,
+    )
+
+    token = (request.GET.get('t') or request.POST.get('t') or '').strip()
+    token_ok = verify_journal_mobile_attach_token(
+        token, tenant_id=tenant.pk, journal_id=journal.id,
+    )
+    member_ok = user_belongs_to_tenant(request.user, tenant)
+    if not token_ok and not member_ok:
+        return HttpResponseForbidden(
+            '<h1>403 Forbidden</h1><p>ลิงก์หมดอายุหรือไม่ถูกต้อง กรุณาสแกน QR ใหม่จากหน้าสมุดรายวัน</p>'
+        )
+
+    if not token:
+        token = make_journal_mobile_attach_token(tenant_id=tenant.pk, journal_id=journal.id)
+    post_url = (
+        f'{tenant_path(request, "accounting:journal_mobile_attach", journal.id)}'
+        f'?t={quote(token, safe="")}'
+    )
 
     saved_count = 0
     errors = []
@@ -12351,6 +12513,50 @@ def tax_reports_view(request):
         return HttpResponse('Tenant not found', status=404)
 
     can_edit_layout = _user_can_edit_vat_pdf_layout(request.user)
+    tax_month = (
+        request.POST.get('tax_month')
+        or request.GET.get('tax_month')
+        or date.today().strftime('%Y-%m')
+    )
+
+    if request.method == 'POST' and request.POST.get('action') == 'save_vat_excess_bf':
+        from .tax_month_close import save_vat_excess_brought_forward
+        raw = (request.POST.get('vat_excess_brought_forward') or '0').strip().replace(',', '')
+        try:
+            amount = Decimal(raw)
+        except (InvalidOperation, ValueError):
+            messages.error(request, 'กรุณากรอกยอดภาษีที่ชำระเกินยกมาเป็นตัวเลข')
+            return tenant_redirect_with_query(
+                request, 'accounting:tax_reports', {'tax_month': tax_month},
+            )
+        try:
+            year, month = [int(x) for x in tax_month.split('-')[:2]]
+        except (TypeError, ValueError):
+            year, month = date.today().year, date.today().month
+        save_vat_excess_brought_forward(
+            request.tenant, year, month, amount, manual=True,
+        )
+        messages.success(
+            request,
+            f'บันทึกภาษีที่ชำระเกินยกมา {amount:,.2f} บาท แล้ว — คำนวณยอดที่ต้องชำระใหม่แล้ว',
+        )
+        return tenant_redirect_with_query(
+            request, 'accounting:tax_reports', {'tax_month': tax_month},
+        )
+
+    if request.method == 'POST' and request.POST.get('action') == 'reset_vat_excess_bf':
+        from .tax_month_close import save_vat_excess_brought_forward
+        try:
+            year, month = [int(x) for x in tax_month.split('-')[:2]]
+        except (TypeError, ValueError):
+            year, month = date.today().year, date.today().month
+        save_vat_excess_brought_forward(
+            request.tenant, year, month, Decimal('0.00'), manual=False,
+        )
+        messages.success(request, 'ใช้ยอดภาษีชำระเกินยกมาจากเดือนก่อนอัตโนมัติแล้ว')
+        return tenant_redirect_with_query(
+            request, 'accounting:tax_reports', {'tax_month': tax_month},
+        )
 
     if request.method == 'POST' and request.POST.get('action') == 'save_vat_pdf_layout':
         if not can_edit_layout:
@@ -12379,7 +12585,7 @@ def tax_reports_view(request):
 
     context = {
         'section': 'tax_reports',
-        **build_monthly_vat_report(request.tenant, request.GET.get('tax_month')),
+        **build_monthly_vat_report(request.tenant, tax_month),
         'vat_layout_forms': build_vat_layout_forms() if can_edit_layout else [],
         'can_edit_vat_pdf_layout': can_edit_layout,
     }
@@ -13879,6 +14085,10 @@ def online_checkout_view(request):
         if not customer_address:
             messages.error(request, 'กรุณาระบุที่อยู่จัดส่ง')
             return tenant_redirect(request, 'accounting:online_checkout')
+        from .consent import PURPOSE_CHECKOUT, PRIVACY_VERSION, record_consent, request_accepted
+        if not request_accepted(request, 'accepted_privacy', 'consent_privacy'):
+            messages.error(request, 'กรุณายอมรับประกาศความเป็นส่วนตัวก่อนยืนยันคำสั่งซื้อ')
+            return tenant_redirect(request, 'accounting:online_checkout')
         order = OnlineOrder.objects.create(
             tenant=tenant,
             order_no=next_no('ONL', OnlineOrder, 'order_no', tenant),
@@ -13906,6 +14116,20 @@ def online_checkout_view(request):
                 unit_price=row['unit_price'],
                 amount=row['amount'],
             )
+        record_consent(
+            request,
+            purpose=PURPOSE_CHECKOUT,
+            granted=True,
+            tenant=tenant,
+            subject_name=customer_name,
+            subject_email=customer_email,
+            subject_phone=customer_phone,
+            privacy_version=PRIVACY_VERSION,
+            evidence='checkbox_checkout_privacy',
+            related_object_type='online_order',
+            related_object_id=str(order.pk),
+            extra={'order_no': order.order_no},
+        )
         _clear_online_cart(request)
         return tenant_redirect(request, 'accounting:online_payment', order_id=order.id)
     return render(request, 'accounting/online_checkout.html', _online_storefront_context(

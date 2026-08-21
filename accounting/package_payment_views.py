@@ -326,11 +326,20 @@ def package_payment_view(request, package_id):
                 return tenant_redirect(request, 'accounting:package_quotation_preview', package.id)
 
         elif action == 'upload_slip':
+            from .consent import (
+                PURPOSE_PACKAGE_PAYMENT,
+                PRIVACY_VERSION,
+                record_consent,
+                request_accepted,
+            )
             payer_errors = _validate_payer(payer_data)
             slip = request.FILES.get('slip')
             note = (request.POST.get('note') or '').strip()[:500]
             if payer_errors:
                 messages.error(request, 'กรุณากรอกข้อมูลผู้ชำระให้ครบก่อนอัปโหลดสลิป')
+            elif not request_accepted(request, 'accepted_privacy', 'consent_privacy'):
+                messages.error(request, 'กรุณายอมรับประกาศความเป็นส่วนตัวก่อนส่งสลิป')
+                payment.save()
             elif not slip:
                 messages.error(request, 'กรุณาอัปโหลดสลิปโอนเงิน')
                 payment.save()
@@ -355,6 +364,20 @@ def package_payment_view(request, package_id):
                     payment.save()
                     sync_payer_to_tenant_company(tenant, payment)
                     customer = upsert_platform_customer(payment)
+                    record_consent(
+                        request,
+                        purpose=PURPOSE_PACKAGE_PAYMENT,
+                        granted=True,
+                        user=request.user,
+                        tenant=tenant,
+                        subject_name=(payer_data.get('payer_contact_name') or payer_data.get('payer_company_name') or '')[:255],
+                        subject_email=(payer_data.get('payer_email') or '')[:254],
+                        subject_phone=(payer_data.get('payer_phone') or '')[:40],
+                        privacy_version=PRIVACY_VERSION,
+                        evidence='checkbox_package_payment',
+                        related_object_type='package_payment',
+                        related_object_id=str(payment.pk),
+                    )
                     if not payment.slip_file_exists():
                         messages.error(request, 'บันทึกสลิปไม่สำเร็จ (ไฟล์ไม่พบบนเซิร์ฟเวอร์) กรุณาลองใหม่')
                         return tenant_redirect(request, 'accounting:package_payment', package.id)

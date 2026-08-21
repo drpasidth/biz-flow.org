@@ -1,0 +1,137 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block title %}สิทธิเจ้าของข้อมูล (PDPA){% endblock %}
+
+{% block content %}
+<div class="page">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h1 class="h3 mb-1">สิทธิเจ้าของข้อมูล (PDPA)</h1>
+            <p class="text-muted mb-0">
+                ค้นหา · ส่งออกข้อมูลส่วนบุคคล · ลบ/ปกปิด — เอกสารภาษีและบัญชียังเก็บตามกฎหมาย
+            </p>
+        </div>
+        <a class="btn btn-outline-secondary" href="{% tenant_url 'accounting:company_settings' %}">← ตั้งค่าบริษัท</a>
+    </div>
+
+    <div class="alert alert-info">
+        <strong>หลักการเก็บเอกสารภาษี:</strong>
+        หากมีใบกำกับ/ใบเสร็จ/ใบสั่งซื้อ/เงินเดือนผูกอยู่ ระบบจะลบเฉพาะช่องทางติดต่อและบัญชีธนาคาร
+        แต่คงชื่อและเลขผู้เสียภาษีไว้เพื่อให้พิมพ์เอกสารภาษีได้ถูกต้อง
+        หากไม่มีเอกสารภาษี จึงปกปิดข้อมูลระบุตัวตนได้เต็มรูปแบบ
+    </div>
+
+    <div class="card panel mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-md-8">
+                    <label class="form-label" for="dsarQ">ค้นหา (ชื่อ / อีเมล / โทร / เลขผู้เสียภาษี / รหัส)</label>
+                    <input id="dsarQ" type="search" name="q" class="form-control" value="{{ query }}"
+                           placeholder="อย่างน้อย 2 ตัวอักษร" autofocus>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-primary w-100">ค้นหา</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if query %}
+    <div class="card panel mb-4">
+        <div class="card-header"><strong>ผลการค้นหา ({{ results|length }})</strong></div>
+        <div class="card-body p-0">
+            {% if results %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>ประเภท</th>
+                            <th>รายการ</th>
+                            <th>ติดต่อ</th>
+                            <th>เอกสารภาษี</th>
+                            <th class="text-end">ดำเนินการ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in results %}
+                        <tr>
+                            <td>
+                                {% if row.kind == 'customer' %}ลูกค้า
+                                {% elif row.kind == 'supplier' %}ผู้ขาย
+                                {% elif row.kind == 'employee' %}พนักงาน
+                                {% elif row.kind == 'online_order' %}ออเดอร์ออนไลน์
+                                {% elif row.kind == 'ecommerce_contact' %}ข้อความ E-Shop
+                                {% else %}{{ row.kind }}{% endif %}
+                                {% if row.erased %}<span class="badge text-bg-secondary">PDPA</span>{% endif %}
+                            </td>
+                            <td>{{ row.label }}</td>
+                            <td class="small">
+                                {% if row.email %}{{ row.email }}<br>{% endif %}
+                                {% if row.phone %}{{ row.phone }}{% endif %}
+                                {% if row.tax_id %}<div class="text-muted">ภาษี: {{ row.tax_id }}</div>{% endif %}
+                            </td>
+                            <td class="small">
+                                {% if row.tax_retained %}
+                                <span class="text-warning">ต้องเก็บ</span>
+                                <div class="text-muted">
+                                    {% for k,v in row.tax_links.items %}{% if v %}{{ k }}={{ v }} {% endif %}{% endfor %}
+                                </div>
+                                {% else %}
+                                <span class="text-success">ไม่มีเอกสารภาษี</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-sm btn-outline-secondary"
+                                   href="{% tenant_url 'accounting:dsar_rights' %}?q={{ query|urlencode }}&kind={{ row.kind }}&id={{ row.id }}">ดู</a>
+                                <form method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="export">
+                                    <input type="hidden" name="kind" value="{{ row.kind }}">
+                                    <input type="hidden" name="object_id" value="{{ row.id }}">
+                                    <input type="hidden" name="q" value="{{ query }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">ส่งออก</button>
+                                </form>
+                                <form method="post" class="d-inline"
+                                      onsubmit="return confirm('ยืนยันลบ/ปกปิดข้อมูลนี้?\n{% if row.tax_retained %}จะคงชื่อและเลขผู้เสียภาษีไว้เพราะมีเอกสารภาษี{% else %}จะปกปิดข้อมูลระบุตัวตน{% endif %}');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="erase">
+                                    <input type="hidden" name="kind" value="{{ row.kind }}">
+                                    <input type="hidden" name="object_id" value="{{ row.id }}">
+                                    <input type="hidden" name="confirm_erase" value="1">
+                                    <input type="hidden" name="q" value="{{ query }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">ลบ/ปกปิด</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="p-3 mb-0 text-muted">ไม่พบรายการที่ตรงกับ “{{ query }}”</p>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if preview_json %}
+    <div class="card panel mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>ตัวอย่างข้อมูลที่จะส่งออก — {{ preview_kind }} #{{ preview_id }}</strong>
+            <form method="post" class="m-0">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="export">
+                <input type="hidden" name="kind" value="{{ preview_kind }}">
+                <input type="hidden" name="object_id" value="{{ preview_id }}">
+                <input type="hidden" name="q" value="{{ query }}">
+                <button type="submit" class="btn btn-sm btn-primary">ดาวน์โหลด JSON</button>
+            </form>
+        </div>
+        <div class="card-body">
+            <pre class="small mb-0" style="max-height:420px;overflow:auto;white-space:pre-wrap;">{{ preview_json }}</pre>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

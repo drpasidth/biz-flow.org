@@ -231,28 +231,8 @@
 
                             <div class="fw-semibold small mb-2">{% ui "user_mgmt.change_password" %}</div>
 
-                            <div class="mb-3">
-
-                                <label class="form-label small" for="currentPassword{{ row.profile.id }}">{% ui "user_mgmt.current_password" %}</label>
-
-                                <div class="input-group input-group-sm" style="max-width:28rem;">
-
-                                    <input type="password" id="currentPassword{{ row.profile.id }}" class="form-control" value="{{ row.profile.login_password }}" readonly autocomplete="off"{% if not row.profile.login_password %} placeholder="{% ui "user_mgmt.current_password_empty" %}"{% endif %}>
-
-                                    <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="currentPassword{{ row.profile.id }}" aria-label="{% ui "user_mgmt.show_password" %}" title="{% ui "user_mgmt.show_password" %}"{% if not row.profile.login_password %} disabled{% endif %}>
-
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-
-                                    </button>
-
-                                </div>
-
-                                {% if not row.profile.login_password %}
-
-                                <div class="form-text text-warning">{% ui "user_mgmt.current_password_empty" %}</div>
-
-                                {% endif %}
-
+                            <div class="mb-2 small text-muted">
+                                ระบบไม่เก็บรหัสผ่านแบบอ่านได้ — ตั้งรหัสผ่านใหม่ด้านล่างเมื่อต้องการรีเซ็ต
                             </div>
 
                             <label class="form-label small" for="editPassword{{ row.profile.id }}">{% ui "user_mgmt.new_password" %}</label>

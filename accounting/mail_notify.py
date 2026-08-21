@@ -50,6 +50,15 @@ def platform_smtp_configured(app=None):
     return bool(username and password)
 
 
+def _smtp_transport_flags(use_tls, use_ssl):
+    """Prefer TLS; never leave both TLS and SSL off (DPA / transport security)."""
+    use_ssl = bool(use_ssl)
+    use_tls = bool(use_tls) and not use_ssl
+    if not use_tls and not use_ssl:
+        use_tls = True
+    return use_tls, use_ssl
+
+
 def get_platform_mail_connection(app=None):
     """SMTP for platform/admin emails (signup, contact, expiry digest)."""
     if app is None:
@@ -62,6 +71,7 @@ def get_platform_mail_connection(app=None):
         return None
     use_ssl = bool(getattr(app, 'smtp_use_ssl', False))
     use_tls = bool(getattr(app, 'smtp_use_tls', True)) and not use_ssl
+    use_tls, use_ssl = _smtp_transport_flags(use_tls, use_ssl)
     password = ''.join((app.smtp_password or '').split())
     return get_connection(
         backend='django.core.mail.backends.smtp.EmailBackend',
@@ -358,6 +368,7 @@ def get_company_mail_connection(company):
         return None
     use_ssl = bool(getattr(company, 'smtp_use_ssl', False))
     use_tls = bool(getattr(company, 'smtp_use_tls', True)) and not use_ssl
+    use_tls, use_ssl = _smtp_transport_flags(use_tls, use_ssl)
     # Gmail App Passwords are often shown with spaces — strip them.
     password = ''.join((company.smtp_password or '').split())
     return get_connection(

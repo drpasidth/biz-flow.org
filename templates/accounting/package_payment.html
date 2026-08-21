@@ -158,6 +158,14 @@
                         <label class="form-label">หมายเหตุ (ถ้ามี)</label>
                         <textarea name="note" class="form-control" rows="2" maxlength="500">{{ payment.note }}</textarea>
                     </div>
+                    <div class="mb-3 form-check" style="font-size:0.92rem;line-height:1.55;">
+                        <input class="form-check-input" type="checkbox" name="accepted_privacy" value="1" id="pkgPayConsent" required>
+                        <label class="form-check-label" for="pkgPayConsent">
+                            ยินยอมให้เก็บและใช้ข้อมูลผู้ชำระตาม
+                            <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">ประกาศความเป็นส่วนตัว</a>
+                            เพื่อดำเนินการชำระเงิน/ต่ออายุแพ็กเกจ
+                        </label>
+                    </div>
                     <button type="submit" name="action" value="upload_slip" class="btn btn-primary">
                         {% if payment.status == 'pending_approval' %}อัปโหลดสลิปใหม่{% else %}ส่งสลิปเพื่อรออนุมัติ{% endif %}
                     </button>
