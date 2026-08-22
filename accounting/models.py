@@ -344,6 +344,13 @@ class AppSetting(models.Model):
         verbose_name='จำนวนเดือนทดลอง (เมื่อใช้รหัส)',
         help_text='1 เดือน ≈ 30 วัน · ค่าเริ่มต้น 6 เดือน',
     )
+    ai_ocr_webhook_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name='AI-OCR Webhook URL',
+        help_text='n8n webhook สำหรับอ่านใบเสร็จ/ใบกำกับ → แนะนำการลงบัญชี (HTTPS เท่านั้น)',
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

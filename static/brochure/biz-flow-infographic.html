@@ -192,6 +192,30 @@
             background: #fff; border: 1px solid #c4b5fd;
             padding: 1.4mm 2.6mm; font-size: .58rem; font-weight: 600; color: #5b21b6;
         }
+        .filter-band {
+            margin-top: 5mm;
+            display: grid;
+            grid-template-columns: 28mm 1fr;
+            background: #ecfdf5;
+            border: 1px solid #6ee7b7;
+        }
+        .filter-band-label {
+            background: var(--stock);
+            color: #fff;
+            font-weight: 800; font-size: .68rem;
+            display: flex; align-items: center; justify-content: center;
+            text-align: center; padding: 3mm; line-height: 1.3;
+            font-family: 'Syne', sans-serif;
+        }
+        .filter-band-body { padding: 3.5mm 4mm; }
+        .filter-band-body h2 {
+            font-size: .88rem; font-weight: 800; color: #14532d; margin-bottom: 1.5mm;
+        }
+        .filter-pills { display: flex; flex-wrap: wrap; gap: 1.8mm; }
+        .filter-pills span {
+            background: #fff; border: 1px solid #86efac;
+            padding: 1.4mm 2.6mm; font-size: .58rem; font-weight: 600; color: #166534;
+        }
         .flow {
             margin-top: 5mm;
             display: flex; flex-wrap: wrap; align-items: center; gap: 1.6mm;
@@ -311,6 +335,7 @@
                 <span>Audit Trail</span>
                 <span>XBRL (DBD)</span>
                 <span>AI-OCR ใบเสร็จ</span>
+                <span>กรองวันที่รายการ</span>
             </div>
         </div>
         <aside class="hero-aside">
@@ -334,6 +359,7 @@
                 <h3>ตั้งค่าหลัก</h3>
                 <ul>
                     <li>บริษัท · จด VAT · อัตรา VAT</li>
+                    <li>หน่วยสินค้า · หมวดสินค้า · คลัง</li>
                     <li>ปีงบประมาณ · ปิดบัญชีปี</li>
                     <li>ผังบัญชี · ยอดยกมา</li>
                     <li>เลขเอกสาร: Prefix · Format · Running 4–5 หลัก</li>
@@ -346,19 +372,22 @@
                 <h3>ขาย / ลูกหนี้</h3>
                 <ul>
                     <li>ใบเสนอราคา → ใบกำกับ / อย่างย่อ</li>
+                    <li>กรองใบเสนอราคาตามช่วงวันที่</li>
                     <li>ใบส่งของเลขแยก (DN) · ใบกำกับ (INV)</li>
-                    <li>ใบวางบิลรวม · ใบเสร็จรวม</li>
-                    <li>เรียกเก็บเงินเป็นงวด</li>
-                    <li>ใบเสร็จ · รับชำระ · WHT</li>
-                    <li>เครดิต / เดบิตโน้ต · Ecommerce</li>
+                    <li>ใบวางบิลรวม · ใบเสร็จรวม · งวด</li>
+                    <li>CN/DN พร้อมคำแนะนำเมื่อใช้</li>
+                    <li>เงินมัดจำลูกค้า · ตัดเข้าใบกำกับ</li>
+                    <li>ใบเสร็จ · รับชำระ · WHT · Ecommerce</li>
                 </ul>
             </article>
             <article class="card buy">
                 <h3>ซื้อ / เจ้าหนี้</h3>
                 <ul>
                     <li>ใบสั่งซื้อ / ใบสั่งจ้าง / ใบสั่งค่าบริการ</li>
+                    <li>ประวัติการซื้อ · กรองตามวันที่</li>
                     <li>รับสินค้า + ใบกำกับซื้อ</li>
-                    <li>จ่ายชำระ · ใบสำคัญจ่าย</li>
+                    <li>จ่ายชำระ · ใบสำคัญจ่าย · กรองประวัติ</li>
+                    <li>จ่ายเงินมัดจำ · ตัดเข้าใบซื้อ</li>
                     <li>เงินสดย่อย (Imprest)</li>
                     <li>ปิด VAT เมื่อซื้อต่างชาติ</li>
                 </ul>
@@ -367,9 +396,11 @@
                 <h3>สต็อก / ต้นทุน</h3>
                 <ul>
                     <li>หลายคลัง · Lot / Batch</li>
-                    <li>รับเข้า / จ่ายออก / ปรับ</li>
+                    <li>กรองสินค้า ใช้งาน / ปิด / ทั้งหมด</li>
+                    <li>รับเข้า / จ่ายออก / ปรับ / ย้ายคลัง</li>
+                    <li>เบิก-รับ-ย้าย · กรองตามวันที่</li>
                     <li>รายงานรับ–จ่าย–คงเหลือ</li>
-                    <li>Job Costing ต่องาน</li>
+                    <li>Job Costing · กรองใบสั่งงาน</li>
                     <li>ต้นทุนจากใบสำคัญจ่าย</li>
                 </ul>
             </article>
@@ -382,7 +413,7 @@
                     <li>AI-OCR → VJ / PV / PO</li>
                     <li>Reverse Entry (RD89)</li>
                     <li>สินทรัพย์ถาวร · ค่าเสื่อม</li>
-                    <li>เงินเดือน · สปส. · ค่าไฟฟ้า</li>
+                    <li>เงินเดือน · กรองรายการคำนวณแล้ว</li>
                 </ul>
             </article>
             <article class="card out">
@@ -392,6 +423,7 @@
                     <li>งบเปรียบเทียบปี (% DBD)</li>
                     <li>XBRL ยื่นงบออนไลน์</li>
                     <li>Auditor Pack ส่งผู้สอบบัญชี</li>
+                    <li>Audit Trail · Log Book · กรองวันที่</li>
                     <li>Dashboard · Aging · งบประมาณ</li>
                 </ul>
             </article>
@@ -409,6 +441,25 @@
                     <span>→ ใบสำคัญจ่าย + แนบไฟล์</span>
                     <span>→ ใบสั่งซื้อ PO</span>
                     <span>ดูอินโฟกราฟิก AI-OCR แยก</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="filter-band">
+            <div class="filter-band-label">กรอง<br>วันที่</div>
+            <div class="filter-band-body">
+                <h2>📅 ตัวกรองช่วงวันที่บนรายการ — จำค่าใน session · คงหลังบันทึก</h2>
+                <div class="filter-pills">
+                    <span>ทั้งหมด · วันนี้ · สัปดาห์ · เดือน · 3 เดือน · กำหนดเอง</span>
+                    <span>ประวัติการซื้อ</span>
+                    <span>รับ-จ่ายชำระ</span>
+                    <span>ใบเสนอราคา</span>
+                    <span>ใบสั่งงาน</span>
+                    <span>CN / DN</span>
+                    <span>ค่าจ้าง (รายการคำนวณแล้ว)</span>
+                    <span>เบิก / รับ / ย้ายคลัง</span>
+                    <span>มัดจำลูกค้า · จ่ายมัดจำ (ประวัติ)</span>
+                    <span>Audit Trail · Log Book</span>
                 </div>
             </div>
         </div>
@@ -448,7 +499,7 @@
         </div>
 
         <div class="footer">
-            <span>Biz-Flow · อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · สิงหาคม 2026 (ผู้ใช้ CRUD · งวด · เงินสดย่อย · ใบสำคัญจ่าย · AI-OCR · QR แนบมือถือ)</span>
+            <span>Biz-Flow · อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · สิงหาคม 2026 (กรองวันที่ · หมวดสินค้า · CN/DN · มัดจำ · CRUD · AI-OCR · QR แนบมือถือ)</span>
             <span>1 / 2</span>
         </div>
     </div>
@@ -503,7 +554,7 @@
                         <div class="rd-n">05</div>
                         <div>
                             <h3>Audit Trail + รายงานสินค้า</h3>
-                            <p>บันทึกสร้าง/แก้/ยกเลิกเอกสารภาษีแบบลบไม่ได้ พร้อม snapshot ก่อน–หลัง · รายงานสินค้าและวัตถุดิบรับ–จ่าย–คงเหลือรายงวด</p>
+                            <p>บันทึกสร้าง/แก้/ยกเลิกเอกสารภาษีแบบลบไม่ได้ พร้อม snapshot ก่อน–หลัง · กรอง Audit Trail / Log Book ตามช่วงวันที่ · รายงานสินค้าและวัตถุดิบรับ–จ่าย–คงเหลือรายงวด</p>
                         </div>
                     </div>
                     <div class="rd-item">
@@ -601,7 +652,32 @@
             <article class="new-card">
                 <div class="tag">ขาย</div>
                 <h3>Ecommerce + พิมพ์สองภาษา</h3>
-                <p>ร้านค้าออนไลน์อนุมัติเป็นใบขาย · พิมพ์ใบกำกับ/ใบเสร็จไทย–อังกฤษ · ลายเซ็น/ตรายาง</p>
+                <p>ร้านค้าออนไลน์อนุมัติเป็นใบขาย · หมวดสินค้าจากตั้งค่าบริษัท · พิมพ์ใบกำกับ/ใบเสร็จไทย–อังกฤษ · ลายเซ็น/ตรายาง</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ตั้งค่า</div>
+                <h3>หมวดสินค้า + หน่วย</h3>
+                <p>จัดการหมวดและหน่วยที่ <strong>ตั้งค่าบริษัท</strong> · ใช้กับรายการสต็อคและ Ecommerce · หน้าสต็อคลิงก์ไปตั้งค่าได้</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">สต็อก</div>
+                <h3>กรองสินค้าใช้งาน</h3>
+                <p>ตารางรายการสินค้าเลือกแสดงเฉพาะ<strong>ใช้งาน</strong> / <strong>ปิดใช้งาน</strong> / ทั้งหมด · ปิดใช้งานโดยไม่ลบประวัติ</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">UX</div>
+                <h3>ตัวกรองช่วงวันที่</h3>
+                <p>ซื้อ · รับ-จ่าย · ใบเสนอราคา · ใบสั่งงาน · CN/DN · ค่าจ้าง · เบิก/รับ/ย้าย · มัดจำ (ประวัติ) · Audit · Log Book</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ขาย</div>
+                <h3>CN / DN คำแนะนำ</h3>
+                <p>หน้าเครดิต/เดบิตโน้ตอธิบายเมื่อใช้ CN (ลดหนี้) / DN (เพิ่มหนี้) · อ้างอิงใบกำกับเดิม · กระทบภาษีขาย</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">การเงิน</div>
+                <h3>มัดจำ + ประวัติ</h3>
+                <p>รับ/จ่ายมัดจำ · ตัดเข้าใบกำกับ/ใบซื้อ · การ์ดคงเหลือแสดงทุกรายการเปิด · ประวัติกรองตามวันที่</p>
             </article>
             <article class="new-card">
                 <div class="tag">UX / ภาษา</div>

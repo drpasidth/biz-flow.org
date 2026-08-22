@@ -1,7 +1,8 @@
 """ใบสำคัญจ่าย — จ่ายจากบัญชีเงินสด/ธนาคารใดก็ได้ พร้อมประวัติทยอยจ่ายเจ้าหนี้"""
 from io import BytesIO
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -39,6 +40,76 @@ def tenant_path(request, url_name, *args, **kwargs):
     if hasattr(request, 'tenant') and request.tenant:
         return f'/{request.tenant.slug}{url}'
     return url
+
+
+def _first_day_months_ago(d, months_back):
+    """First day of the calendar month N months before d (inclusive span)."""
+    y, m = d.year, d.month - (months_back - 1)
+    while m <= 0:
+        m += 12
+        y -= 1
+    return date(y, m, 1)
+
+
+def _payment_voucher_date_filter_params(request, today=None):
+    today = today or timezone.localdate()
+    date_filter = (request.GET.get('date_filter') or 'all').strip()
+    start_date = (request.GET.get('start_date') or '').strip()
+    end_date = (request.GET.get('end_date') or '').strip()
+    filter_start = None
+    filter_end = None
+
+    if date_filter == 'today':
+        filter_start = today
+        filter_end = today
+    elif date_filter == 'week':
+        filter_start = today - timedelta(days=today.weekday())
+        filter_end = today
+    elif date_filter == 'month':
+        filter_start = today.replace(day=1)
+        filter_end = today
+    elif date_filter == '3months':
+        filter_start = _first_day_months_ago(today, 3)
+        filter_end = today
+    elif date_filter == 'custom':
+        try:
+            if start_date:
+                filter_start = date.fromisoformat(start_date)
+            if end_date:
+                filter_end = date.fromisoformat(end_date)
+            if filter_start and filter_end and filter_start > filter_end:
+                filter_start, filter_end = filter_end, filter_start
+                start_date, end_date = end_date, start_date
+        except ValueError:
+            date_filter = 'all'
+            start_date = ''
+            end_date = ''
+            filter_start = None
+            filter_end = None
+    else:
+        date_filter = 'all'
+
+    return {
+        'date_filter': date_filter,
+        'start_date': start_date or (filter_start.isoformat() if filter_start and date_filter == 'custom' else ''),
+        'end_date': end_date or (filter_end.isoformat() if filter_end and date_filter == 'custom' else ''),
+        'filter_start': filter_start,
+        'filter_end': filter_end,
+    }
+
+
+def _payment_vouchers_redirect(request):
+    from django.shortcuts import redirect
+    stored = request.session.get('pv_list_filter') or {}
+    params = {}
+    for key in ('date_filter', 'start_date', 'end_date'):
+        val = (request.GET.get(key) or stored.get(key) or '').strip()
+        if val:
+            params[key] = val
+    if params.get('date_filter') and params.get('date_filter') != 'all':
+        url = tenant_path(request, 'accounting:payment_vouchers')
+        return redirect(f'{url}?{urlencode(params)}')
+    return tenant_redirect(request, 'accounting:payment_vouchers')
 
 
 def _get_postable_accounts(tenant, *account_types):
@@ -390,10 +461,23 @@ def payment_vouchers_view(request):
                 messages.error(request, 'ไม่รู้จักคำสั่งที่ส่งมา')
         except Exception as exc:
             messages.error(request, str(exc))
-        return tenant_redirect(request, 'accounting:payment_vouchers')
+        return _payment_vouchers_redirect(request)
+
+    filter_params = _payment_voucher_date_filter_params(request, today)
+    request.session['pv_list_filter'] = {
+        'date_filter': filter_params['date_filter'],
+        'start_date': filter_params['start_date'],
+        'end_date': filter_params['end_date'],
+    }
+
+    voucher_qs = PaymentVoucher.objects.filter(tenant=tenant)
+    if filter_params['filter_start']:
+        voucher_qs = voucher_qs.filter(vdate__gte=filter_params['filter_start'])
+    if filter_params['filter_end']:
+        voucher_qs = voucher_qs.filter(vdate__lte=filter_params['filter_end'])
 
     vouchers = list(
-        PaymentVoucher.objects.filter(tenant=tenant)
+        voucher_qs
         .select_related('expense_account', 'ap_account', 'supplier', 'purchase', 'job_order')
         .prefetch_related('settlements', 'attachments')
         .order_by('-vdate', '-id')[:200]
@@ -428,8 +512,13 @@ def payment_vouchers_view(request):
     for v in vouchers:
         v.has_wht_certificate = v.id in wht_cert_voucher_ids
         v.can_print_wht = Decimal(str(v.withholding_tax or 0)) > 0 and v.status != 'void'
+    settlement_qs = PaymentVoucherPayment.objects.filter(tenant=tenant)
+    if filter_params['filter_start']:
+        settlement_qs = settlement_qs.filter(pdate__gte=filter_params['filter_start'])
+    if filter_params['filter_end']:
+        settlement_qs = settlement_qs.filter(pdate__lte=filter_params['filter_end'])
     settlements = list(
-        PaymentVoucherPayment.objects.filter(tenant=tenant)
+        settlement_qs
         .select_related('voucher', 'source_account', 'journal')
         .order_by('-pdate', '-id')[:200]
     )
@@ -469,13 +558,30 @@ def payment_vouchers_view(request):
         open_job_orders = []
 
     open_total = sum(
-        (v.balance for v in vouchers if v.status in ('open', 'partial')),
+        (
+            (Decimal(str(row['total_amount'] or 0)) - Decimal(str(row['paid_amount'] or 0)))
+            for row in PaymentVoucher.objects.filter(
+                tenant=tenant, status__in=('open', 'partial'),
+            ).values('total_amount', 'paid_amount')
+        ),
         Decimal('0.00'),
     ).quantize(Decimal('0.01'))
-    paid_month = sum(
-        (s.amount for s in settlements if not s.is_void and s.pdate.year == today.year and s.pdate.month == today.month),
-        Decimal('0.00'),
-    ).quantize(Decimal('0.01'))
+    if filter_params['date_filter'] == 'all':
+        paid_in_period = (
+            PaymentVoucherPayment.objects.filter(
+                tenant=tenant,
+                is_void=False,
+                pdate__year=today.year,
+                pdate__month=today.month,
+            ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+        ).quantize(Decimal('0.01'))
+        paid_period_label = 'จ่ายแล้วเดือนนี้'
+    else:
+        paid_in_period = sum(
+            (s.amount for s in settlements if not s.is_void),
+            Decimal('0.00'),
+        ).quantize(Decimal('0.01'))
+        paid_period_label = 'จ่ายแล้วในช่วงที่เลือก'
 
     company_settings = None
     try:
@@ -508,8 +614,14 @@ def payment_vouchers_view(request):
         'open_job_orders': open_job_orders,
         'methods': PAYMENT_VOUCHER_METHODS,
         'open_total': open_total,
-        'paid_month': paid_month,
+        'paid_in_period': paid_in_period,
+        'paid_period_label': paid_period_label,
         'today': today,
+        'date_filter': filter_params['date_filter'],
+        'start_date': filter_params['start_date'],
+        'end_date': filter_params['end_date'],
+        'filter_start': filter_params['filter_start'],
+        'filter_end': filter_params['filter_end'],
         'vat_rate_pct': vat_rate_pct,
         'company_settings': company_settings,
         'mobile_page_url': mobile_page_url,
@@ -1167,7 +1279,7 @@ def payment_voucher_withholding_tax_view(request, voucher_id):
 
     if not withholding_tax_certificate_ready(tenant):
         messages.error(request, 'กรุณารัน migrate ก่อนใช้งานใบหัก ณ ที่จ่าย')
-        return tenant_redirect(request, 'accounting:payment_vouchers')
+        return _payment_vouchers_redirect(request)
 
     voucher = get_object_or_404(
         PaymentVoucher.objects.select_related('supplier'),
@@ -1176,10 +1288,10 @@ def payment_voucher_withholding_tax_view(request, voucher_id):
     )
     if Decimal(str(voucher.withholding_tax or 0)) <= 0:
         messages.error(request, f'{voucher.voucher_no} ไม่มีภาษีหัก ณ ที่จ่าย')
-        return tenant_redirect(request, 'accounting:payment_vouchers')
+        return _payment_vouchers_redirect(request)
     if voucher.status == 'void':
         messages.error(request, 'ใบสำคัญถูกยกเลิกแล้ว')
-        return tenant_redirect(request, 'accounting:payment_vouchers')
+        return _payment_vouchers_redirect(request)
 
     certificate = WithholdingTaxCertificate.objects.filter(
         payment_voucher=voucher, tenant=tenant,
@@ -1235,7 +1347,7 @@ def payment_voucher_withholding_tax_view(request, voucher_id):
                         request, 'accounting:withholding_tax_certificate_print', cert.id,
                     )
                     return dj_redirect(f'{print_path}?download=1')
-                return tenant_redirect(request, 'accounting:payment_vouchers')
+                return _payment_vouchers_redirect(request)
             except Exception as exc:
                 messages.error(request, f'บันทึกไม่สำเร็จ: {exc}')
         else:

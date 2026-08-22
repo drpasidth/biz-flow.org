@@ -142,6 +142,19 @@
             flex-direction: column;
             gap: .05rem;
         }
+        .app-topbar-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: .6rem;
+            min-width: 0;
+            max-width: min(52vw, 520px);
+        }
+        .app-topbar-logo {
+            width: auto;
+            max-height: 40px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
         .app-topbar-company {
             font-weight: 700;
             font-size: 1.02rem;
@@ -150,7 +163,6 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            max-width: min(52vw, 520px);
         }
         .app-topbar-user {
             font-size: .82rem;
@@ -426,6 +438,7 @@
             background: #fff;
             border: 1px solid #dbe4ef;
         }
+        .ai-modal-tabs .btn { min-width: 7.5rem; }
         .app-loading-overlay {
             position: fixed;
             inset: 0;
@@ -748,8 +761,16 @@
             <div class="app-topbar">
                 <div class="app-topbar-identity">
                     {% if current_tenant %}
-                    <div class="app-topbar-company" title="{% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}">
-                        {% ui "common.company" %}: {% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}
+                    <div class="app-topbar-brand"
+                         title="{% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}">
+                        {% if current_company_setting.logo %}
+                        <img src="{{ current_company_setting.logo.url }}"
+                             alt="{% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}"
+                             class="app-topbar-logo">
+                        {% endif %}
+                        <span class="app-topbar-company">
+                            {% if current_company_setting.company_name %}{{ current_company_setting.company_name }}{% else %}{{ current_tenant.name }}{% endif %}
+                        </span>
                     </div>
                     {% endif %}
                     {% if user.is_authenticated %}
@@ -841,6 +862,17 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                {% if nav_can.ai_ocr_journal %}
+                <div class="d-flex flex-wrap gap-2 mb-3 ai-modal-tabs">
+                    <button type="button" class="btn btn-primary btn-sm" id="aiPanelChatBtn">
+                        <i class="bi bi-chat-dots"></i> ถาม AI
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-sm" id="aiPanelOcrBtn">
+                        <i class="bi bi-camera"></i> AI-OCR
+                    </button>
+                </div>
+                {% endif %}
+                <div id="aiPanelChat">
                 {% if ai_chat_enabled %}
                 {% if coa_needs_ai_resync %}
                 <div class="alert alert-warning py-2 small">
@@ -910,6 +942,18 @@
                 {% else %}
                 <div class="alert alert-warning mb-0">
                     ยังไม่ได้ตั้งค่า AI Chat webhook URL ผู้ดูแลระบบสามารถเพิ่มได้ใน Django Admin → AI chat settings
+                </div>
+                {% endif %}
+                </div>
+                {% if nav_can.ai_ocr_journal %}
+                <div id="aiPanelOcr" class="d-none">
+                    {% include 'accounting/includes/mobile_handoff_qr.html' with show_always='1' qr_image=ai_ocr_handoff_qr_url mobile_url=ai_ocr_handoff_mobile_url card_id='aiModalOcrHandoff' img_id='aiModalOcrQrImg' link_id='aiModalOcrMobileUrl' title='สแกน QR ถ่ายเอกสารบนมือถือ' help_text='มือถือ: สแกน QR → ถ่ายใบเสร็จ/ใบกำกับ → กด «บันทึกรูปไว้ทำทีหลัง» · คอมพิวเตอร์: กลับมาหน้านี้แล้วกด «ทำรายการ» เพื่อส่ง OCR แนะนำการลงบัญชี' %}
+                    <div class="small text-muted mb-3">
+                        AI-OCR อ่านใบเสร็จ/ใบกำกับ แล้วแนะนำรายการบัญชี (สมุดรายวันเสมือน ใบสำคัญจ่าย หรือใบสั่งซื้อ)
+                    </div>
+                    <a href="{% tenant_url 'accounting:ai_ocr_journal' %}" class="btn btn-success">
+                        <i class="bi bi-box-arrow-up-right"></i> เปิดหน้า AI-OCR
+                    </a>
                 </div>
                 {% endif %}
             </div>
@@ -1469,6 +1513,35 @@ function collectAiJournalDraftAction() {
         lines,
     };
 }
+
+function setAiModalPanel(panel) {
+    const chatBtn = document.getElementById('aiPanelChatBtn');
+    const ocrBtn = document.getElementById('aiPanelOcrBtn');
+    const chatPanel = document.getElementById('aiPanelChat');
+    const ocrPanel = document.getElementById('aiPanelOcr');
+    if (!chatPanel) return;
+    const isOcr = panel === 'ocr';
+    chatPanel.classList.toggle('d-none', isOcr);
+    if (ocrPanel) ocrPanel.classList.toggle('d-none', !isOcr);
+    if (chatBtn) {
+        chatBtn.classList.toggle('btn-primary', !isOcr);
+        chatBtn.classList.toggle('btn-outline-primary', isOcr);
+    }
+    if (ocrBtn) {
+        ocrBtn.classList.toggle('btn-success', isOcr);
+        ocrBtn.classList.toggle('btn-outline-success', !isOcr);
+    }
+}
+
+document.getElementById('aiPanelChatBtn')?.addEventListener('click', function () {
+    setAiModalPanel('chat');
+});
+document.getElementById('aiPanelOcrBtn')?.addEventListener('click', function () {
+    setAiModalPanel('ocr');
+});
+document.getElementById('aiChatModal')?.addEventListener('show.bs.modal', function () {
+    setAiModalPanel('chat');
+});
 
 document.getElementById('aiChatForm')?.addEventListener('submit', async function (event) {
     event.preventDefault();

@@ -1523,6 +1523,217 @@ def export_job_cost_detail_pdf(detail_rows, detail_total, company_name='', perio
     return buf.getvalue()
 
 
+def export_product_detail_pdf(product, *, company_setting=None, recent_moves=None, detail_url=''):
+    """PDF sheet for a single inventory product."""
+    import os
+    from decimal import Decimal
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image as RLImage
+
+    def _collect_product_image_paths(max_images=4):
+        paths = []
+        seen = set()
+
+        def _add(field):
+            if not field or not getattr(field, 'name', None):
+                return
+            try:
+                path = field.path
+            except Exception:
+                return
+            if path and os.path.isfile(path) and path not in seen:
+                paths.append(path)
+                seen.add(path)
+
+        _add(getattr(product, 'image', None))
+        gallery = getattr(product, 'gallery_images', None)
+        if gallery is not None:
+            for item in gallery.all().order_by('sort_order', 'id')[:3]:
+                _add(getattr(item, 'image', None))
+        return paths[:max_images]
+
+    def _append_product_images(story):
+        image_paths = _collect_product_image_paths()
+        if not image_paths:
+            return
+        story.append(Paragraph('รูปภาพสินค้า', ParagraphStyle(
+            'pdImgH', fontName=fnb, fontSize=11, textColor=colors.HexColor('#17385D'), spaceAfter=6,
+        )))
+        usable_w = 165 * mm
+        gap = 5 * mm
+        box_h = 42 * mm
+        count = len(image_paths)
+        cols = min(count, 4)
+        box_w = (usable_w - (cols - 1) * gap) / cols
+        img_flowables = []
+        for path in image_paths:
+            try:
+                img_flowables.append(RLImage(path, width=box_w, height=box_h, kind='bound'))
+            except Exception:
+                continue
+        if not img_flowables:
+            return
+        if len(img_flowables) == 1:
+            story.append(img_flowables[0])
+        else:
+            col_widths = [box_w] * len(img_flowables)
+            img_table = Table([img_flowables], colWidths=col_widths, rowHeights=[box_h + 2 * mm])
+            img_table.setStyle(TableStyle([
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('LEFTPADDING', (0, 0), (-1, -1), 4),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+                ('TOPPADDING', (0, 0), (-1, -1), 4),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ]))
+            story.append(img_table)
+        story.append(Spacer(1, 8))
+
+    def _append_product_qr(story, detail_url):
+        if not detail_url:
+            return
+        try:
+            import qrcode
+        except ImportError:
+            story.append(Spacer(1, 8))
+            story.append(Paragraph('ลิงก์หน้ารายละเอียด', label_style))
+            story.append(Paragraph(detail_url.replace('&', '&amp;'), body_style))
+            return
+        qr_size = 40 * mm
+        qr_buf = io.BytesIO()
+        qrcode.make(detail_url).save(qr_buf, format='PNG')
+        qr_buf.seek(0)
+        qr_img = RLImage(qr_buf, width=qr_size, height=qr_size)
+        qr_text = [
+            Paragraph('QR Code', ParagraphStyle(
+                'pdQrH', fontName=fnb, fontSize=11, textColor=colors.HexColor('#17385D'), spaceAfter=4,
+            )),
+            Paragraph('สแกนเพื่อเปิดหน้ารายละเอียดสินค้านี้', body_style),
+            Spacer(1, 4),
+            Paragraph(detail_url.replace('&', '&amp;'), body_style),
+        ]
+        qr_table = Table([[qr_img, qr_text]], colWidths=[qr_size + 8 * mm, 117 * mm])
+        qr_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN', (0, 0), (0, -1), 'CENTER'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ]))
+        story.append(Spacer(1, 8))
+        story.append(qr_table)
+
+    buf = io.BytesIO()
+    fn, fnb = _thai_font()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=15 * mm, bottomMargin=15 * mm,
+    )
+    company_name = (getattr(company_setting, 'company_name', '') or '').strip()
+    story = []
+    _build_pdf_report_header(
+        story,
+        fn,
+        fnb,
+        'รายละเอียดสินค้า',
+        [
+            company_name or '—',
+            f'{product.code} — {product.name}',
+            f"พิมพ์เมื่อ {date.today().strftime('%d/%m/%Y')}",
+        ],
+    )
+    _append_product_images(story)
+    body_style = ParagraphStyle('pdBody', fontName=fn, fontSize=9, leading=12)
+    label_style = ParagraphStyle('pdLabel', fontName=fnb, fontSize=9, leading=12)
+
+    def _cell(text):
+        return Paragraph((text or '—').replace('\n', '<br/>'), body_style)
+
+    ptype = 'บริการ' if product.product_type == 'service' else 'สินค้า'
+    stock_status = 'ต่ำกว่าขั้นต่ำ' if Decimal(product.qty or 0) <= Decimal(product.min_qty or 0) else 'ปกติ'
+    online = 'เปิด' if getattr(product, 'online_visible', False) else 'ปิด'
+    active = 'เปิดใช้' if getattr(product, 'is_active', True) else 'ปิดใช้'
+    rows = [
+        ('รหัสสินค้า', product.code),
+        ('ชื่อสินค้า', product.name),
+        ('ประเภท', ptype),
+        ('หน่วย', product.unit),
+        ('Barcode', product.barcode or '—'),
+        ('สถานที่เก็บ', product.storage_location or '—'),
+        ('ต้นทุน', f'{Decimal(product.cost or 0):,.2f}'),
+        ('ราคาขาย', f'{Decimal(product.price or 0):,.2f}'),
+    ]
+    if hasattr(product, 'promo_price'):
+        rows.append(('ราคาโปร', f'{Decimal(product.promo_price or 0):,.2f}'))
+    rows.extend([
+        ('คงเหลือ', f'{Decimal(product.qty or 0):,.2f} {product.unit}'),
+        ('ขั้นต่ำสต็อค', f'{Decimal(product.min_qty or 0):,.2f} {product.unit}'),
+        ('สถานะสต็อค', stock_status),
+        ('สถานะใช้งาน', active),
+        ('แสดงขายออนไลน์', online),
+    ])
+    data = [[Paragraph('รายการ', label_style), Paragraph('รายละเอียด', label_style)]]
+    for label, value in rows:
+        data.append([Paragraph(label, label_style), _cell(str(value))])
+    if (product.description or '').strip():
+        data.append([Paragraph('รายละเอียด', label_style), _cell(product.description)])
+    if (product.specs or '').strip():
+        data.append([Paragraph('สเป็ก', label_style), _cell(product.specs)])
+    table = Table(data, colWidths=[45 * mm, 120 * mm], repeatRows=1)
+    table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (-1, -1), fn),
+        ('FONTNAME', (0, 0), (-1, 0), fnb),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17385D')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('GRID', (0, 0), (-1, -1), 0.3, colors.grey),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(table)
+    _append_product_qr(story, detail_url)
+
+    if recent_moves:
+        story.append(Spacer(1, 10))
+        story.append(Paragraph('ความเคลื่อนไหวล่าสุด', ParagraphStyle(
+            'pdH', fontName=fnb, fontSize=11, textColor=colors.HexColor('#17385D'), spaceAfter=6,
+        )))
+        move_data = [[
+            Paragraph('วันที่', label_style),
+            Paragraph('ประเภท', label_style),
+            Paragraph('จำนวน', label_style),
+            Paragraph('คลัง', label_style),
+            Paragraph('หมายเหตุ', label_style),
+        ]]
+        for move in recent_moves:
+            wh = move.warehouse.code if move.warehouse_id else '—'
+            move_data.append([
+                _cell(move.sdate.strftime('%d/%m/%Y')),
+                _cell(move.get_move_type_display() if hasattr(move, 'get_move_type_display') else move.move_type),
+                _cell(f'{Decimal(move.qty or 0):,.2f}'),
+                _cell(wh),
+                _cell(move.note or '—'),
+            ])
+        move_table = Table(move_data, colWidths=[22 * mm, 28 * mm, 22 * mm, 22 * mm, 71 * mm], repeatRows=1)
+        move_table.setStyle(TableStyle([
+            ('FONTNAME', (0, 0), (-1, -1), fn),
+            ('FONTNAME', (0, 0), (-1, 0), fnb),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17385D')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('GRID', (0, 0), (-1, -1), 0.3, colors.grey),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ]))
+        story.append(move_table)
+
+    doc.build(story)
+    buf.seek(0)
+    return buf.getvalue()
+
+
 def export_simple_statement_pdf(title, lines, total_label, total_value):
     buf = io.BytesIO()
     fn, fnb = _thai_font()

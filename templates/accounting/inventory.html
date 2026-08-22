@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block content %}
-<div id="inventory-page-state" data-show-moves="{{ show_moves_modal|yesno:'1,0' }}"></div>
+<div id="inventory-page-state" data-show-moves="{{ show_moves_modal|yesno:'1,0' }}" data-active-filter="{{ active_filter }}"></div>
 <h1>📦 ระบบสต็อคสินค้า</h1>
 <div class="card panel p-4">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -18,9 +18,26 @@
             <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#adjustStockModal">ปรับสต็อค</button>
             <a href="{% tenant_url 'accounting:stock_issue_receive' %}" class="btn btn-outline-primary">⇅ เบิก/รับสินค้า</a>
             <button type="button" class="btn btn-outline-secondary" id="viewSelectedMovesBtn" disabled>ดูความเคลื่อนไหวที่เลือก</button>
-            <a href="?show_moves=1" class="btn btn-outline-secondary">ดูความเคลื่อนไหวทั้งหมด</a>
+            <a href="?show_moves=1{% if active_filter != 'all' %}&amp;active_filter={{ active_filter }}{% endif %}" class="btn btn-outline-secondary">ดูความเคลื่อนไหวทั้งหมด</a>
         </div>
     </div>
+    <form method="get" id="inventoryActiveFilterForm" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        {% if show_moves_modal %}<input type="hidden" name="show_moves" value="1">{% endif %}
+        <span class="small text-muted fw-semibold">แสดง:</span>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Inventory active filter">
+            <input type="radio" class="btn-check" name="active_filter" id="invFilterAll" value="all" {% if active_filter == 'all' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="invFilterAll">ทั้งหมด</label>
+            <input type="radio" class="btn-check" name="active_filter" id="invFilterActive" value="active" {% if active_filter == 'active' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="invFilterActive">สินค้าใช้งาน</label>
+            <input type="radio" class="btn-check" name="active_filter" id="invFilterInactive" value="inactive" {% if active_filter == 'inactive' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="invFilterInactive">สินค้าปิดใช้งาน</label>
+        </div>
+        {% if active_filter == 'active' %}
+        <span class="small text-muted">แสดงเฉพาะสินค้าที่เปิดใช้งาน</span>
+        {% elif active_filter == 'inactive' %}
+        <span class="small text-muted">แสดงเฉพาะสินค้าที่ปิดใช้งาน</span>
+        {% endif %}
+    </form>
     <div class="small text-muted mb-2" id="selectedProductsHint">เลือกสินค้าด้านหน้าแล้วกด "ดูความเคลื่อนไหวที่เลือก"</div>
     <div class="table-responsive">
         <table id="inventoryTable" class="table table-striped table-hover align-middle mb-0">
@@ -28,11 +45,11 @@
                 <th class="text-center" style="width:42px;">
                     <input type="checkbox" class="form-check-input" id="selectAllProducts" title="เลือกทั้งหมด">
                 </th>
-                <th>รหัส</th><th>ชื่อสินค้า</th><th>หน่วย</th><th>ต้นทุน</th><th>ขาย</th><th>โปร</th><th>คงเหลือ</th><th>สถานะ</th><th class="text-center">จัดการ</th>
+                <th>รหัส</th><th>ชื่อสินค้า</th>{% if has_ecommerce_category %}<th>หมวด</th>{% endif %}<th>หน่วย</th><th>ต้นทุน</th><th>ขาย</th><th>โปร</th><th>คงเหลือ</th><th>สต็อค</th><th class="text-center">ใช้งาน</th><th class="text-center">จัดการ</th>
             </tr></thead>
             <tbody>
             {% for product in products %}
-                <tr>
+                <tr class="{% if not product.is_active %}table-secondary text-muted{% endif %}">
                     <td class="text-center">
                         <input type="checkbox" class="form-check-input product-select-cb"
                                value="{{ product.id }}"
@@ -40,8 +57,15 @@
                                data-name="{{ product.name }}"
                                {% if product.id in selected_product_ids %}checked{% endif %}>
                     </td>
-                    <td>{{ product.code }}</td>
+                    <td>
+                        <a href="{% tenant_url 'accounting:inventory_product_detail' product.id %}"
+                           class="fw-semibold text-decoration-none"
+                           title="เปิดหน้ารายละเอียดสินค้า">{{ product.code }}</a>
+                    </td>
                     <td>{{ product.name }}</td>
+                    {% if has_ecommerce_category %}
+                    <td>{{ product.ecommerce_category.name|default:"—" }}</td>
+                    {% endif %}
                     <td>{{ product.unit }}</td>
                     <td>{{ product.cost|currency }}</td>
                     <td>{{ product.price|currency }}</td>
@@ -55,7 +79,26 @@
                         {% endif %}
                     </td>
                     <td class="text-center">
-                        <div class="d-flex gap-1 justify-content-center">
+                        {% if product.is_active %}
+                            <span class="badge text-bg-success">เปิด</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">ปิด</span>
+                        {% endif %}
+                        <form method="post" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="toggle_product">
+                            <input type="hidden" name="product_id" value="{{ product.id }}">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary ms-1"
+                                    title="{% if product.is_active %}ปิดใช้งาน{% else %}เปิดใช้งาน{% endif %}">
+                                {% if product.is_active %}ปิดใช้{% else %}เปิดใช้{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                    <td class="text-center">
+                        <div class="d-flex gap-1 justify-content-center flex-wrap">
+                            <a href="{% tenant_url 'accounting:inventory_product_detail' product.id %}#product-qr"
+                               class="btn btn-sm btn-outline-secondary"
+                               title="QR หน้ารายละเอียดสินค้า">QR</a>
                             <button type="button" class="btn btn-sm btn-outline-primary"
                                 data-bs-toggle="modal" data-bs-target="#editProductModal"
                                 data-id="{{ product.id }}"
@@ -71,8 +114,13 @@
                                 data-storage="{{ product.storage_location }}"
                                 data-barcode="{{ product.barcode }}"
                                 data-online-visible="{{ product.online_visible|yesno:'1,0' }}"
+                                data-is-active="{{ product.is_active|yesno:'1,0' }}"
                                 data-image="{% if product.image %}{{ product.image.url }}{% endif %}"
-                                data-ptype="{{ product.product_type }}">✏️ แก้ไข</button>
+                                data-ptype="{{ product.product_type }}"
+                                {% if has_ecommerce_category %}data-category-id="{{ product.ecommerce_category_id|default:'' }}"{% endif %}
+                                {% for item in product.gallery_images.all %}
+                                {% if forloop.counter == 1 %}data-gallery-1="{{ item.image.url }}"{% elif forloop.counter == 2 %}data-gallery-2="{{ item.image.url }}"{% elif forloop.counter == 3 %}data-gallery-3="{{ item.image.url }}"{% endif %}
+                                {% endfor %}>✏️ แก้ไข</button>
                             <a href="{% tenant_url 'accounting:purchases' %}?open_purchase=1&product_id={{ product.id }}"
                                class="btn btn-sm btn-outline-success">🛒 สั่งซื้อ</a>
                             <button type="button" class="btn btn-sm btn-outline-danger"
@@ -102,7 +150,7 @@
                 <div class="modal-body">
                     <div class="alert alert-info small">
                         ใช้ไฟล์ .xlsx ที่มีชีต <strong>Products</strong>
-                        โดยใช้คอลัมน์ <strong>code, name, product_type, unit, cost, price, qty, min_qty, description, storage_location, barcode, is_active</strong>
+                        โดยใช้คอลัมน์ <strong>code, name, category, product_type, unit, cost, price, qty, min_qty, description, storage_location, barcode, is_active</strong>
                         หาก code ซ้ำกับข้อมูลเดิม ระบบจะอัปเดตรายการนั้น
                     </div>
                     <div class="alert alert-warning small">
@@ -178,6 +226,18 @@
                             <label class="form-label fw-semibold">ขั้นต่ำสต็อค</label>
                             <input type="number" step="0.01" name="min_qty" id="editProductMinQty" class="form-control">
                         </div>
+                        {% if has_ecommerce_category %}
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">หมวดสินค้า</label>
+                            <select name="ecommerce_category_id" id="editProductCategory" class="form-select">
+                                <option value="">-- ไม่ระบุ --</option>
+                                {% for cat in ecommerce_categories %}
+                                <option value="{{ cat.id }}">{{ cat.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text">จัดการชื่อหมวดได้ที่ <a href="{% tenant_url 'accounting:company_settings' %}">ตั้งค่าบริษัท → หมวดสินค้า</a></div>
+                        </div>
+                        {% endif %}
                     </div>
                     <hr>
                     <p class="text-muted small fw-semibold mb-2">📦 ข้อมูลเพิ่มเติม</p>
@@ -198,6 +258,10 @@
                             <label class="form-label fw-semibold">สเป็กสินค้า</label>
                             <textarea name="specs" id="editProductSpecs" class="form-control" rows="2" placeholder="สเป็กสินค้า"></textarea>
                         </div>
+                        <div class="col-12 form-check form-switch">
+                            <input type="checkbox" name="is_active" id="editProductIsActive" class="form-check-input" checked>
+                            <label class="form-check-label" for="editProductIsActive">เปิดใช้งานสินค้า (Enable)</label>
+                        </div>
                         <div class="col-12 form-check">
                             <input type="checkbox" name="online_visible" id="editProductOnlineVisible" class="form-check-input">
                             <label class="form-check-label" for="editProductOnlineVisible">แสดงในหน้าขายออนไลน์</label>
@@ -211,12 +275,7 @@
                             <input type="file" name="image" class="form-control" accept="image/*">
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-semibold">รูปภาพแกลเลอรี (สูงสุด 5 รูป)</label>
-                            <input type="file" name="images" class="form-control" accept="image/*" multiple>
-                            <div class="form-check mt-2">
-                                <input type="checkbox" class="form-check-input" id="clearGallery" name="clear_gallery">
-                                <label class="form-check-label" for="clearGallery">ล้างรูปแกลเลอรีเดิม</label>
-                            </div>
+                            {% include 'accounting/includes/inventory_gallery_upload.html' with gallery_slots=gallery_slots_empty gallery_prefix=gallery_prefix_edit %}
                         </div>
                     </div>
                 </form>
@@ -359,6 +418,13 @@
                             <label class="form-label fw-semibold">ขั้นต่ำสต็อค</label>
                             {{ product_form.min_qty }}
                         </div>
+                        {% if has_ecommerce_category %}
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">หมวดสินค้า</label>
+                            {{ product_form.ecommerce_category }}
+                            <div class="form-text">จัดการชื่อหมวดได้ที่ <a href="{% tenant_url 'accounting:company_settings' %}">ตั้งค่าบริษัท → หมวดสินค้า</a></div>
+                        </div>
+                        {% endif %}
                     </div>
                     <hr>
                     <p class="text-muted small fw-semibold mb-2">📦 ข้อมูลเพิ่มเติม</p>
@@ -389,8 +455,7 @@
                             <div class="form-text">รองรับ JPG, PNG, GIF ขนาดไม่เกิน 5MB</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-semibold">รูปภาพแกลเลอรี (3-5 รูป)</label>
-                            <input type="file" name="images" class="form-control" accept="image/*" multiple>
+                            {% include 'accounting/includes/inventory_gallery_upload.html' with gallery_slots=gallery_slots_empty gallery_prefix=gallery_prefix_add %}
                         </div>
                     </div>
                 </form>
@@ -593,13 +658,65 @@
             document.getElementById('editProductDescription').value       = btn.dataset.description || '';
             document.getElementById('editProductSpecs').value             = btn.dataset.specs || '';
             document.getElementById('editProductOnlineVisible').checked   = btn.dataset.onlineVisible === '1';
+            document.getElementById('editProductIsActive').checked        = btn.dataset.isActive !== '0';
             document.getElementById('editProductStorage').value           = btn.dataset.storage || '';
             document.getElementById('editProductBarcode').value           = btn.dataset.barcode || '';
+            const categorySelect = document.getElementById('editProductCategory');
+            if (categorySelect) {
+                categorySelect.value = btn.dataset.categoryId || '';
+            }
             const imgUrl = btn.dataset.image;
             const imgWrap = document.getElementById('editCurrentImage');
             const imgEl = document.getElementById('editCurrentImagePreview');
             if (imgUrl) { imgEl.src = imgUrl; imgWrap.classList.remove('d-none'); }
             else { imgWrap.classList.add('d-none'); imgEl.src = ''; }
+            populateInventoryGallerySlots('editGallery', btn);
+        });
+
+        function populateInventoryGallerySlots(prefix, sourceBtn) {
+            for (let i = 1; i <= 3; i++) {
+                const url = sourceBtn ? (sourceBtn.dataset['gallery' + i] || '') : '';
+                const preview = document.getElementById(prefix + 'Preview' + i);
+                const label = document.getElementById(prefix + 'Label' + i);
+                const input = document.getElementById(prefix + 'Input' + i);
+                const remove = document.getElementById(prefix + 'Remove' + i);
+                const removeWrap = input ? input.closest('.col-md-4')?.querySelector('.gallery-remove-wrap') : null;
+                if (input) input.value = '';
+                if (remove) remove.checked = false;
+                if (preview) {
+                    preview.innerHTML = url
+                        ? `<img src="${url}" alt="แกลเลอรี ${i}" class="img-fluid rounded" style="max-height:92px;">`
+                        : '<span class="small text-muted">ยังไม่มีรูป</span>';
+                }
+                if (label) label.textContent = url ? 'รูปปัจจุบัน' : 'ยังไม่เลือกไฟล์';
+                if (removeWrap) {
+                    if (url) removeWrap.classList.remove('d-none');
+                    else removeWrap.classList.add('d-none');
+                }
+            }
+        }
+
+        document.addEventListener('click', function (e) {
+            const pickBtn = e.target.closest('.gallery-pick-btn');
+            if (!pickBtn) return;
+            const input = document.getElementById(pickBtn.dataset.input || '');
+            if (input) input.click();
+        });
+
+        document.addEventListener('change', function (e) {
+            const input = e.target;
+            if (!input.classList || !input.classList.contains('gallery-file-input')) return;
+            const preview = document.getElementById(input.dataset.preview || '');
+            const label = document.getElementById(input.dataset.label || '');
+            const file = input.files && input.files[0];
+            if (!file) return;
+            if (preview) {
+                preview.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="preview" class="img-fluid rounded" style="max-height:92px;">`;
+            }
+            if (label) label.textContent = file.name;
+            const remove = document.getElementById((input.id || '').replace('Input', 'Remove'));
+            const removeWrap = remove ? remove.closest('.form-check') : input.closest('.col-md-4')?.querySelector('.gallery-remove-wrap');
+            if (removeWrap) removeWrap.classList.remove('d-none');
         });
 
         document.getElementById('quickOrderModal').addEventListener('show.bs.modal', function (e) {
@@ -651,6 +768,10 @@
             if (!ids.length) return;
             const params = new URLSearchParams();
             params.set('show_moves', '1');
+            const activeFilter = document.getElementById('inventory-page-state')?.dataset.activeFilter;
+            if (activeFilter && activeFilter !== 'all') {
+                params.set('active_filter', activeFilter);
+            }
             ids.forEach(id => params.append('product_id', id));
             window.location.href = `${window.location.pathname}?${params.toString()}`;
         });
@@ -679,6 +800,15 @@ $(document).ready(function () {
             paginate: { first: 'หน้าแรก', last: 'หน้าสุดท้าย', next: '›', previous: '‹' }
         }
     });
+
+    const inventoryActiveFilterForm = document.getElementById('inventoryActiveFilterForm');
+    if (inventoryActiveFilterForm) {
+        inventoryActiveFilterForm.querySelectorAll('input[name="active_filter"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                inventoryActiveFilterForm.submit();
+            });
+        });
+    }
 });
 </script>
 {% endblock %}

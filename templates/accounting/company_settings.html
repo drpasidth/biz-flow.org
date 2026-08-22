@@ -1008,6 +1008,19 @@
                 </div>
             </div>
             <hr class="my-4">
+            <h3 class="h6 fw-bold mb-3">AI-OCR (อ่านใบเสร็จ/ใบกำกับ)</h3>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ app_form.ai_ocr_webhook_url.id_for_label }}">AI-OCR Webhook URL</label>
+                    {{ app_form.ai_ocr_webhook_url }}
+                    <div class="form-text">
+                        n8n webhook สำหรับส่งเอกสาร OCR → แนะนำการลงบัญชี · ต้องเป็น <code>https://</code>
+                        · ว่าง = ใช้ค่า <code>N8N_INVOICE_OCR_WEBHOOK_URL</code> จาก <code>.env</code> (ถ้ามี)
+                        · ตั้งค่า AI Chat แยกที่ Django Admin → AI chat settings
+                    </div>
+                </div>
+            </div>
+            <hr class="my-4">
             <h3 class="h6 fw-bold mb-3">ข้อความรับรองซอฟต์แวร์ (หน้า Home)</h3>
             <div class="row g-3">
                 <div class="col-12">
@@ -1093,6 +1106,101 @@
             {% endif %}
         </div>
     </div>
+
+    {% if has_ecommerce_category %}
+    <!-- Product Categories Card -->
+    <div class="card panel mb-4">
+        <div class="card-header d-flex align-items-center gap-2">
+            <span style="font-size:1.2rem;">🏷️</span>
+            <strong>หมวดสินค้า</strong>
+            <small class="text-muted ms-2">ใช้จัดกลุ่มในรายการสินค้า และแสดงแยกตามหมวดบนหน้า E-Shop</small>
+        </div>
+        <div class="card-body">
+            <form method="post" class="row g-2 align-items-end mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_product_category">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="id_category_name">เพิ่มหมวดใหม่</label>
+                    <input type="text" name="category_name" id="id_category_name" class="form-control"
+                           maxlength="120" placeholder="เช่น อุปกรณ์สำนักงาน, บริการ" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="id_category_name_en">ชื่อ EN (ไม่บังคับ)</label>
+                    <input type="text" name="category_name_en" id="id_category_name_en" class="form-control"
+                           maxlength="120" placeholder="Office Supplies">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">➕ เพิ่มหมวด</button>
+                </div>
+            </form>
+            {% if product_categories %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:70px;">ลำดับ</th>
+                            <th>ชื่อหมวด</th>
+                            <th>ชื่อ EN</th>
+                            <th class="text-center" style="width:110px;">สถานะ</th>
+                            <th class="text-end" style="width:220px;">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for cat in product_categories %}
+                        <tr class="{% if not cat.is_active %}table-secondary text-muted{% endif %}">
+                            <td>
+                                <form method="post" id="save-cat-{{ cat.id }}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="save_product_category">
+                                    <input type="hidden" name="category_id" value="{{ cat.id }}">
+                                    <input type="number" name="sort_order" class="form-control form-control-sm"
+                                           value="{{ cat.sort_order }}" min="1" style="width:70px;">
+                                </form>
+                            </td>
+                            <td>
+                                <input type="text" name="category_name" class="form-control form-control-sm"
+                                       value="{{ cat.name }}" maxlength="120" required form="save-cat-{{ cat.id }}">
+                            </td>
+                            <td>
+                                <input type="text" name="category_name_en" class="form-control form-control-sm"
+                                       value="{{ cat.name_en }}" maxlength="120" placeholder="EN" form="save-cat-{{ cat.id }}">
+                            </td>
+                            <td class="text-center">
+                                {% if cat.is_active %}
+                                <span class="badge bg-success">ใช้งาน</span>
+                                {% else %}
+                                <span class="badge bg-secondary">ปิดใช้</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <button type="submit" class="btn btn-sm btn-outline-primary" form="save-cat-{{ cat.id }}">บันทึก</button>
+                                <form method="post" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="toggle_product_category">
+                                    <input type="hidden" name="category_id" value="{{ cat.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                        {% if cat.is_active %}ปิดใช้{% else %}เปิดใช้{% endif %}
+                                    </button>
+                                </form>
+                                <form method="post" class="d-inline"
+                                      onsubmit="return confirm('ลบหมวด {{ cat.name }} ? สินค้าที่ผูกหมวดนี้จะไม่มีหมวด');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_product_category">
+                                    <input type="hidden" name="category_id" value="{{ cat.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">ลบ</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-muted small">ยังไม่มีหมวดสินค้า — เพิ่มหมวดด้านบน แล้วเลือกหมวดได้ที่หน้ารายการสินค้า</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 
     <!-- Warehouses / Locations Card -->
     <div class="card panel mb-4">

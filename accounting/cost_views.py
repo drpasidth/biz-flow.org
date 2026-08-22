@@ -44,7 +44,7 @@ from .models import (
 )
 from .exports import export_job_cost_detail_pdf, export_job_cost_summary_pdf
 from .services import next_no, thb
-from .views import _current_fiscal_year_for_request, file_response, get_company_setting_safe, get_tenant_queryset, tenant_redirect
+from .views import _current_fiscal_year_for_request, _list_date_filter_params, file_response, get_company_setting_safe, get_tenant_queryset, tenant_redirect, tenant_redirect_with_query
 
 
 def _require_tenant(request):
@@ -81,6 +81,18 @@ def _parse_job_employee_rows(request, tenant):
     return rows
 
 
+def _job_orders_redirect(request, extra_query=None):
+    stored = request.session.get('job_orders_filter') or {}
+    params = dict(extra_query or {})
+    for key in ('date_filter', 'start_date', 'end_date'):
+        val = (request.GET.get(key) or stored.get(key) or '').strip()
+        if val and key not in params:
+            params[key] = val
+    if params:
+        return tenant_redirect_with_query(request, 'accounting:job_orders', params)
+    return tenant_redirect(request, 'accounting:job_orders')
+
+
 def job_orders_view(request):
     tenant = _require_tenant(request)
     if tenant is None:
@@ -110,14 +122,25 @@ def job_orders_view(request):
         )
         assign_job_employees(tenant, job, _parse_job_employee_rows(request, tenant))
         messages.success(request, 'สร้างใบสั่งงานแล้ว')
-        return tenant_redirect(request, 'accounting:job_orders')
+        return _job_orders_redirect(request)
     if request.method == 'POST' and request.POST.get('action') == 'update_status':
         job = get_object_or_404(JobOrder, pk=request.POST.get('job_id'), tenant=tenant)
         job.status = request.POST.get('status', job.status)
         job.save(update_fields=['status'])
         messages.success(request, f'อัปเดตสถานะ {job.job_no} แล้ว')
         return tenant_redirect(request, 'accounting:job_order_detail', job.id)
-    jobs = JobOrder.objects.filter(tenant=tenant).select_related('customer', 'product').prefetch_related(
+    filter_params = _list_date_filter_params(request)
+    request.session['job_orders_filter'] = {
+        'date_filter': filter_params['date_filter'],
+        'start_date': filter_params['start_date'],
+        'end_date': filter_params['end_date'],
+    }
+    job_qs = JobOrder.objects.filter(tenant=tenant)
+    if filter_params['filter_start']:
+        job_qs = job_qs.filter(start_date__gte=filter_params['filter_start'])
+    if filter_params['filter_end']:
+        job_qs = job_qs.filter(start_date__lte=filter_params['filter_end'])
+    jobs = job_qs.select_related('customer', 'product').prefetch_related(
         'employee_assignments__employee', 'invoices', 'costs',
     ).order_by('-start_date', '-id')
     employees = Employee.objects.filter(tenant=tenant, is_active=True).order_by('emp_no')
@@ -131,6 +154,11 @@ def job_orders_view(request):
         'employee_rate_map': employee_rate_map,
         'today': date.today(),
         'thb': thb,
+        'date_filter': filter_params['date_filter'],
+        'start_date': filter_params['start_date'],
+        'end_date': filter_params['end_date'],
+        'filter_start': filter_params['filter_start'],
+        'filter_end': filter_params['filter_end'],
     })
 
 
@@ -162,7 +190,7 @@ def delete_job_order_view(request, job_id):
     if journal_ids:
         Journal.objects.filter(pk__in=journal_ids, tenant=tenant).delete()
     messages.success(request, f'ลบใบสั่งงาน {job_no} เรียบร้อยแล้ว')
-    return tenant_redirect(request, 'accounting:job_orders')
+    return _job_orders_redirect(request)
 
 
 def job_order_detail_view(request, job_id):

@@ -1,0 +1,44 @@
+<p class="text-muted small fw-semibold mb-2">รูปภาพแกลเลอรี (3 รูป)</p>
+<div class="row g-3">
+    {% for slot in gallery_slots %}
+    <div class="col-md-4">
+        <div class="border rounded p-2 h-100 d-flex flex-column">
+            <div class="gallery-preview-wrap mb-2 flex-grow-1 d-flex align-items-center justify-content-center bg-light rounded"
+                 id="{{ gallery_prefix }}Preview{{ slot.number }}"
+                 style="min-height:96px;">
+                {% if slot.url %}
+                <img src="{{ slot.url }}" alt="แกลเลอรี {{ slot.number }}" class="img-fluid rounded" style="max-height:92px;">
+                {% else %}
+                <span class="small text-muted">ยังไม่มีรูป</span>
+                {% endif %}
+            </div>
+            <input type="file"
+                   name="gallery_image_{{ slot.number }}"
+                   id="{{ gallery_prefix }}Input{{ slot.number }}"
+                   class="d-none gallery-file-input"
+                   accept="image/*"
+                   data-preview="{{ gallery_prefix }}Preview{{ slot.number }}"
+                   data-label="{{ gallery_prefix }}Label{{ slot.number }}">
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary w-100 gallery-pick-btn"
+                    data-input="{{ gallery_prefix }}Input{{ slot.number }}">
+                📷 รูปแกลเลอรี {{ slot.number }}
+            </button>
+            <div class="small text-muted mt-1 gallery-file-label" id="{{ gallery_prefix }}Label{{ slot.number }}">
+                {% if slot.url %}รูปปัจจุบัน{% else %}ยังไม่เลือกไฟล์{% endif %}
+            </div>
+            {% if slot.url %}
+            <div class="form-check mt-2 mb-0 gallery-remove-wrap">
+                <input type="checkbox" class="form-check-input" name="remove_gallery_{{ slot.number }}" id="{{ gallery_prefix }}Remove{{ slot.number }}">
+                <label class="form-check-label small" for="{{ gallery_prefix }}Remove{{ slot.number }}">ลบรูปนี้</label>
+            </div>
+            {% else %}
+            <div class="form-check mt-2 mb-0 gallery-remove-wrap d-none">
+                <input type="checkbox" class="form-check-input" name="remove_gallery_{{ slot.number }}" id="{{ gallery_prefix }}Remove{{ slot.number }}">
+                <label class="form-check-label small" for="{{ gallery_prefix }}Remove{{ slot.number }}">ลบรูปนี้</label>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>

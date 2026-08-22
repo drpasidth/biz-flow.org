@@ -5,9 +5,20 @@ from __future__ import annotations
 from django.conf import settings
 
 
+def _configured_ocr_webhook_url():
+    try:
+        from .models import AppSetting
+        db_url = (getattr(AppSetting.get_singleton(), 'ai_ocr_webhook_url', '') or '').strip()
+        if db_url:
+            return db_url
+    except Exception:
+        pass
+    return (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+
+
 def external_processors():
     """Return the list of sub-processors Biz-Flow may use."""
-    ocr_url = (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+    ocr_url = _configured_ocr_webhook_url()
     site = (getattr(settings, 'SITE_URL', '') or 'https://biz-flow.org').rstrip('/')
     return [
         {
@@ -46,7 +57,7 @@ def external_processors():
             'role': 'ผู้ประมวลผล (เมื่อเปิดใช้ฟีเจอร์ AI-OCR)',
             'purpose': 'อ่านใบเสร็จ/ใบกำกับเพื่อร่างรายการบัญชี',
             'data_categories': 'ไฟล์เอกสาร ข้อความที่อ่านได้จากเอกสาร ยอดเงิน ภาษี ชื่อคู่ค้า',
-            'location': ocr_url or 'กำหนดผ่าน N8N_INVOICE_OCR_WEBHOOK_URL',
+            'location': ocr_url or 'ตั้งค่าใน ตั้งค่าบริษัท (Super Admin) หรือ N8N_INVOICE_OCR_WEBHOOK_URL',
             'transfer_safeguard': 'บังคับส่งผ่าน HTTPS เท่านั้น (ปฏิเสธ http://)',
             'dpa_status': 'ต้องมี DPA กับผู้ให้บริการ OCR/workflow ก่อนเปิดใช้จริง',
         },

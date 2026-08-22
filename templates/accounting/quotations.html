@@ -48,6 +48,56 @@
     <span class="badge bg-danger">ปฏิเสธ</span>
 </div>
 
+<form method="get" class="card bg-light border-0 mb-3 p-3" id="quotationsDateFilterForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-xl-5">
+            <label class="form-label fw-semibold">ช่วงวันที่</label>
+            <div class="btn-group w-100 flex-wrap" role="group" aria-label="Quotation date filters">
+                <input type="radio" class="btn-check" name="date_filter" id="qtFilterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="qtFilterAll">ทั้งหมด</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="qtFilterToday" value="today" {% if date_filter == 'today' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="qtFilterToday">วันนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="qtFilterWeek" value="week" {% if date_filter == 'week' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="qtFilterWeek">สัปดาห์นี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="qtFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="qtFilterMonth">เดือนนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="qtFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="qtFilter3Months">3 เดือน</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="qtFilterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="qtFilterCustom">กำหนดเอง</label>
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">จากวันที่</label>
+            <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">ถึงวันที่</label>
+            <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">กรองรายการ</button>
+                <a href="{% tenant_url 'accounting:quotations' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            </div>
+            {% if filter_start or filter_end %}
+            <div class="small text-muted mt-2">
+                แสดงรายการ
+                {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
+                {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                · {{ quotations|length }} รายการ
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% if request.GET.duplicate_from %}<input type="hidden" name="duplicate_from" value="{{ request.GET.duplicate_from }}">{% endif %}
+</form>
+
 <div class="card panel p-3">
     <div class="table-responsive quot-list-table-wrap">
         <table id="quotTable" class="table table-striped table-hover align-middle mb-0">
@@ -400,6 +450,23 @@ $(document).ready(function () {
         order: [[0, 'desc']],
         columnDefs: [{ orderable: false, targets: '.no-sort' }],
     });
+
+    const quotationsFilterForm = document.getElementById('quotationsDateFilterForm');
+    if (quotationsFilterForm) {
+        const customRadio = document.getElementById('qtFilterCustom');
+        quotationsFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (customRadio) customRadio.checked = true;
+            });
+        });
+        quotationsFilterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (input.value !== 'custom') {
+                    quotationsFilterForm.submit();
+                }
+            });
+        });
+    }
 });
 
 // ---- Status update ----

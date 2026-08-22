@@ -28,6 +28,55 @@
 </div>
 {% endif %}
 
+<form method="get" class="card bg-light border-0 mb-3 p-3" id="stockIssueReceiveDateFilterForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-xl-5">
+            <label class="form-label fw-semibold">ช่วงวันที่</label>
+            <div class="btn-group w-100 flex-wrap" role="group" aria-label="Stock issue receive date filters">
+                <input type="radio" class="btn-check" name="date_filter" id="sirFilterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="sirFilterAll">ทั้งหมด</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="sirFilterToday" value="today" {% if date_filter == 'today' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="sirFilterToday">วันนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="sirFilterWeek" value="week" {% if date_filter == 'week' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="sirFilterWeek">สัปดาห์นี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="sirFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="sirFilterMonth">เดือนนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="sirFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="sirFilter3Months">3 เดือน</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="sirFilterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="sirFilterCustom">กำหนดเอง</label>
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">จากวันที่</label>
+            <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">ถึงวันที่</label>
+            <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">กรองรายการ</button>
+                <a href="{% tenant_url 'accounting:stock_issue_receive' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            </div>
+            {% if filter_start or filter_end %}
+            <div class="small text-muted mt-2">
+                แสดงรายการ
+                {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
+                {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                · {{ moves|length }} รายการ
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
 <div class="card panel p-0">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -264,6 +313,23 @@
     docType.addEventListener('change', syncDocType);
     productSelect.addEventListener('change', syncProduct);
     syncDocType();
+
+    const stockIssueReceiveFilterForm = document.getElementById('stockIssueReceiveDateFilterForm');
+    if (stockIssueReceiveFilterForm) {
+        const customRadio = document.getElementById('sirFilterCustom');
+        stockIssueReceiveFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (customRadio) customRadio.checked = true;
+            });
+        });
+        stockIssueReceiveFilterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (input.value !== 'custom') {
+                    stockIssueReceiveFilterForm.submit();
+                }
+            });
+        });
+    }
 })();
 </script>
 {% endblock %}

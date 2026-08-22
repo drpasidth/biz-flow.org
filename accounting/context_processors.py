@@ -189,11 +189,19 @@ def quick_tutorials(request):
     except (ProgrammingError, Exception):
         pass
     ai_assistant_allowed = False
+    ai_ocr_handoff_mobile_url = ''
+    ai_ocr_handoff_qr_url = ''
     tenant = getattr(request, 'tenant', None)
     if tenant and getattr(request, 'user', None) and request.user.is_authenticated:
         ai_assistant_allowed = user_has_feature_permission(
             request.user, tenant, 'ai_assistant', 'view',
         )
+        if user_has_feature_permission(request.user, tenant, 'ai_ocr_journal', 'view'):
+            from django.urls import reverse
+            mobile_base = getattr(settings, 'MOBILE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+            ocr_path = reverse('accounting:ai_ocr_journal')
+            ai_ocr_handoff_mobile_url = f'{mobile_base}/{tenant.slug}{ocr_path}?open=upload'
+            ai_ocr_handoff_qr_url = f'/{tenant.slug}{reverse("accounting:ai_ocr_journal_qr")}'
     return {
         'quick_tutorials': tutorials,
         'ai_chat_enabled': bool(ai_chat_setting),
@@ -201,6 +209,8 @@ def quick_tutorials(request):
         'ai_chat_chart_name': ai_chat_chart_name,
         'ai_chat_chart_key': ai_chat_chart_key,
         'ai_assistant_allowed': ai_assistant_allowed,
+        'ai_ocr_handoff_mobile_url': ai_ocr_handoff_mobile_url,
+        'ai_ocr_handoff_qr_url': ai_ocr_handoff_qr_url,
         'coa_needs_ai_resync': coa_needs_ai_resync,
     }
 

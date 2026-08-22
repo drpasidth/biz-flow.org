@@ -114,7 +114,7 @@
                     <option value="{{ cat.id }}" data-name="{{ cat.name }}">{{ cat.sort_order }}. {{ cat.name }}</option>
                     {% endfor %}
                 </select>
-                <div class="form-text">จัดการชื่อหมวดได้ที่ Ecommerce Settings → หัวข้อหมวดสินค้า</div>
+                <div class="form-text">จัดการชื่อหมวดได้ที่ <a href="{% tenant_url 'accounting:company_settings' %}">ตั้งค่าบริษัท → หมวดสินค้า</a></div>
             </div>
             {% endif %}
             {% if has_online_link %}

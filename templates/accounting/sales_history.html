@@ -10,6 +10,59 @@
     <h1 class="mb-0">📜 ประวัติการขาย</h1>
     <a href="{% tenant_url 'accounting:sales' %}" class="btn btn-success">➕ สร้างรายการขาย</a>
 </div>
+
+<form method="get" class="card bg-light border-0 mb-3 p-3" id="salesHistoryDateFilterForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-xl-5">
+            <label class="form-label fw-semibold">ช่วงวันที่</label>
+            <div class="btn-group w-100 flex-wrap" role="group" aria-label="Sales history date filters">
+                <input type="radio" class="btn-check" name="date_filter" id="shFilterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="shFilterAll">ทั้งหมด</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="shFilterToday" value="today" {% if date_filter == 'today' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="shFilterToday">วันนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="shFilterWeek" value="week" {% if date_filter == 'week' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="shFilterWeek">สัปดาห์นี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="shFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="shFilterMonth">เดือนนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="shFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="shFilter3Months">3 เดือน</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="shFilterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="shFilterCustom">กำหนดเอง</label>
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">จากวันที่</label>
+            <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">ถึงวันที่</label>
+            <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">กรองรายการ</button>
+                <a href="{% tenant_url 'accounting:sales_history' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            </div>
+            {% if filter_start or filter_end %}
+            <div class="small text-muted mt-2">
+                แสดงรายการ
+                {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
+                {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                · {{ sales_invoices|length }} รายการ
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% if selected_cash_account %}
+    <input type="hidden" name="cash_account" value="{{ selected_cash_account }}">
+    {% endif %}
+</form>
+
 <div class="card panel p-4">
     <div class="table-responsive">
         <table id="salesTable" class="table table-striped table-hover align-middle mb-0">
@@ -404,6 +457,22 @@ $(document).ready(function () {
                 customInput.required = isOther;
                 if (!isOther) customInput.value = '';
             }
+        });
+    }
+    const salesFilterForm = document.getElementById('salesHistoryDateFilterForm');
+    if (salesFilterForm) {
+        const customRadio = document.getElementById('shFilterCustom');
+        salesFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (customRadio) customRadio.checked = true;
+            });
+        });
+        salesFilterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (input.value !== 'custom') {
+                    salesFilterForm.submit();
+                }
+            });
         });
     }
 });

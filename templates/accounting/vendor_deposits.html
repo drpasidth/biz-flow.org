@@ -152,6 +152,50 @@
     </div>
 </div>
 
+<form method="get" class="card bg-light border-0 mb-3 p-3" id="vendorDepositsDateFilterForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-xl-5">
+            <label class="form-label fw-semibold">กรองประวัติตามวันที่จ่าย</label>
+            <div class="btn-group w-100 flex-wrap" role="group" aria-label="Vendor deposit date filters">
+                <input type="radio" class="btn-check" name="date_filter" id="vdFilterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="vdFilterAll">ทั้งหมด</label>
+                <input type="radio" class="btn-check" name="date_filter" id="vdFilterToday" value="today" {% if date_filter == 'today' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="vdFilterToday">วันนี้</label>
+                <input type="radio" class="btn-check" name="date_filter" id="vdFilterWeek" value="week" {% if date_filter == 'week' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="vdFilterWeek">สัปดาห์นี้</label>
+                <input type="radio" class="btn-check" name="date_filter" id="vdFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="vdFilterMonth">เดือนนี้</label>
+                <input type="radio" class="btn-check" name="date_filter" id="vdFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="vdFilter3Months">3 เดือน</label>
+                <input type="radio" class="btn-check" name="date_filter" id="vdFilterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="vdFilterCustom">กำหนดเอง</label>
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">จากวันที่</label>
+            <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">ถึงวันที่</label>
+            <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">กรองรายการ</button>
+                <a href="{% tenant_url 'accounting:vendor_deposits' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            </div>
+            {% if filter_start or filter_end %}
+            <div class="small text-muted mt-2">
+                แสดงประวัติ
+                {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
+                {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                · {{ deposits|length }} รายการ
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
 <div class="card panel deposit-history-card">
     <div class="card-header d-flex align-items-center gap-2" style="background:#f8fafc;">
         <span>📋</span>
@@ -448,6 +492,24 @@ $(document).ready(function () {
         }
     });
 });
+
+(function () {
+    const filterForm = document.getElementById('vendorDepositsDateFilterForm');
+    if (!filterForm) return;
+    const customRadio = document.getElementById('vdFilterCustom');
+    filterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            if (customRadio) customRadio.checked = true;
+        });
+    });
+    filterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            if (input.value !== 'custom') {
+                filterForm.submit();
+            }
+        });
+    });
+})();
 
 document.querySelectorAll('.apply-deposit-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {

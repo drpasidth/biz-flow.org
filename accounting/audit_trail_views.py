@@ -1,6 +1,7 @@
 """Read-only Tax Audit Trail UI (RD compliance)."""
 
 import json
+from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -9,6 +10,26 @@ from django.shortcuts import render
 from .audit_trail import ACTION_LABELS, RD_AUDIT_POLICY_TEXT, SCOPE_LABELS
 from .models import TaxAuditTrail
 from .permissions import user_has_feature_permission
+from .views import _list_date_filter_params
+
+
+def _audit_trail_query_params(action, scope, q, filter_params, *, page=None):
+    params = {}
+    if action:
+        params['action'] = action
+    if scope:
+        params['scope'] = scope
+    if q:
+        params['q'] = q
+    if filter_params['date_filter'] and filter_params['date_filter'] != 'all':
+        params['date_filter'] = filter_params['date_filter']
+    if filter_params['start_date']:
+        params['start_date'] = filter_params['start_date']
+    if filter_params['end_date']:
+        params['end_date'] = filter_params['end_date']
+    if page:
+        params['page'] = page
+    return params
 
 
 def _can_view_audit_trail(request):
@@ -37,6 +58,7 @@ def audit_trail_view(request):
     action = (request.GET.get('action') or '').strip()
     scope = (request.GET.get('scope') or '').strip()
     q = (request.GET.get('q') or '').strip()
+    filter_params = _list_date_filter_params(request)
 
     qs = TaxAuditTrail.objects.filter(tenant=tenant).select_related('user')
     if action in dict(TaxAuditTrail.ACTION_CHOICES):
@@ -52,6 +74,10 @@ def audit_trail_view(request):
             | Q(reason__icontains=q)
             | Q(object_type__icontains=q)
         )
+    if filter_params['filter_start']:
+        qs = qs.filter(created_at__date__gte=filter_params['filter_start'])
+    if filter_params['filter_end']:
+        qs = qs.filter(created_at__date__lte=filter_params['filter_end'])
 
     page = Paginator(qs, 40).get_page(request.GET.get('page') or 1)
     rows = []
@@ -65,6 +91,7 @@ def audit_trail_view(request):
             'after_json': json.dumps(entry.after_data, ensure_ascii=False, indent=2) if entry.after_data else '',
         })
 
+    query_params = _audit_trail_query_params(action, scope, q, filter_params)
     return render(request, 'accounting/audit_trail.html', {
         'section': 'audit_trail',
         'page': page,
@@ -75,4 +102,10 @@ def audit_trail_view(request):
         'action_choices': TaxAuditTrail.ACTION_CHOICES,
         'scope_choices': list(SCOPE_LABELS.items()),
         'rd_policy_text': RD_AUDIT_POLICY_TEXT,
+        'date_filter': filter_params['date_filter'],
+        'start_date': filter_params['start_date'],
+        'end_date': filter_params['end_date'],
+        'filter_start': filter_params['filter_start'],
+        'filter_end': filter_params['filter_end'],
+        'list_query_string': urlencode(query_params),
     })

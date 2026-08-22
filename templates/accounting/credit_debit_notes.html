@@ -10,6 +10,88 @@
     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#noteModal">➕ สร้างเอกสารใหม่</button>
 </div>
 
+<div class="alert alert-light border mb-3">
+    <div class="fw-semibold mb-2">เมื่อใดควรใช้เครดิตโน้ต / เดบิตโน้ต</div>
+    <div class="row g-3 small">
+        <div class="col-md-6">
+            <div class="d-flex gap-2 align-items-start">
+                <span class="badge bg-danger mt-1">CN</span>
+                <div>
+                    <strong>เครดิตโน้ต (Credit Note)</strong> — ใช้เมื่อต้องการ <strong>ลดยอดหนี้ลูกค้า</strong> / ลดรายได้
+                    <ul class="mb-0 mt-1 ps-3">
+                        <li>คืนสินค้า หรือส่งของไม่ครบตามใบกำกับ</li>
+                        <li>ลดราคา / ให้ส่วนลดหลังออกใบกำกับแล้ว</li>
+                        <li>แก้ไขใบกำกับที่ออกเกินจริง หรือยกเลิกรายการบางส่วน</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="d-flex gap-2 align-items-start">
+                <span class="badge bg-primary mt-1">DN</span>
+                <div>
+                    <strong>เดบิตโน้ต (Debit Note)</strong> — ใช้เมื่อต้องการ <strong>เพิ่มยอดหนี้ลูกค้า</strong> / เพิ่มรายได้
+                    <ul class="mb-0 mt-1 ps-3">
+                        <li>เรียกเก็บค่าใช้จ่ายเพิ่มเติมหลังออกใบกำกับแล้ว</li>
+                        <li>คิดเงินเพิ่มจากราคาที่ออกใบกำกับไว้ต่ำไป</li>
+                        <li>ค่าขนส่ง / ค่าบริการ / ค่าปรับที่ไม่ได้รวมในใบกำกับเดิม</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="small text-muted mt-2 mb-0">แนะนำให้อ้างอิงใบกำกับภาษีเดิม (ถ้ามี) เพื่อให้ยอดลูกหนี้และ VAT สอดคล้องกัน</div>
+</div>
+
+<form method="get" class="card bg-light border-0 mb-3 p-3" id="creditDebitNotesDateFilterForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-xl-5">
+            <label class="form-label fw-semibold">ช่วงวันที่</label>
+            <div class="btn-group w-100 flex-wrap" role="group" aria-label="Credit/debit note date filters">
+                <input type="radio" class="btn-check" name="date_filter" id="cdnFilterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="cdnFilterAll">ทั้งหมด</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="cdnFilterToday" value="today" {% if date_filter == 'today' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="cdnFilterToday">วันนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="cdnFilterWeek" value="week" {% if date_filter == 'week' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="cdnFilterWeek">สัปดาห์นี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="cdnFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="cdnFilterMonth">เดือนนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="cdnFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="cdnFilter3Months">3 เดือน</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="cdnFilterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="cdnFilterCustom">กำหนดเอง</label>
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">จากวันที่</label>
+            <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">ถึงวันที่</label>
+            <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">กรองรายการ</button>
+                <a href="{% tenant_url 'accounting:credit_debit_notes' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            </div>
+            {% if filter_start or filter_end %}
+            <div class="small text-muted mt-2">
+                แสดงรายการ
+                {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
+                {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                · {{ notes|length }} รายการ
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
 <!-- Tabs -->
 <ul class="nav nav-tabs mb-3" id="noteTabs">
     <li class="nav-item">
@@ -398,6 +480,24 @@
     });
 
     recalc();
+})();
+
+(function () {
+    const filterForm = document.getElementById('creditDebitNotesDateFilterForm');
+    if (!filterForm) return;
+    const customRadio = document.getElementById('cdnFilterCustom');
+    filterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            if (customRadio) customRadio.checked = true;
+        });
+    });
+    filterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            if (input.value !== 'custom') {
+                filterForm.submit();
+            }
+        });
+    });
 })();
 </script>
 {% endblock %}

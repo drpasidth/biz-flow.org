@@ -144,9 +144,21 @@ ALLOWED_SUFFIXES = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf'}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
+def _raw_ocr_webhook_url():
+    """Configured URL from AppSetting (superuser UI) or env fallback."""
+    try:
+        from .models import AppSetting
+        db_url = (getattr(AppSetting.get_singleton(), 'ai_ocr_webhook_url', '') or '').strip()
+        if db_url:
+            return db_url
+    except Exception:
+        pass
+    return (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+
+
 def _ocr_webhook_url():
     """Return OCR webhook URL — HTTPS required unless explicitly allowed for lab."""
-    raw = (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+    raw = _raw_ocr_webhook_url()
     allow_insecure = getattr(settings, 'ALLOW_INSECURE_OCR_WEBHOOK', False)
     if not raw:
         return ''
@@ -159,11 +171,11 @@ def _ocr_webhook_url():
 
 
 def _ocr_webhook_error():
-    raw = (getattr(settings, 'N8N_INVOICE_OCR_WEBHOOK_URL', '') or '').strip()
+    raw = _raw_ocr_webhook_url()
     if not raw:
         return (
-            'ยังไม่ได้ตั้งค่า N8N_INVOICE_OCR_WEBHOOK_URL — '
-            'ต้องเป็น URL แบบ https:// ตามนโยบาย DPA/HTTPS'
+            'ยังไม่ได้ตั้งค่า AI-OCR webhook — '
+            'กรอก URL ใน ตั้งค่าบริษัท (Super Admin) หรือ N8N_INVOICE_OCR_WEBHOOK_URL ใน .env'
         )
     if raw.lower().startswith('http://') and not getattr(settings, 'ALLOW_INSECURE_OCR_WEBHOOK', False):
         return (

@@ -62,6 +62,58 @@
     · พิมพ์ <strong>ใบสำคัญจ่ายเงิน</strong> จากประวัติการจ่ายชำระ
 </p>
 
+<form method="get" class="card bg-light border-0 mb-3 p-3" id="paymentsDateFilterForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-xl-5">
+            <label class="form-label fw-semibold">ช่วงวันที่ (ประวัติรับ-จ่าย)</label>
+            <div class="btn-group w-100 flex-wrap" role="group" aria-label="Payments history date filters">
+                <input type="radio" class="btn-check" name="date_filter" id="payFilterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="payFilterAll">ทั้งหมด</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="payFilterToday" value="today" {% if date_filter == 'today' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="payFilterToday">วันนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="payFilterWeek" value="week" {% if date_filter == 'week' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="payFilterWeek">สัปดาห์นี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="payFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="payFilterMonth">เดือนนี้</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="payFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="payFilter3Months">3 เดือน</label>
+
+                <input type="radio" class="btn-check" name="date_filter" id="payFilterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="payFilterCustom">กำหนดเอง</label>
+            </div>
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">จากวันที่</label>
+            <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
+        </div>
+        <div class="col-md-3 col-lg-2">
+            <label class="form-label">ถึงวันที่</label>
+            <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">กรองรายการ</button>
+                <a href="{% tenant_url 'accounting:payments' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            </div>
+            {% if filter_start or filter_end %}
+            <div class="small text-muted mt-2">
+                แสดงประวัติ
+                {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
+                {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                · {{ receipts|length }} ใบเสร็จ · {{ payments|length }} รายการจ่าย
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% if selected_cash_account %}
+    <input type="hidden" name="cash_account" value="{{ selected_cash_account }}">
+    {% endif %}
+</form>
+
 <div class="row g-4 mb-4">
     <!-- รับชำระ AR -->
     <div class="col-lg-6">
@@ -717,6 +769,23 @@ $(document).ready(function () {
             lengthMenu: [10, 25, 50, 100],
             columnDefs: [{ orderable: false, targets: [-1] }],
             language: dtLang
+        });
+    }
+
+    const paymentsFilterForm = document.getElementById('paymentsDateFilterForm');
+    if (paymentsFilterForm) {
+        const customRadio = document.getElementById('payFilterCustom');
+        paymentsFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (customRadio) customRadio.checked = true;
+            });
+        });
+        paymentsFilterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (input.value !== 'custom') {
+                    paymentsFilterForm.submit();
+                }
+            });
         });
     }
 });

@@ -136,7 +136,7 @@ class ProductForm(forms.ModelForm):
             'image': forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
 
-    def __init__(self, *args, unit_choices=None, **kwargs):
+    def __init__(self, *args, unit_choices=None, tenant=None, **kwargs):
         super().__init__(*args, **kwargs)
         names = list(unit_choices or [])
         if not names:
@@ -156,6 +156,18 @@ class ProductForm(forms.ModelForm):
             widget=forms.Select(attrs={'class': 'form-select'}),
             initial=current or (names[0] if names else 'ชิ้น'),
         )
+        if tenant is not None:
+            from .models import EcommerceProductCategory, Product
+            if any(f.name == 'ecommerce_category' for f in Product._meta.get_fields()):
+                self.fields['ecommerce_category'] = forms.ModelChoiceField(
+                    queryset=EcommerceProductCategory.objects.filter(
+                        tenant=tenant, is_active=True,
+                    ).order_by('sort_order', 'name', 'id'),
+                    required=False,
+                    empty_label='-- ไม่ระบุ --',
+                    label='หมวด',
+                    widget=forms.Select(attrs={'class': 'form-select'}),
+                )
 
 
 class StockAdjustmentForm(forms.Form):
@@ -731,6 +743,7 @@ class AppSettingForm(forms.ModelForm):
             'security_pii_export_threshold', 'security_pii_export_window_minutes',
             'security_unusual_login_enabled', 'security_privilege_alert_enabled',
             'trial_promo_enabled', 'trial_promo_code', 'trial_promo_months',
+            'ai_ocr_webhook_url',
         ]
         widgets = {
             'app_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อแอปพลิเคชัน (ภาษาไทย)'}),
@@ -814,6 +827,10 @@ class AppSettingForm(forms.ModelForm):
             'trial_promo_months': forms.NumberInput(attrs={
                 'class': 'form-control', 'min': 1, 'max': 36, 'step': 1,
             }),
+            'ai_ocr_webhook_url': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'https://n8n.example.com/webhook/invoice-ocr',
+            }),
         }
 
     def __init__(self, *args, **kwargs):
@@ -834,7 +851,7 @@ class AppSettingForm(forms.ModelForm):
             self.fields['security_telegram_bot_token'].initial = ''
         for name in (
             'security_telegram_chat_id', 'security_slack_webhook_url',
-            'security_webhook_url', 'security_alert_emails',
+            'security_webhook_url', 'security_alert_emails', 'ai_ocr_webhook_url',
         ):
             if name in self.fields:
                 self.fields[name].required = False
@@ -850,6 +867,14 @@ class AppSettingForm(forms.ModelForm):
         if self.instance and getattr(self.instance, 'package_payment_qr_mode', None):
             return self.instance.package_payment_qr_mode
         return AppSetting.PACKAGE_PAYMENT_QR_PROMPTPAY
+
+    def clean_ai_ocr_webhook_url(self):
+        url = (self.cleaned_data.get('ai_ocr_webhook_url') or '').strip()
+        if not url:
+            return ''
+        if not url.lower().startswith('https://'):
+            raise forms.ValidationError('URL ต้องขึ้นต้นด้วย https://')
+        return url
 
     def _clean_legal_upload(self, field_name: str):
         upload = self.cleaned_data.get(field_name)
