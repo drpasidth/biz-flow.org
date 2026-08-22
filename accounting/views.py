@@ -1015,6 +1015,8 @@ def home_view(request):
         'google_client_id': getattr(dj_settings, 'GOOGLE_CLIENT_ID', '') or '',
         'google_redirect_uri': resolve_google_redirect_uri(request),
         'rd_software_notice': rd_software_notice,
+        'trial_promo_enabled': bool(getattr(app_setting, 'trial_promo_enabled', False)),
+        'trial_promo_months': int(getattr(app_setting, 'trial_promo_months', 6) or 6),
         **_contact_context(app_setting),
         **compare,
     })
@@ -1096,23 +1098,8 @@ def login_view(request):
             request.session.set_expiry(int(getattr(settings, 'SESSION_IDLE_SECONDS', 15 * 60)))
             # RD89 ข้อ 14: บันทึกการใช้รหัสผ่าน / การเข้าใช้งาน
             try:
-                from .services import get_user_profile
-                from .security_monitor import note_unusual_login
-                profile = get_user_profile(user)
-                if profile and profile.tenant:
-                    note_unusual_login(request=request, user=user, tenant=profile.tenant)
-                    log_activity(
-                        tenant=profile.tenant,
-                        user=user,
-                        category=CAT_USER,
-                        action='user.login',
-                        summary=f'เข้าสู่ระบบ: {user.username}',
-                        object_type='User',
-                        object_id=str(user.pk),
-                        object_label=user.username,
-                        request=request,
-                        write_tax_audit=False,
-                    )
+                from .security_monitor import record_successful_login
+                record_successful_login(request=request, user=user)
             except Exception:
                 pass
 

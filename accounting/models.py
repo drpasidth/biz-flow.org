@@ -327,6 +327,23 @@ class AppSetting(models.Model):
     security_privilege_alert_enabled = models.BooleanField(
         default=True, verbose_name='แจ้งเตือนเมื่อยกระดับสิทธิ์',
     )
+    trial_promo_enabled = models.BooleanField(
+        default=False,
+        verbose_name='เปิดใช้รหัสโปรโมชันทดลองใช้ฟรี',
+        help_text='เมื่อเปิด ผู้สมัครกรอกรหัสที่ตรงจะได้ระยะทดลองตามจำนวนเดือนที่กำหนด',
+    )
+    trial_promo_code = models.CharField(
+        max_length=50,
+        blank=True,
+        default='',
+        verbose_name='รหัสโปรโมชัน',
+        help_text='ไม่สนใจตัวพิมพ์เล็ก-ใหญ่ · ว่าง = ยังไม่พร้อมใช้งานแม้เปิดสวิตช์',
+    )
+    trial_promo_months = models.PositiveIntegerField(
+        default=6,
+        verbose_name='จำนวนเดือนทดลอง (เมื่อใช้รหัส)',
+        help_text='1 เดือน ≈ 30 วัน · ค่าเริ่มต้น 6 เดือน',
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -1305,7 +1322,7 @@ class Tenant(models.Model):
     def __str__(self):
         return f'{self.slug} — {self.name}'
 
-    def apply_package(self, package, *, start_trial=True):
+    def apply_package(self, package, *, start_trial=True, trial_days=None):
         """Assign package and set trial window when the package has trial_days."""
         from django.utils import timezone
 
@@ -1313,8 +1330,11 @@ class Tenant(models.Model):
         now = timezone.now()
         if self.package_started_at is None or start_trial:
             self.package_started_at = now
-        if package and package.trial_days and start_trial:
-            self.trial_ends_at = now + timedelta(days=package.trial_days)
+        days = trial_days
+        if days is None and package:
+            days = package.trial_days
+        if package and days and start_trial:
+            self.trial_ends_at = now + timedelta(days=days)
             self.expiry_warn_14d_sent_for = None
             self.expiry_warn_60d_sent_for = None
             self.lock_warn_sent_for = None

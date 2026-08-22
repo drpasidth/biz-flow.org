@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import render
 from django.utils.text import get_valid_filename
 from django.views.decorators.http import require_GET
@@ -39,16 +39,65 @@ def _legal_context():
     return ctx
 
 
-def _download_app_document(field_file, *, fallback_name: str):
-    if not field_file:
-        raise Http404('ยังไม่มีไฟล์ให้ดาวน์โหลด')
+def _download_app_document(field_file, *, fallback_name: str, generated_pdf=None):
+    if field_file:
+        try:
+            handle = field_file.open('rb')
+        except FileNotFoundError as exc:
+            raise Http404('ไม่พบไฟล์บนเซิร์ฟเวอร์') from exc
+        raw_name = Path(getattr(field_file, 'name', '') or '').name or fallback_name
+        filename = get_valid_filename(raw_name) or fallback_name
+        return FileResponse(handle, as_attachment=True, filename=filename)
+    if generated_pdf:
+        resp = HttpResponse(generated_pdf, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{fallback_name}"'
+        return resp
+    raise Http404('ยังไม่มีไฟล์ให้ดาวน์โหลด')
+
+
+@require_GET
+def manual_pdpa_download(request):
+    """ดาวน์โหลดคู่มือ PDPA เป็น PDF."""
+    from .legal_pdf import build_manual_pdpa_pdf
+
     try:
-        handle = field_file.open('rb')
+        pdf = build_manual_pdpa_pdf()
     except FileNotFoundError as exc:
-        raise Http404('ไม่พบไฟล์บนเซิร์ฟเวอร์') from exc
-    raw_name = Path(getattr(field_file, 'name', '') or '').name or fallback_name
-    filename = get_valid_filename(raw_name) or fallback_name
-    return FileResponse(handle, as_attachment=True, filename=filename)
+        raise Http404('ไม่พบคู่มือ PDPA') from exc
+    except Exception as exc:
+        raise Http404(f'สร้าง PDF ไม่สำเร็จ: {exc}') from exc
+    resp = HttpResponse(pdf, content_type='application/pdf')
+    resp['Content-Disposition'] = 'attachment; filename="biz-flow-pdpa-manual-v1.0.pdf"'
+    return resp
+
+
+@require_GET
+def manual_pdpa_html_download(request):
+    """ดาวน์โหลดคู่มือ PDPA ฉบับ HTML."""
+    from django.conf import settings
+
+    manual_path = settings.BASE_DIR / 'manual_pdpa.html'
+    if not manual_path.exists():
+        raise Http404('ไม่พบคู่มือ PDPA')
+    return FileResponse(
+        open(manual_path, 'rb'),
+        as_attachment=True,
+        filename='biz-flow-pdpa-manual-v1.0.html',
+        content_type='text/html; charset=utf-8',
+    )
+
+
+@require_GET
+def manual_pdpa_view(request):
+    """คู่มือ PDPA — สาธารณะ (ไม่ต้อง login)."""
+    from django.conf import settings
+    manual_path = settings.BASE_DIR / 'manual_pdpa.html'
+    if not manual_path.exists():
+        raise Http404('ไม่พบคู่มือ PDPA')
+    return FileResponse(
+        open(manual_path, 'rb'),
+        content_type='text/html; charset=utf-8',
+    )
 
 
 @require_GET
@@ -62,10 +111,15 @@ def privacy_notice_view(request):
 
 @require_GET
 def privacy_document_download(request):
+    from .legal_pdf import build_privacy_pdf
+
     app = AppSetting.get_singleton()
+    ctx = _legal_context()
+    version = ctx.get('privacy_version', '1.0')
     return _download_app_document(
         getattr(app, 'privacy_document', None),
-        fallback_name='privacy-notice.pdf',
+        fallback_name=f'privacy-notice-v{version}.pdf',
+        generated_pdf=build_privacy_pdf(ctx),
     )
 
 
@@ -80,10 +134,15 @@ def terms_of_service_view(request):
 
 @require_GET
 def terms_document_download(request):
+    from .legal_pdf import build_terms_pdf
+
     app = AppSetting.get_singleton()
+    ctx = _legal_context()
+    version = ctx.get('terms_version', '1.0')
     return _download_app_document(
         getattr(app, 'terms_document', None),
-        fallback_name='terms-of-service.pdf',
+        fallback_name=f'terms-of-service-v{version}.pdf',
+        generated_pdf=build_terms_pdf(ctx),
     )
 
 

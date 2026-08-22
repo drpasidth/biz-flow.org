@@ -115,11 +115,8 @@ def log_activity(
         from .models import TenantActivityLog
         ip = ''
         if request is not None:
-            ip = (
-                request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
-                or request.META.get('REMOTE_ADDR', '')
-                or ''
-            )[:64]
+            from .security_utils import client_ip
+            ip = (client_ip(request) or '')[:64]
         username = ''
         if user is not None and getattr(user, 'is_authenticated', False):
             username = (getattr(user, 'username', '') or '')[:150]

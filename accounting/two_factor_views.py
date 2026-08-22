@@ -54,6 +54,11 @@ def _finish_login(request, user, next_url=''):
     request.session.set_expiry(int(getattr(settings, 'SESSION_IDLE_SECONDS', 15 * 60)))
     request.session.pop(PRE_2FA_USER_KEY, None)
     request.session.pop(PRE_2FA_NEXT_KEY, None)
+    try:
+        from .security_monitor import record_successful_login
+        record_successful_login(request=request, user=user)
+    except Exception:
+        pass
     if user.is_superuser:
         ensure_superusers_are_tenant_admins()
     if next_url:

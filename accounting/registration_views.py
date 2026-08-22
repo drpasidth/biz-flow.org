@@ -112,6 +112,7 @@ def _create_trial_account(
     package=None,
     package_id=None,
     activate=False,
+    trial_days_override=None,
 ):
     """Create user + trial tenant. Returns (user, tenant, package).
 
@@ -146,7 +147,7 @@ def _create_trial_account(
         is_active=bool(activate),
         signup_note=(signup_note or '').strip(),
     )
-    tenant.apply_package(starter, start_trial=True)
+    tenant.apply_package(starter, start_trial=True, trial_days=trial_days_override)
     tenant.save()
     seed_default_accounts(tenant)
 
@@ -304,9 +305,15 @@ def register_trial_view(request):
     signup_note = (request.POST.get('signup_note') or request.POST.get('note') or '').strip()
     username = _normalize_login_username(request.POST.get('username'))
     package_id = (request.POST.get('package_id') or '').strip()
+    promo_code = (request.POST.get('promo_code') or '').strip()
     selected_package = _resolve_signup_package(package_id) if package_id else None
 
+    from .trial_promo import resolve_trial_promo
+    promo_result = resolve_trial_promo(promo_code)
+
     errors = {}
+    if promo_result.get('error'):
+        errors['promo_code'] = promo_result['error']
     if not package_id:
         errors['package_id'] = 'กรุณาเลือกแพ็กเกจก่อนสมัครใช้งาน'
     elif selected_package is None:
@@ -354,6 +361,15 @@ def register_trial_view(request):
     if errors:
         return JsonResponse({'ok': False, 'errors': errors}, status=400)
 
+    trial_days_override = promo_result.get('trial_days')
+    if trial_days_override is None and selected_package:
+        trial_days_override = selected_package.trial_days
+
+    promo_note = ''
+    if promo_result.get('code'):
+        promo_note = f'[Promo {promo_result["code"]}: {promo_result["months"]} เดือน]'
+    combined_note = ' '.join(p for p in [signup_note, promo_note] if p).strip()
+
     try:
         with transaction.atomic():
             user, tenant, starter = _create_trial_account(
@@ -365,10 +381,11 @@ def register_trial_view(request):
                 company_name=company_name,
                 address=address,
                 tax_id=tax_id,
-                signup_note=signup_note,
+                signup_note=combined_note,
                 username=username,
                 package=selected_package,
                 activate=False,
+                trial_days_override=trial_days_override,
             )
     except Exception as exc:
         return JsonResponse({'ok': False, 'error': f'สมัครไม่สำเร็จ: {exc}'}, status=500)
@@ -405,8 +422,14 @@ def register_trial_view(request):
         evidence='accepted_privacy+accepted_terms',
         related_object_type='tenant',
         related_object_id=str(tenant.pk),
-        extra={'package_id': package_id, 'company_name': company_name},
+        extra={'package_id': package_id, 'company_name': company_name, 'promo_code': promo_result.get('code') or ''},
     )
+
+    trial_msg = ''
+    if promo_result.get('months'):
+        trial_msg = f' ทดลองใช้ {promo_result["months"]} เดือน (รหัสโปรโมชัน)'
+    elif selected_package and selected_package.trial_days:
+        trial_msg = f' ทดลองใช้ {selected_package.trial_days} วัน'
 
     return JsonResponse({
         'ok': True,
@@ -414,7 +437,8 @@ def register_trial_view(request):
         'redirect': '',
         'message': (
             'ขอบคุณที่สนใจในโปรแกรม คำขอของคุณได้ถูกส่งให้แอดมินแล้ว '
-            f'ชื่อผู้ใช้สำหรับล็อกอินคือ “{user.username}” '
+            f'ชื่อผู้ใช้สำหรับล็อกอินคือ “{user.username}”'
+            f'{trial_msg} '
             'กรุณารออนุมัติ เมื่ออนุมัติแล้วจะมีอีเมลแจ้งกลับ'
         ),
     })

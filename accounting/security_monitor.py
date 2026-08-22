@@ -554,9 +554,37 @@ def note_sql_export(*, request=None, tenant=None, user=None, source: str = 'sql_
     )
 
 
-def note_unusual_login(*, request=None, user=None, tenant=None):
-    """Alert when login IP is not among the user's recent known IPs.
+def record_successful_login(*, request, user):
+    """Write login activity + unusual-IP check once auth_login succeeds."""
+    try:
+        from .activity_log import CAT_USER, log_activity
+        from .services import get_user_profile
 
+        profile = get_user_profile(user)
+        tenant = profile.tenant if profile else None
+        note_unusual_login(request=request, user=user, tenant=tenant)
+        if tenant:
+            log_activity(
+                tenant=tenant,
+                user=user,
+                category=CAT_USER,
+                action='user.login',
+                summary=f'เข้าสู่ระบบ: {user.username}',
+                object_type='User',
+                object_id=str(user.pk),
+                object_label=user.username,
+                request=request,
+                write_tax_audit=False,
+            )
+    except Exception:
+        logger.exception('record_successful_login failed for %s', _username(user))
+
+
+def note_unusual_login(*, request=None, user=None, tenant=None):
+    """Alert when login IP fingerprint is not among the user's recent known IPs.
+
+    IPv6 mobile addresses rotate suffixes within the same /64 — compare /64 prefixes.
+    Baseline is user-wide (all tenants) because superusers share one account.
     Call BEFORE writing the current login activity row so the baseline excludes this IP.
     """
     app = _app()
@@ -565,7 +593,9 @@ def note_unusual_login(*, request=None, user=None, tenant=None):
     if user is None or not getattr(user, 'pk', None):
         return None
 
-    ip = _ip(request)
+    from .security_utils import client_ip, login_ip_fingerprint
+
+    ip = (client_ip(request) if request else '')[:64]
     if not ip:
         return None
 
@@ -577,33 +607,43 @@ def note_unusual_login(*, request=None, user=None, tenant=None):
         action='user.login',
         created_at__gte=since,
     ).exclude(ip_address='')
-    if tenant is not None:
-        qs = qs.filter(tenant=tenant)
 
-    known = list(qs.values_list('ip_address', flat=True).distinct()[:50])
-    if len(known) < LOGIN_MIN_KNOWN_IPS:
-        return None
-    if ip in known:
+    known_fps: set[str] = set()
+    for raw in qs.values_list('ip_address', flat=True).distinct()[:128]:
+        fp = login_ip_fingerprint(raw)
+        if fp:
+            known_fps.add(fp)
+
+    if len(known_fps) < LOGIN_MIN_KNOWN_IPS:
         return None
 
-    dedup = f'login:{getattr(user, "pk", 0)}:{ip}'
+    current_fp = login_ip_fingerprint(ip)
+    if not current_fp or current_fp in known_fps:
+        return None
+
+    dedup = f'login:{getattr(user, "pk", 0)}:{current_fp}'
     if not _dedup_ok(dedup):
         return None
 
     from .models import SecurityIncident
+    fp_note = f' (fingerprint {current_fp})' if current_fp != ip else ''
     return create_incident(
         category=SecurityIncident.CAT_UNUSUAL_LOGIN,
         severity=SecurityIncident.SEV_HIGH,
         title=f'Login จาก IP ใหม่: {ip}',
         summary=(
-            f'ผู้ใช้ {_username(user)} เข้าสู่ระบบจาก IP {ip} '
-            f'ซึ่งไม่ตรงกับ IP ที่เคยใช้ ({len(known)} IP ใน {LOGIN_KNOWN_IP_LOOKBACK_DAYS} วัน)'
+            f'ผู้ใช้ {_username(user)} เข้าสู่ระบบจาก IP {ip}{fp_note} '
+            f'ซึ่งไม่ตรงกับเครือข่าย/IP ที่เคยใช้ ({len(known_fps)} รูปแบบใน {LOGIN_KNOWN_IP_LOOKBACK_DAYS} วัน)'
         ),
         tenant=tenant,
         actor_user=user,
         request=request,
         threshold_key='unusual_login_ip',
-        detail={'known_ips_sample': known[:10], 'new_ip': ip},
+        detail={
+            'known_fingerprints_sample': sorted(known_fps)[:10],
+            'new_ip': ip,
+            'new_ip_fingerprint': current_fp,
+        },
     )
 
 

@@ -730,6 +730,7 @@ class AppSettingForm(forms.ModelForm):
             'security_slack_webhook_url', 'security_webhook_url',
             'security_pii_export_threshold', 'security_pii_export_window_minutes',
             'security_unusual_login_enabled', 'security_privilege_alert_enabled',
+            'trial_promo_enabled', 'trial_promo_code', 'trial_promo_months',
         ]
         widgets = {
             'app_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อแอปพลิเคชัน (ภาษาไทย)'}),
@@ -804,6 +805,15 @@ class AppSettingForm(forms.ModelForm):
             }),
             'security_unusual_login_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'security_privilege_alert_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'trial_promo_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'trial_promo_code': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'เช่น BIZFLOW6M',
+                'autocomplete': 'off',
+            }),
+            'trial_promo_months': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': 1, 'max': 36, 'step': 1,
+            }),
         }
 
     def __init__(self, *args, **kwargs):
@@ -860,6 +870,21 @@ class AppSettingForm(forms.ModelForm):
 
     def clean_terms_document(self):
         return self._clean_legal_upload('terms_document')
+
+    def clean_trial_promo_code(self):
+        return (self.cleaned_data.get('trial_promo_code') or '').strip().upper()
+
+    def clean_trial_promo_months(self):
+        months = self.cleaned_data.get('trial_promo_months')
+        if months is None:
+            return 6
+        return max(1, min(int(months), 36))
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('trial_promo_enabled') and not cleaned.get('trial_promo_code'):
+            self.add_error('trial_promo_code', 'กรุณาระบุรหัสโปรโมชันเมื่อเปิดใช้งาน')
+        return cleaned
 
     def save(self, commit=True):
         new_password = (self.cleaned_data.get('smtp_password') or '').strip()

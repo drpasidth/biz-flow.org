@@ -31,6 +31,23 @@ def client_ip(request) -> str:
     return forwarded or request.META.get('REMOTE_ADDR') or ''
 
 
+def login_ip_fingerprint(ip: str) -> str:
+    """Stable login IP key: IPv6 compared by /64 prefix; IPv4 by full address."""
+    import ipaddress
+
+    text = (ip or '').strip()
+    if not text:
+        return ''
+    try:
+        addr = ipaddress.ip_address(text)
+    except ValueError:
+        return text[:64]
+    if isinstance(addr, ipaddress.IPv6Address):
+        net = ipaddress.IPv6Network((addr, 64), strict=False)
+        return f'{net.network_address}/64'
+    return str(addr)
+
+
 def user_belongs_to_tenant(user, tenant) -> bool:
     if not user or not getattr(user, 'is_authenticated', False) or not tenant:
         return False

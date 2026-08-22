@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 # Bump together with legal_privacy.html / legal_terms.html when text changes.
-PRIVACY_VERSION = '1.0'
-PRIVACY_EFFECTIVE_DATE = '21 สิงหาคม 2569'
-TERMS_VERSION = '1.0'
-TERMS_EFFECTIVE_DATE = '21 สิงหาคม 2569'
+PRIVACY_VERSION = '1.1'
+PRIVACY_EFFECTIVE_DATE = '22 สิงหาคม 2569'
+TERMS_VERSION = '1.1'
+TERMS_EFFECTIVE_DATE = '22 สิงหาคม 2569'
 DPA_VERSION = '1.0'
 DPA_EFFECTIVE_DATE = '21 สิงหาคม 2569'
 

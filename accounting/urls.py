@@ -17,6 +17,7 @@ from . import auditor_pack_views
 from . import ai_ocr_views
 from . import dsar_views
 from . import security_views
+from . import legal_views
 
 app_name = 'accounting'
 
@@ -161,6 +162,9 @@ urlpatterns = [
     path('business-analysis/budget/', analysis_views.budget_analysis_view, name='budget_analysis'),
     path('manual-accounting.html', views.manual_accounting_view, name='manual_accounting'),
     path('manual-accounting.docx', views.manual_accounting_docx_view, name='manual_accounting_docx'),
+    path('manual-pdpa.html', legal_views.manual_pdpa_view, name='manual_pdpa_tenant'),
+    path('manual-pdpa/download/', legal_views.manual_pdpa_download, name='manual_pdpa_download_tenant'),
+    path('manual-pdpa/download.html', legal_views.manual_pdpa_html_download, name='manual_pdpa_html_download_tenant'),
     path('documents/download/', views.document_download_view, name='document_download'),
     path('documents/download/<str:filename>/', views.document_file_download_view, name='document_file_download'),
     path('documents/upload/', views.document_upload_view, name='document_upload'),

@@ -22,6 +22,9 @@ from accounting.legal_views import (
     terms_of_service_view,
     terms_document_download,
     dpa_notice_view,
+    manual_pdpa_view,
+    manual_pdpa_download,
+    manual_pdpa_html_download,
 )
 from accounting.security_views import (
     security_incidents_platform_view,
@@ -91,6 +94,9 @@ urlpatterns = [
     path('terms/', terms_of_service_view, name='terms_of_service'),
     path('terms/download/', terms_document_download, name='terms_document_download'),
     path('dpa/', dpa_notice_view, name='dpa_notice'),
+    path('manual-pdpa/', manual_pdpa_view, name='manual_pdpa'),
+    path('manual-pdpa/download/', manual_pdpa_download, name='manual_pdpa_download'),
+    path('manual-pdpa/download.html', manual_pdpa_html_download, name='manual_pdpa_html_download'),
     path('security/incidents/', security_incidents_platform_view, name='security_incidents_platform'),
     path('security/incidents/poll.json', security_escalation_candidates_api, name='security_escalation_poll'),
     path('security/incidents/escalate-poll/', security_escalation_run_api, name='security_escalation_run'),

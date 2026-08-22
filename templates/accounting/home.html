@@ -1528,6 +1528,7 @@
                 <ul>
                     <li><a href="{% url 'login' %}">เข้าสู่ระบบ</a></li>
                     <li><a href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว</a></li>
+                    <li><a href="{% url 'manual_pdpa' %}">คู่มือ PDPA</a></li>
                     <li><a href="{% url 'terms_of_service' %}">เงื่อนไขการใช้บริการ</a></li>
                     <li><a href="{% url 'dpa_notice' %}">DPA / ผู้ประมวลผล</a></li>
                     <li><a href="{% static 'brochure/biz-flow-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิกฟังก์ชัน + ภาษีสรรพากร</a></li>
@@ -1644,6 +1645,14 @@
                 <div class="hint">รหัสผ่านควรมีทั้งตัวอักษร ตัวเลข และสัญลักษณ์ผสมกัน</div>
                 <div class="error-text" id="err-password"></div>
             </div>
+            {% if trial_promo_enabled %}
+            <div class="signup-field" id="signupPromoField">
+                <label for="signupPromoCode">รหัสโปรโมชัน (ถ้ามี)</label>
+                <input type="text" id="signupPromoCode" name="promo_code" placeholder="กรอกรหัสเพื่อทดลองใช้ {{ trial_promo_months }} เดือน" autocomplete="off" style="text-transform:uppercase;">
+                <div class="hint">มีรหัสโปรโมชัน? ทดลองใช้ฟรี {{ trial_promo_months }} เดือนเมื่อกรอกรหัสถูกต้อง</div>
+                <div class="error-text" id="err-promo_code"></div>
+            </div>
+            {% endif %}
             <div class="signup-field">
                 <label for="signupNote">หมายเหตุ</label>
                 <textarea id="signupNote" name="signup_note" rows="2" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" style="width:100%;padding:.7rem .85rem;border:1px solid #d1d5db;border-radius:10px;font:inherit;resize:vertical;"></textarea>
@@ -1711,6 +1720,8 @@
     const csrfToken = form?.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
     const defaultSignupTitle = signupTitle ? signupTitle.textContent : 'สมัครใช้งานฟรี!';
     const defaultSignupSub = signupSub ? signupSub.textContent : '';
+    const trialPromoEnabled = {{ trial_promo_enabled|yesno:"true,false" }};
+    const trialPromoMonths = {{ trial_promo_months|default:6 }};
     const PRIVACY_URL = '{% url "privacy_notice" %}';
     const TERMS_URL = '{% url "terms_of_service" %}';
     const legalCache = {};
@@ -1739,9 +1750,12 @@
                 signupPackageLabel.classList.add('is-visible');
             }
             if (signupSub) {
-                const daysText = trialDays
+                let daysText = trialDays
                     ? ('ทดลองใช้ฟรี ' + trialDays + ' วัน')
                     : 'ทดลองใช้ฟรี 1 เดือน';
+                if (trialPromoEnabled) {
+                    daysText += ' · มีรหัสโปรโมชันรับ ' + trialPromoMonths + ' เดือน';
+                }
                 signupSub.textContent = 'กรอกข้อมูลบริษัทและผู้สมัคร · รอแอดมินอนุมัติก่อนเริ่มใช้งาน · ' + daysText;
             }
         } else {

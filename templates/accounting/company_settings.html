@@ -84,6 +84,12 @@
         <a href="{% tenant_url 'accounting:dsar_rights' %}" class="btn btn-outline-primary">
             เปิดเครื่องมือ PDPA
         </a>
+        <a href="{% url 'manual_pdpa' %}" class="btn btn-outline-secondary ms-1" target="_blank" rel="noopener">
+            คู่มือ PDPA
+        </a>
+        <a href="{% url 'manual_pdpa_download' %}" class="btn btn-outline-success ms-1">
+            ⬇ ดาวน์โหลดคู่มือ PDF
+        </a>
     </div>
 </div>
 {% endif %}
@@ -732,6 +738,34 @@
                         ส่งถึงอีเมลนี้ + อีเมลของ Superuser เท่านั้น
                         · ดูรายการผู้สมัครที่ <a href="{% url 'package_applicants' %}">/applicants/</a>
                         · ข้อความติดต่อเราที่ <a href="{% url 'contact_messages_admin' %}">/contact-messages/</a>
+                    </div>
+                </div>
+            </div>
+            <hr class="my-4">
+            <h3 class="h6 fw-bold mb-2">รหัสโปรโมชันทดลองใช้ฟรี</h3>
+            <p class="text-muted small mb-3">
+                เปิด/ปิดรหัสโปรโมชันสำหรับหน้า Home — ผู้สมัครกรอกรหัสถูกต้องจะได้ระยะทดลองตามจำนวนเดือนที่กำหนด (1 เดือน ≈ 30 วัน)
+                แทนระยะทดลองตามแพ็กเกจปกติ
+            </p>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <div class="form-check mb-2">
+                        {{ app_form.trial_promo_enabled }}
+                        <label class="form-check-label fw-semibold" for="{{ app_form.trial_promo_enabled.id_for_label }}">เปิดใช้รหัสโปรโมชัน</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.trial_promo_code.id_for_label }}">รหัสโปรโมชัน</label>
+                    {{ app_form.trial_promo_code }}
+                    <div class="form-text">ไม่สนใจตัวพิมพ์เล็ก-ใหญ่ · บันทึกเป็นตัวพิมพ์ใหญ่อัตโนมัติ</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="{{ app_form.trial_promo_months.id_for_label }}">จำนวนเดือนทดลอง</label>
+                    {{ app_form.trial_promo_months }}
+                </div>
+                <div class="col-md-2">
+                    <div class="small text-muted">
+                        ≈ {{ app_form.instance.trial_promo_months|default:6 }} × 30 วัน
                     </div>
                 </div>
             </div>
