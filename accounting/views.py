@@ -355,6 +355,11 @@ def tenant_export_sql_view(request, tenant_id):
     except Exception as exc:
         messages.error(request, f'Export ไม่สำเร็จ: {exc}')
         return redirect('tenants')
+    try:
+        from .security_monitor import note_sql_export
+        note_sql_export(request=request, tenant=tenant, user=request.user, source='tenant_sql_export')
+    except Exception:
+        pass
     response = HttpResponse(payload, content_type='application/sql; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
     return response
@@ -421,6 +426,11 @@ def company_settings_export_sql_view(request):
     except Exception as exc:
         messages.error(request, f'Export ไม่สำเร็จ: {exc}')
         return tenant_redirect(request, 'accounting:company_settings')
+    try:
+        from .security_monitor import note_sql_export
+        note_sql_export(request=request, tenant=tenant, user=request.user, source='company_settings_sql_export')
+    except Exception:
+        pass
     response = HttpResponse(payload, content_type='application/sql; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
     return response
@@ -1087,8 +1097,10 @@ def login_view(request):
             # RD89 ข้อ 14: บันทึกการใช้รหัสผ่าน / การเข้าใช้งาน
             try:
                 from .services import get_user_profile
+                from .security_monitor import note_unusual_login
                 profile = get_user_profile(user)
                 if profile and profile.tenant:
+                    note_unusual_login(request=request, user=user, tenant=profile.tenant)
                     log_activity(
                         tenant=profile.tenant,
                         user=user,
@@ -5217,6 +5229,31 @@ def export_contacts_excel_view(request):
     write_sheet(ws, Customer.objects.filter(tenant=request.tenant).order_by('code'))
     write_sheet(supplier_ws, Supplier.objects.filter(tenant=request.tenant).order_by('code'))
 
+    customer_count = Customer.objects.filter(tenant=request.tenant).count()
+    supplier_count = Supplier.objects.filter(tenant=request.tenant).count()
+    try:
+        from .security_monitor import note_pii_export
+        note_pii_export(
+            request=request,
+            tenant=request.tenant,
+            user=request.user,
+            record_count=customer_count + supplier_count,
+            source='contacts_excel_export',
+            detail={'customers': customer_count, 'suppliers': supplier_count},
+        )
+        log_activity(
+            tenant=request.tenant,
+            user=request.user,
+            category=CAT_USER,
+            action='data.export_contacts',
+            summary=f'ส่งออกรายชื่อติดต่อ {customer_count + supplier_count} รายการ',
+            detail=f'customers={customer_count}; suppliers={supplier_count}',
+            request=request,
+            write_tax_audit=False,
+        )
+    except Exception:
+        pass
+
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -6322,8 +6359,7 @@ def company_settings_view(request):
                 from .models import AppSetting
                 from .mail_notify import get_package_signup_notify_emails, send_platform_smtp_test
                 app = AppSetting.get_singleton()
-                pref = 'platform-'
-                if f'{pref}smtp_host' in request.POST or 'platform-smtp_host' in request.POST:
+                if 'platform-smtp_host' in request.POST or 'platform-smtp_username' in request.POST:
                     app.smtp_host = (request.POST.get('platform-smtp_host') or app.smtp_host or 'smtp.gmail.com').strip()
                     try:
                         app.smtp_port = int(request.POST.get('platform-smtp_port') or app.smtp_port or 587)
@@ -6332,14 +6368,19 @@ def company_settings_view(request):
                     app.smtp_use_tls = request.POST.get('platform-smtp_use_tls') in ('on', 'true', '1', 'True')
                     app.smtp_use_ssl = request.POST.get('platform-smtp_use_ssl') in ('on', 'true', '1', 'True')
                     app.smtp_username = (request.POST.get('platform-smtp_username') or '').strip()
-                    new_pw = (request.POST.get('platform-smtp_password') or '').strip()
-                    if new_pw:
-                        app.smtp_password = new_pw
                     app.smtp_from_email = (request.POST.get('platform-smtp_from_email') or '').strip()
                     notify = (request.POST.get('platform-notify_email') or '').strip()
                     if notify:
                         app.notify_email = notify
-                    app.save()
+                    update_fields = [
+                        'smtp_host', 'smtp_port', 'smtp_use_tls', 'smtp_use_ssl',
+                        'smtp_username', 'smtp_from_email', 'notify_email',
+                    ]
+                    new_pw = (request.POST.get('platform-smtp_password') or '').strip()
+                    if new_pw:
+                        app.smtp_password = new_pw
+                        update_fields.append('smtp_password')
+                    app.save(update_fields=update_fields)
                 to_email = (
                     (request.POST.get('platform_smtp_test_to') or '').strip()
                     or (app.notify_email or '').strip()
@@ -6349,6 +6390,32 @@ def company_settings_view(request):
                 if ok:
                     recipients = ', '.join(get_package_signup_notify_emails()) or '-'
                     messages.success(request, f'{detail} · ผู้รับแจ้งสมัคร: {recipients}')
+                else:
+                    messages.error(request, detail)
+                return tenant_redirect(request, 'accounting:company_settings')
+            if unit_action == 'test_telegram':
+                if not request.user.is_superuser:
+                    return HttpResponseForbidden('เฉพาะ Superuser')
+                from .models import AppSetting
+                from .security_monitor import send_telegram_test
+                app = AppSetting.get_singleton()
+                form_token = (request.POST.get('platform-security_telegram_bot_token') or '').strip()
+                form_chat = (request.POST.get('platform-security_telegram_chat_id') or '').strip()
+                update_fields = []
+                if form_chat and form_chat != (app.security_telegram_chat_id or ''):
+                    app.security_telegram_chat_id = form_chat
+                    update_fields.append('security_telegram_chat_id')
+                if form_token:
+                    app.security_telegram_bot_token = form_token
+                    update_fields.append('security_telegram_bot_token')
+                if update_fields:
+                    app.save(update_fields=update_fields)
+                ok, detail = send_telegram_test(
+                    bot_token=form_token or '',
+                    chat_id=form_chat or (app.security_telegram_chat_id or ''),
+                )
+                if ok:
+                    messages.success(request, detail)
                 else:
                     messages.error(request, detail)
                 return tenant_redirect(request, 'accounting:company_settings')
@@ -6515,6 +6582,7 @@ def company_settings_view(request):
             from .models import AppSetting
             app_form = AppSettingForm(
                 request.POST or None,
+                request.FILES or None,
                 instance=AppSetting.get_singleton(),
                 prefix='platform',
             )
@@ -6523,18 +6591,26 @@ def company_settings_view(request):
             if app_form is not None:
                 forms_valid = forms_valid and app_form.is_valid()
             if forms_valid:
-                form.save()
-                if app_form is not None:
-                    app_form.save()
-                messages.success(request, 'บันทึกตั้งค่าแล้ว')
-                return tenant_redirect(request, 'accounting:company_settings')
+                try:
+                    form.save()
+                    if app_form is not None:
+                        app_form.save()
+                except Exception as exc:
+                    import logging
+                    logging.getLogger(__name__).exception('company_settings save failed')
+                    messages.error(request, f'บันทึกไม่สำเร็จ: {exc}')
+                else:
+                    messages.success(request, 'บันทึกตั้งค่าแล้ว')
+                    return tenant_redirect(request, 'accounting:company_settings')
             messages.error(request, 'บันทึกไม่สำเร็จ กรุณาตรวจสอบข้อมูลที่กรอก')
             if form.errors:
                 for field, errs in form.errors.items():
-                    messages.error(request, f'{field}: {", ".join(str(e) for e in errs)}')
+                    label = form.fields[field].label if field in form.fields else field
+                    messages.error(request, f'{label}: {", ".join(str(e) for e in errs)}')
             if app_form is not None and app_form.errors:
                 for field, errs in app_form.errors.items():
-                    messages.error(request, f'{field}: {", ".join(str(e) for e in errs)}')
+                    label = app_form.fields[field].label if field in app_form.fields else field
+                    messages.error(request, f'{label}: {", ".join(str(e) for e in errs)}')
     except ProgrammingError:
         migration_required = True
     from accounting.ai_icons import ai_advisor_icon_options

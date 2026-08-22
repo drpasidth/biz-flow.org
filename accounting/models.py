@@ -263,6 +263,70 @@ class AppSetting(models.Model):
         verbose_name='ข้อความรับรองซอฟต์แวร์ (กรมสรรพากร)',
         help_text='แสดงที่ท้ายหน้า Home — ว่าง = ไม่แสดง',
     )
+    privacy_document = models.FileField(
+        upload_to='legal/privacy/',
+        blank=True,
+        null=True,
+        verbose_name='ไฟล์ประกาศความเป็นส่วนตัว',
+        help_text='PDF / Word / ข้อความ — ผู้ใช้ดาวน์โหลดได้จากหน้า Privacy',
+    )
+    privacy_document_version = models.CharField(
+        max_length=20, blank=True, default='',
+        verbose_name='เวอร์ชันประกาศความเป็นส่วนตัว (ไฟล์)',
+        help_text='ว่าง = ใช้เวอร์ชันเริ่มต้นของระบบ',
+    )
+    terms_document = models.FileField(
+        upload_to='legal/terms/',
+        blank=True,
+        null=True,
+        verbose_name='ไฟล์เงื่อนไขการใช้บริการ',
+        help_text='PDF / Word / ข้อความ — ผู้ใช้ดาวน์โหลดได้จากหน้า Terms',
+    )
+    terms_document_version = models.CharField(
+        max_length=20, blank=True, default='',
+        verbose_name='เวอร์ชันเงื่อนไขการใช้บริการ (ไฟล์)',
+        help_text='ว่าง = ใช้เวอร์ชันเริ่มต้นของระบบ',
+    )
+    # --- Security anomaly alerts (PDPA incident response) ---
+    security_alert_emails = models.TextField(
+        blank=True, default='',
+        verbose_name='อีเมล Incident Response / DPO',
+        help_text='คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่ — แจ้งทันทีเมื่อตรวจพบความผิดปกติ',
+    )
+    security_telegram_bot_token = EncryptedCharField(
+        max_length=512, blank=True, default='',
+        verbose_name='Telegram Bot Token',
+        help_text='จาก @BotFather เช่น 123456:ABC...',
+    )
+    security_telegram_chat_id = models.CharField(
+        max_length=64, blank=True, default='',
+        verbose_name='Telegram Chat ID',
+        help_text='Chat ID ของกลุ่มหรือผู้รับ (เช่น -100xxxx หรือ user id)',
+    )
+    security_slack_webhook_url = models.URLField(
+        max_length=500, blank=True, default='',
+        verbose_name='Slack Incoming Webhook URL',
+    )
+    security_webhook_url = models.URLField(
+        max_length=500, blank=True, default='',
+        verbose_name='Generic Webhook URL',
+        help_text='POST JSON เมื่อมีเหตุ — สำหรับ SOAR / custom IR',
+    )
+    security_pii_export_threshold = models.PositiveIntegerField(
+        default=1000,
+        verbose_name='เกณฑ์ export PII (จำนวนรายการ)',
+        help_text='เกินจำนวนนี้ภายในหน้าต่างเวลา → alert ทันที',
+    )
+    security_pii_export_window_minutes = models.PositiveIntegerField(
+        default=5,
+        verbose_name='หน้าต่างเวลา export PII (นาที)',
+    )
+    security_unusual_login_enabled = models.BooleanField(
+        default=True, verbose_name='แจ้งเตือน login จาก IP ใหม่',
+    )
+    security_privilege_alert_enabled = models.BooleanField(
+        default=True, verbose_name='แจ้งเตือนเมื่อยกระดับสิทธิ์',
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -283,6 +347,19 @@ class AppSetting(models.Model):
             },
         )
         return obj
+
+    def has_smtp_password_stored(self) -> bool:
+        """True if DB has a password blob (even when decrypt fails in this process)."""
+        if not self.pk:
+            return False
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT smtp_password FROM accounting_appsetting WHERE id = %s',
+                [self.pk],
+            )
+            row = cursor.fetchone()
+        return bool(row and (row[0] or '').strip())
 
     def branding(self, lang='th'):
         if lang == 'en':
@@ -4085,3 +4162,109 @@ class ConsentRecord(models.Model):
         who = self.subject_email or self.subject_name or (self.user_id and f'user#{self.user_id}') or 'anon'
         return f'{self.get_purpose_display()} · {flag} · {who}'
 
+
+class SecurityIncident(models.Model):
+    """PDPA / security anomaly incident with explicit detected_at (72h clock start)."""
+
+    CAT_BULK_EXPORT = 'bulk_export'
+    CAT_UNUSUAL_LOGIN = 'unusual_login'
+    CAT_PRIVILEGE = 'privilege_escalation'
+    CAT_THRESHOLD = 'threshold_breach'
+    CATEGORY_CHOICES = [
+        (CAT_BULK_EXPORT, 'Export ข้อมูลจำนวนมาก'),
+        (CAT_UNUSUAL_LOGIN, 'Login จาก IP แปลกปลอม'),
+        (CAT_PRIVILEGE, 'ยกระดับสิทธิ์'),
+        (CAT_THRESHOLD, 'เกิน Threshold'),
+    ]
+
+    SEV_LOW = 'low'
+    SEV_MEDIUM = 'medium'
+    SEV_HIGH = 'high'
+    SEV_CRITICAL = 'critical'
+    SEVERITY_CHOICES = [
+        (SEV_LOW, 'ต่ำ'),
+        (SEV_MEDIUM, 'ปานกลาง'),
+        (SEV_HIGH, 'สูง'),
+        (SEV_CRITICAL, 'วิกฤต'),
+    ]
+
+    STATUS_OPEN = 'open'
+    STATUS_PENDING_REVIEW = 'pending_review'
+    STATUS_ACK = 'acknowledged'
+    STATUS_RESOLVED = 'resolved'
+    STATUS_CHOICES = [
+        (STATUS_OPEN, 'เปิด'),
+        (STATUS_PENDING_REVIEW, 'Pending Review'),
+        (STATUS_ACK, 'รับทราบแล้ว'),
+        (STATUS_RESOLVED, 'ปิดแล้ว'),
+    ]
+
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='security_incidents',
+    )
+    category = models.CharField(max_length=40, choices=CATEGORY_CHOICES, db_index=True)
+    severity = models.CharField(max_length=20, choices=SEVERITY_CHOICES, default=SEV_HIGH, db_index=True)
+    title = models.CharField(max_length=255)
+    summary = models.TextField(blank=True, default='')
+    detail = models.JSONField(default=dict, blank=True)
+    detected_at = models.DateTimeField(db_index=True)
+    notified_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    notification_status = models.CharField(max_length=40, blank=True, default='')
+    notification_results = models.JSONField(default=dict, blank=True)
+    timeline = models.JSONField(default=list, blank=True)
+    actor_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='security_incidents_caused',
+    )
+    actor_username = models.CharField(max_length=150, blank=True, default='')
+    ip_address = models.CharField(max_length=64, blank=True, default='')
+    record_count = models.PositiveIntegerField(default=0)
+    threshold_key = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING_REVIEW, db_index=True)
+    last_escalation_at = models.DateTimeField(
+        null=True, blank=True, db_index=True,
+        verbose_name='Escalation ล่าสุด',
+        help_text='ครั้งล่าสุดที่ส่ง escalation เมื่อใกล้ครบ 72 ชม.',
+    )
+    escalation_count = models.PositiveIntegerField(default=0, verbose_name='จำนวนครั้งที่ escalate')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-detected_at', '-id']
+        verbose_name = 'เหตุการณ์ความปลอดภัย'
+        verbose_name_plural = 'เหตุการณ์ความปลอดภัย'
+        indexes = [
+            models.Index(fields=['category', '-detected_at']),
+            models.Index(fields=['status', '-detected_at']),
+            models.Index(fields=['tenant', '-detected_at']),
+            models.Index(fields=['status', 'detected_at']),
+        ]
+
+    def __str__(self):
+        return f'[{self.severity}] {self.title} @ {self.detected_at}'
+
+    def pdpa_deadline_at(self):
+        return compute_pdpa_deadline(self.detected_at)
+
+    def hours_until_pdpa_deadline(self, now=None):
+        return hours_until_pdpa_deadline(self.detected_at, now=now)
+
+
+def compute_pdpa_deadline(detected_at, *, hours: int = 72):
+    """Function-node equivalent: deadline = detected_at + 72h (PDPA clock)."""
+    from datetime import timedelta
+    if not detected_at:
+        return None
+    return detected_at + timedelta(hours=int(hours or 72))
+
+
+def hours_until_pdpa_deadline(detected_at, *, now=None, hours: int = 72):
+    """Hours remaining until PDPA deadline (negative = overdue)."""
+    from django.utils import timezone as dj_tz
+    deadline = compute_pdpa_deadline(detected_at, hours=hours)
+    if not deadline:
+        return None
+    now = now or dj_tz.now()
+    return (deadline - now).total_seconds() / 3600.0

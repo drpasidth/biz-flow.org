@@ -16,7 +16,18 @@ from accounting.views import (
 )
 from accounting.package_views import packages_view
 from accounting.contact_views import contact_view, contact_messages_admin_view
-from accounting.legal_views import privacy_notice_view, terms_of_service_view, dpa_notice_view
+from accounting.legal_views import (
+    privacy_notice_view,
+    privacy_document_download,
+    terms_of_service_view,
+    terms_document_download,
+    dpa_notice_view,
+)
+from accounting.security_views import (
+    security_incidents_platform_view,
+    security_escalation_candidates_api,
+    security_escalation_run_api,
+)
 from accounting.package_payment_views import package_payments_admin_view
 from accounting.applicant_views import package_applicants_view, package_applicant_detail_view
 from accounting.registration_views import (
@@ -76,8 +87,13 @@ urlpatterns = [
     path('contact/', contact_view, name='contact'),
     path('contact-messages/', contact_messages_admin_view, name='contact_messages_admin'),
     path('privacy/', privacy_notice_view, name='privacy_notice'),
+    path('privacy/download/', privacy_document_download, name='privacy_document_download'),
     path('terms/', terms_of_service_view, name='terms_of_service'),
+    path('terms/download/', terms_document_download, name='terms_document_download'),
     path('dpa/', dpa_notice_view, name='dpa_notice'),
+    path('security/incidents/', security_incidents_platform_view, name='security_incidents_platform'),
+    path('security/incidents/poll.json', security_escalation_candidates_api, name='security_escalation_poll'),
+    path('security/incidents/escalate-poll/', security_escalation_run_api, name='security_escalation_run'),
     path('login/', login_view, name='login'),
     path('login/2fa/', login_2fa_view, name='login_2fa'),
     path('security/2fa/', two_factor_setup_view, name='two_factor_setup'),

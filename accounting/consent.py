@@ -19,11 +19,25 @@ PURPOSE_DSAR_ERASE = 'dsar_erase'
 
 
 def legal_versions():
+    """Document versions for consent audit + legal page headers."""
+    privacy_version = PRIVACY_VERSION
+    privacy_effective_date = PRIVACY_EFFECTIVE_DATE
+    terms_version = TERMS_VERSION
+    terms_effective_date = TERMS_EFFECTIVE_DATE
+    try:
+        from .models import AppSetting
+        app = AppSetting.get_singleton()
+        if (getattr(app, 'privacy_document_version', '') or '').strip():
+            privacy_version = app.privacy_document_version.strip()
+        if (getattr(app, 'terms_document_version', '') or '').strip():
+            terms_version = app.terms_document_version.strip()
+    except Exception:
+        pass
     return {
-        'privacy_version': PRIVACY_VERSION,
-        'privacy_effective_date': PRIVACY_EFFECTIVE_DATE,
-        'terms_version': TERMS_VERSION,
-        'terms_effective_date': TERMS_EFFECTIVE_DATE,
+        'privacy_version': privacy_version,
+        'privacy_effective_date': privacy_effective_date,
+        'terms_version': terms_version,
+        'terms_effective_date': terms_effective_date,
         'dpa_version': DPA_VERSION,
         'dpa_effective_date': DPA_EFFECTIVE_DATE,
     }

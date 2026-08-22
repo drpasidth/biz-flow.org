@@ -1,6 +1,10 @@
 """Public legal pages: PDPA privacy notice and terms of service."""
 
+from pathlib import Path
+
+from django.http import FileResponse, Http404
 from django.shortcuts import render
+from django.utils.text import get_valid_filename
 from django.views.decorators.http import require_GET
 
 from .contact_views import _contact_context
@@ -28,9 +32,23 @@ def _legal_context():
         'pdpa_hours': ctx.get('contact_hours') or '',
         'dpa_version': versions.get('dpa_version', '1.0'),
         'dpa_effective_date': versions.get('dpa_effective_date', versions.get('privacy_effective_date', '')),
+        'privacy_document': getattr(app, 'privacy_document', None),
+        'terms_document': getattr(app, 'terms_document', None),
         **versions,
     })
     return ctx
+
+
+def _download_app_document(field_file, *, fallback_name: str):
+    if not field_file:
+        raise Http404('ยังไม่มีไฟล์ให้ดาวน์โหลด')
+    try:
+        handle = field_file.open('rb')
+    except FileNotFoundError as exc:
+        raise Http404('ไม่พบไฟล์บนเซิร์ฟเวอร์') from exc
+    raw_name = Path(getattr(field_file, 'name', '') or '').name or fallback_name
+    filename = get_valid_filename(raw_name) or fallback_name
+    return FileResponse(handle, as_attachment=True, filename=filename)
 
 
 @require_GET
@@ -43,12 +61,30 @@ def privacy_notice_view(request):
 
 
 @require_GET
+def privacy_document_download(request):
+    app = AppSetting.get_singleton()
+    return _download_app_document(
+        getattr(app, 'privacy_document', None),
+        fallback_name='privacy-notice.pdf',
+    )
+
+
+@require_GET
 def terms_of_service_view(request):
     """เงื่อนไขการใช้บริการ Biz-Flow"""
     return render(request, 'accounting/legal_terms.html', {
         'section': 'terms',
         **_legal_context(),
     })
+
+
+@require_GET
+def terms_document_download(request):
+    app = AppSetting.get_singleton()
+    return _download_app_document(
+        getattr(app, 'terms_document', None),
+        fallback_name='terms-of-service.pdf',
+    )
 
 
 @require_GET

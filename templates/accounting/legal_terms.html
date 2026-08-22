@@ -65,13 +65,21 @@
 <div class="wrap">
     <div class="top">
         <a class="back" href="{% url 'home' %}">← กลับหน้าแรก</a>
-        <a class="back" href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว →</a>
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;">
+            {% if terms_document %}
+            <a class="back" href="{% url 'terms_document_download' %}">⬇ ดาวน์โหลดไฟล์</a>
+            {% endif %}
+            <a class="back" href="{% url 'privacy_notice' %}">ประกาศความเป็นส่วนตัว →</a>
+        </div>
     </div>
 
     <article class="card">
         <h1>เงื่อนไขการใช้บริการ</h1>
         <p class="meta">
             {{ app_title }} · เวอร์ชัน {{ terms_version }} · มีผลตั้งแต่ {{ terms_effective_date }}
+            {% if terms_document %}
+            · <a href="{% url 'terms_document_download' %}">ดาวน์โหลดฉบับไฟล์</a>
+            {% endif %}
         </p>
 
         <h2>1. การยอมรับเงื่อนไข</h2>

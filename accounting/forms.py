@@ -640,9 +640,6 @@ class CompanySettingForm(forms.ModelForm):
         password = (self.cleaned_data.get('smtp_password') or '').strip()
         if password:
             return password
-        # Keep existing app password when the field is left blank
-        if self.instance and self.instance.pk:
-            return self.instance.smtp_password or ''
         return ''
 
     def clean(self):
@@ -653,8 +650,8 @@ class CompanySettingForm(forms.ModelForm):
             raise forms.ValidationError('เลือกได้เพียง TLS หรือ SSL อย่างใดอย่างหนึ่ง')
         username = (cleaned.get('smtp_username') or '').strip()
         password = (cleaned.get('smtp_password') or '').strip()
-        if username and not password:
-            self.add_error('smtp_password', 'กรุณาระบุ App Password')
+        # Do not block company-settings save when SMTP username is set but password
+        # is blank — keep existing secret in save(); new SMTP still needs a password later.
         if password and not username:
             self.add_error('smtp_username', 'กรุณาระบุ SMTP Username')
         if cleaned.get('is_vat_registered') and not cleaned.get('tax_id'):
@@ -679,6 +676,26 @@ class CompanySettingForm(forms.ModelForm):
     def clean_branch_code(self):
         from .tax_compliance import normalize_branch_code
         return normalize_branch_code(self.cleaned_data.get('branch_code'))
+
+    def save(self, commit=True):
+        new_password = (self.cleaned_data.get('smtp_password') or '').strip()
+        instance = super().save(commit=False)
+        if new_password:
+            instance.smtp_password = new_password
+            if commit:
+                instance.save()
+            return instance
+        if commit:
+            if instance.pk:
+                update_fields = [
+                    f.name for f in instance._meta.concrete_fields
+                    if not f.primary_key and f.name != 'smtp_password'
+                ]
+                instance.save(update_fields=update_fields)
+            else:
+                instance.smtp_password = ''
+                instance.save()
+        return instance
 
 
 class AppSettingForm(forms.ModelForm):
@@ -707,6 +724,12 @@ class AppSettingForm(forms.ModelForm):
             'billing_tenant', 'package_quotation_tenant',
             'contact_phone', 'contact_email', 'contact_website', 'contact_line', 'contact_facebook', 'contact_hours',
             'rd_software_notice',
+            'privacy_document', 'privacy_document_version',
+            'terms_document', 'terms_document_version',
+            'security_alert_emails', 'security_telegram_bot_token', 'security_telegram_chat_id',
+            'security_slack_webhook_url', 'security_webhook_url',
+            'security_pii_export_threshold', 'security_pii_export_window_minutes',
+            'security_unusual_login_enabled', 'security_privilege_alert_enabled',
         ]
         widgets = {
             'app_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อแอปพลิเคชัน (ภาษาไทย)'}),
@@ -743,6 +766,44 @@ class AppSettingForm(forms.ModelForm):
                 'rows': 4,
                 'placeholder': 'ข้อความรับรองซอฟต์แวร์ตามมาตรฐานกรมสรรพากร (แสดงท้ายหน้า Home)',
             }),
+            'privacy_document': forms.ClearableFileInput(attrs={
+                'class': 'form-control',
+                'accept': '.pdf,.doc,.docx,.txt,.odt,application/pdf',
+            }),
+            'privacy_document_version': forms.TextInput(attrs={
+                'class': 'form-control', 'placeholder': 'เช่น 1.1', 'maxlength': '20',
+            }),
+            'terms_document': forms.ClearableFileInput(attrs={
+                'class': 'form-control',
+                'accept': '.pdf,.doc,.docx,.txt,.odt,application/pdf',
+            }),
+            'terms_document_version': forms.TextInput(attrs={
+                'class': 'form-control', 'placeholder': 'เช่น 1.1', 'maxlength': '20',
+            }),
+            'security_alert_emails': forms.Textarea(attrs={
+                'class': 'form-control', 'rows': 2,
+                'placeholder': 'dpo@company.com, ir-team@company.com',
+            }),
+            'security_telegram_bot_token': forms.PasswordInput(attrs={
+                'class': 'form-control', 'placeholder': 'เว้นว่างถ้าไม่เปลี่ยน', 'autocomplete': 'new-password',
+            }, render_value=False),
+            'security_telegram_chat_id': forms.TextInput(attrs={
+                'class': 'form-control', 'placeholder': 'เช่น -1001234567890 หรือ 123456789',
+            }),
+            'security_slack_webhook_url': forms.URLInput(attrs={
+                'class': 'form-control', 'placeholder': 'https://hooks.slack.com/services/...',
+            }),
+            'security_webhook_url': forms.URLInput(attrs={
+                'class': 'form-control', 'placeholder': 'https://example.com/hooks/security',
+            }),
+            'security_pii_export_threshold': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': 1, 'step': 1,
+            }),
+            'security_pii_export_window_minutes': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': 1, 'max': 120, 'step': 1,
+            }),
+            'security_unusual_login_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'security_privilege_alert_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -755,38 +816,74 @@ class AppSettingForm(forms.ModelForm):
         self.fields['package_quotation_tenant'].queryset = Tenant.objects.order_by('name')
         self.fields['package_quotation_tenant'].required = False
         self.fields['package_quotation_tenant'].empty_label = '— ใช้ Tenant ออกใบกำกับ (ค่าเริ่มต้น) —'
+        # Avoid blocking whole company-settings save when choice is blank in POST
+        if 'package_payment_qr_mode' in self.fields:
+            self.fields['package_payment_qr_mode'].required = False
+        if 'security_telegram_bot_token' in self.fields:
+            self.fields['security_telegram_bot_token'].required = False
+            self.fields['security_telegram_bot_token'].initial = ''
+        for name in (
+            'security_telegram_chat_id', 'security_slack_webhook_url',
+            'security_webhook_url', 'security_alert_emails',
+        ):
+            if name in self.fields:
+                self.fields[name].required = False
 
     def clean_smtp_password(self):
         return (self.cleaned_data.get('smtp_password') or '').strip()
 
+    def clean_package_payment_qr_mode(self):
+        from .models import AppSetting
+        value = (self.cleaned_data.get('package_payment_qr_mode') or '').strip()
+        if value:
+            return value
+        if self.instance and getattr(self.instance, 'package_payment_qr_mode', None):
+            return self.instance.package_payment_qr_mode
+        return AppSetting.PACKAGE_PAYMENT_QR_PROMPTPAY
+
+    def _clean_legal_upload(self, field_name: str):
+        upload = self.cleaned_data.get(field_name)
+        if not upload or upload is False:
+            return upload
+        name = (getattr(upload, 'name', '') or '').lower()
+        allowed = ('.pdf', '.doc', '.docx', '.txt', '.odt')
+        if not any(name.endswith(ext) for ext in allowed):
+            raise forms.ValidationError('รองรับเฉพาะไฟล์ PDF, Word (.doc/.docx), ODT หรือ TXT')
+        max_bytes = 12 * 1024 * 1024
+        size = getattr(upload, 'size', None)
+        if size is not None and size > max_bytes:
+            raise forms.ValidationError('ไฟล์ใหญ่เกิน 12 MB')
+        return upload
+
+    def clean_privacy_document(self):
+        return self._clean_legal_upload('privacy_document')
+
+    def clean_terms_document(self):
+        return self._clean_legal_upload('terms_document')
+
     def save(self, commit=True):
         new_password = (self.cleaned_data.get('smtp_password') or '').strip()
-        pk = getattr(self.instance, 'pk', None)
-        raw_pw = None
-        if pk and not new_password:
-            from django.db import connection
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    'SELECT smtp_password FROM accounting_appsetting WHERE id = %s',
-                    [pk],
-                )
-                row = cursor.fetchone()
-                raw_pw = row[0] if row else None
-
+        new_tg_token = (self.cleaned_data.get('security_telegram_bot_token') or '').strip()
         instance = super().save(commit=False)
         if new_password:
             instance.smtp_password = new_password
-        if commit:
+        if new_tg_token:
+            instance.security_telegram_bot_token = new_tg_token
+        if not commit:
+            return instance
+        if not instance.pk:
             instance.save()
-            # Preserve existing ciphertext when the password field was left blank
-            if raw_pw is not None and not new_password:
-                from django.db import connection
-                with connection.cursor() as cursor:
-                    cursor.execute(
-                        'UPDATE accounting_appsetting SET smtp_password = %s WHERE id = %s',
-                        [raw_pw, instance.pk],
-                    )
-                instance.refresh_from_db()
+            return instance
+        skip = set()
+        if not new_password:
+            skip.add('smtp_password')
+        if not new_tg_token:
+            skip.add('security_telegram_bot_token')
+        update_fields = [
+            f.name for f in instance._meta.concrete_fields
+            if not f.primary_key and f.name not in skip
+        ]
+        instance.save(update_fields=update_fields)
         return instance
 
 

@@ -7,7 +7,7 @@ from .models import (
     Account, AIChatSetting, AppVersion, ConsentRecord, Customer, CustomerDeposit, FixedAsset,
     Invoice, InvoiceItem, JobCost, JobOrder, JobOrderEmployee, Journal, JournalLine,
     OverheadPool, Package, Payment, Product, Purchase, PurchaseItem, QuickTutorial,
-    Receipt, StockBalance, StockMove, Supplier, Tenant, UserProfile, UserTwoFactor,
+    Receipt, SecurityIncident, StockBalance, StockMove, Supplier, Tenant, UserProfile, UserTwoFactor,
     VendorDeposit, Warehouse,
 )
 from .permissions import FEATURES, FEATURE_GROUPS, invalidate_tenant_permissions
@@ -182,4 +182,23 @@ class ConsentRecordAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+@admin.register(SecurityIncident)
+class SecurityIncidentAdmin(admin.ModelAdmin):
+    list_display = (
+        'detected_at', 'category', 'severity', 'title', 'tenant',
+        'actor_username', 'notification_status', 'status',
+    )
+    list_filter = ('category', 'severity', 'status', 'notification_status')
+    search_fields = ('title', 'summary', 'actor_username', 'ip_address', 'threshold_key')
+    readonly_fields = (
+        'tenant', 'category', 'severity', 'title', 'summary', 'detail',
+        'detected_at', 'notified_at', 'notification_status', 'notification_results',
+        'timeline', 'actor_user', 'actor_username', 'ip_address', 'record_count',
+        'threshold_key', 'created_at', 'updated_at',
+    )
+    ordering = ('-detected_at',)
+
+    def has_add_permission(self, request):
         return False

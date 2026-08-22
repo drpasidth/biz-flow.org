@@ -15,15 +15,20 @@ PREFIX = 'enc:v1:'
 
 
 def _fernet():
-    from cryptography.fernet import Fernet
+    from cryptography.fernet import Fernet, InvalidToken  # noqa: F401
 
     raw = (getattr(settings, 'SECRETS_FERNET_KEY', '') or '').strip()
     if raw:
-        key = raw.encode('ascii') if isinstance(raw, str) else raw
-    else:
-        secret = (getattr(settings, 'SECRET_KEY', '') or 'dev-insecure').encode('utf-8')
-        digest = hashlib.sha256(b'bizflow-secrets-v1:' + secret).digest()
-        key = base64.urlsafe_b64encode(digest)
+        try:
+            key = raw.encode('ascii') if isinstance(raw, str) else raw
+            return Fernet(key)
+        except Exception:
+            logger.exception(
+                'Invalid SECRETS_FERNET_KEY; falling back to SECRET_KEY-derived Fernet key'
+            )
+    secret = (getattr(settings, 'SECRET_KEY', '') or 'dev-insecure').encode('utf-8')
+    digest = hashlib.sha256(b'bizflow-secrets-v1:' + secret).digest()
+    key = base64.urlsafe_b64encode(digest)
     return Fernet(key)
 
 

@@ -61,6 +61,9 @@ ACTION_LABELS = {
     'credit_debit.create': 'สร้างเครดิต/เดบิตโน้ต',
     'user.login': 'เข้าสู่ระบบ',
     'user.logout': 'ออกจากระบบ',
+    'pdpa.dsar_export': 'ส่งออกข้อมูลส่วนบุคคล (DSAR)',
+    'pdpa.dsar_erase': 'ลบ/ปกปิดข้อมูลส่วนบุคคล (DSAR)',
+    'data.export_contacts': 'ส่งออกรายชื่อติดต่อ',
 }
 
 # Map activity-log actions → tax audit trail (action, object_type default)

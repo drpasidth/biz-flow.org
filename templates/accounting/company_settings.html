@@ -146,8 +146,25 @@
     ยังไม่สามารถเปิดใช้งานได้ กรุณารัน <code>python manage.py migrate</code> ก่อน
 </div>
 {% else %}
+{% if form.errors or app_form and app_form.errors %}
+<div class="alert alert-danger">
+    <strong>บันทึกไม่สำเร็จ — ตรวจฟิลด์เหล่านี้:</strong>
+    <ul class="mb-0 mt-2">
+        {% for field, errors in form.errors.items %}
+        <li>{% if field == '__all__' %}{{ errors|join:', ' }}{% else %}{{ field }}: {{ errors|join:', ' }}{% endif %}</li>
+        {% endfor %}
+        {% if app_form %}
+        {% for field, errors in app_form.errors.items %}
+        <li>{% if field == '__all__' %}{{ errors|join:', ' }}{% else %}platform/{{ field }}: {{ errors|join:', ' }}{% endif %}</li>
+        {% endfor %}
+        {% endif %}
+    </ul>
+</div>
+{% endif %}
 <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
+    {# First submit control wins on Enter — must be Save, not Test SMTP #}
+    <button type="submit" name="action" value="save_settings" class="visually-hidden" tabindex="-1" aria-hidden="true">บันทึกการตั้งค่า</button>
 
     <!-- Company Info Card -->
     <div class="card panel mb-4">
@@ -721,7 +738,12 @@
             <hr class="my-4">
             <h3 class="h6 fw-bold mb-2">SMTP ระบบ (ส่งอีเมลแจ้งแอดมินเมื่อมีผู้สมัคร)</h3>
             <p class="text-muted small mb-3">เฉพาะ Superuser · ใช้ส่งอีเมลแจ้งคำขอสมัคร / ติดต่อเรา / ใกล้หมดอายุ — ไม่ใช่ SMTP ของแต่ละบริษัท</p>
-            {% if not app_form.instance.smtp_password %}
+            {% if app_form.instance.has_smtp_password_stored %}
+            <div class="alert alert-success small py-2">
+                <strong>✓ บันทึก App Password ของระบบไว้แล้ว</strong>
+                — ช่องรหัสผ่านว่างเป็นปกติ (ไม่แสดงรหัสที่บันทึก) · กรอกใหม่เฉพาะเมื่อต้องการเปลี่ยน
+            </div>
+            {% else %}
             <div class="alert alert-warning small">
                 <strong>ยังไม่มี App Password ของระบบ</strong> — อีเมลแจ้งเตือนเมื่อมีผู้สมัครใหม่จะส่งไม่ได้จนกว่าจะกรอก App Password แล้วกดบันทึก + ทดสอบ SMTP ระบบ
             </div>
@@ -746,7 +768,11 @@
                 <div class="col-md-6">
                     <label class="form-label fw-semibold" for="{{ app_form.smtp_password.id_for_label }}">SMTP App Password</label>
                     {{ app_form.smtp_password }}
-                    <div class="form-text">เว้นว่างถ้าไม่ต้องการเปลี่ยนรหัสเดิม</div>
+                    {% if app_form.instance.has_smtp_password_stored %}
+                    <div class="form-text text-success">บันทึกไว้แล้ว — เว้นว่างถ้าไม่เปลี่ยน</div>
+                    {% else %}
+                    <div class="form-text text-danger">ยังไม่ได้บันทึก — กรอก App Password จาก Google แล้วกดบันทึก</div>
+                    {% endif %}
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold" for="{{ app_form.smtp_from_email.id_for_label }}">From Email</label>
@@ -853,6 +879,101 @@
                 </div>
             </div>
             <hr class="my-4">
+            <h3 class="h6 fw-bold mb-3">แจ้งเตือนความผิดปกติ (Incident Response / DPO)</h3>
+            <p class="text-muted small mb-3">
+                เมื่อระบบตรวจพบ export PII เกินเกณฑ์ / login จาก IP ใหม่ / ยกระดับสิทธิ์
+                จะสร้างเหตุการณ์พร้อม <code>detected_at</code> (เริ่มนับ 72 ชม. ตาม PDPA) และยิง alert ทันที
+                · ดูรายการที่ <a href="{% url 'security_incidents_platform' %}">/security/incidents/</a>
+            </p>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_alert_emails.id_for_label }}">อีเมล IR / DPO</label>
+                    {{ app_form.security_alert_emails }}
+                    <div class="form-text">คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_telegram_bot_token.id_for_label }}">Telegram Bot Token</label>
+                    {{ app_form.security_telegram_bot_token }}
+                    <div class="form-text">จาก @BotFather · เว้นว่างถ้าไม่เปลี่ยน</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_telegram_chat_id.id_for_label }}">Telegram Chat ID</label>
+                    {{ app_form.security_telegram_chat_id }}
+                    <div class="form-text">กลุ่มหรือผู้รับ — เริ่มแชทกับบอทก่อน แล้วหา chat id</div>
+                </div>
+                <div class="col-12">
+                    <button type="submit" name="action" value="test_telegram" class="btn btn-outline-primary">
+                        ทดสอบ Telegram
+                    </button>
+                    <span class="form-text ms-2">ส่งข้อความทดสอบไป Chat ID ที่ตั้งไว้ (บันทึกค่าในฟอร์มก่อนก็ได้)</span>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_slack_webhook_url.id_for_label }}">Slack Webhook URL</label>
+                    {{ app_form.security_slack_webhook_url }}
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_webhook_url.id_for_label }}">Generic Webhook URL</label>
+                    {{ app_form.security_webhook_url }}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_pii_export_threshold.id_for_label }}">เกณฑ์ export PII (รายการ)</label>
+                    {{ app_form.security_pii_export_threshold }}
+                    <div class="form-text">ค่าเริ่มต้น 1,000</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.security_pii_export_window_minutes.id_for_label }}">หน้าต่างเวลา (นาที)</label>
+                    {{ app_form.security_pii_export_window_minutes }}
+                    <div class="form-text">ค่าเริ่มต้น 5</div>
+                </div>
+                <div class="col-md-4 d-flex flex-column justify-content-end gap-2 pb-1">
+                    <div class="form-check">{{ app_form.security_unusual_login_enabled }} <label class="form-check-label" for="{{ app_form.security_unusual_login_enabled.id_for_label }}">แจ้ง login จาก IP ใหม่</label></div>
+                    <div class="form-check">{{ app_form.security_privilege_alert_enabled }} <label class="form-check-label" for="{{ app_form.security_privilege_alert_enabled.id_for_label }}">แจ้งเมื่อยกระดับสิทธิ์</label></div>
+                </div>
+            </div>
+            <hr class="my-4">
+            <h3 class="h6 fw-bold mb-3">เอกสารกฎหมาย (PDPA / เงื่อนไข)</h3>
+            <p class="text-muted small mb-3">
+                อัปโหลดไฟล์ PDF หรือ Word เพื่อให้ผู้ใช้ดาวน์โหลดได้จากหน้า
+                <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">ประกาศความเป็นส่วนตัว</a>
+                และ
+                <a href="{% url 'terms_of_service' %}" target="_blank" rel="noopener">เงื่อนไขการใช้บริการ</a>
+                — หน้าเว็บ HTML ยังแสดงอยู่เสมอ
+            </p>
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold" for="{{ app_form.privacy_document.id_for_label }}">ไฟล์ประกาศความเป็นส่วนตัว</label>
+                    {{ app_form.privacy_document }}
+                    <div class="form-text">รองรับ PDF, Word, ODT, TXT · สูงสุด 12 MB</div>
+                    {% if app_form.instance.privacy_document %}
+                    <div class="mt-1">
+                        <a class="btn btn-sm btn-outline-success" href="{% url 'privacy_document_download' %}">⬇ ดาวน์โหลดไฟล์ปัจจุบัน</a>
+                        <span class="text-muted small ms-1">{{ app_form.instance.privacy_document.name }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.privacy_document_version.id_for_label }}">เวอร์ชัน (Privacy)</label>
+                    {{ app_form.privacy_document_version }}
+                    <div class="form-text">ว่าง = ใช้ค่าเริ่มต้นระบบ</div>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold" for="{{ app_form.terms_document.id_for_label }}">ไฟล์เงื่อนไขการใช้บริการ</label>
+                    {{ app_form.terms_document }}
+                    <div class="form-text">รองรับ PDF, Word, ODT, TXT · สูงสุด 12 MB</div>
+                    {% if app_form.instance.terms_document %}
+                    <div class="mt-1">
+                        <a class="btn btn-sm btn-outline-success" href="{% url 'terms_document_download' %}">⬇ ดาวน์โหลดไฟล์ปัจจุบัน</a>
+                        <span class="text-muted small ms-1">{{ app_form.instance.terms_document.name }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.terms_document_version.id_for_label }}">เวอร์ชัน (Terms)</label>
+                    {{ app_form.terms_document_version }}
+                    <div class="form-text">ว่าง = ใช้ค่าเริ่มต้นระบบ</div>
+                </div>
+            </div>
+            <hr class="my-4">
             <h3 class="h6 fw-bold mb-3">ข้อความรับรองซอฟต์แวร์ (หน้า Home)</h3>
             <div class="row g-3">
                 <div class="col-12">
@@ -866,7 +987,7 @@
     {% endif %}
 
     <div class="d-flex gap-2 mb-4">
-        <button type="submit" class="btn btn-primary px-4">💾 บันทึกการตั้งค่า</button>
+        <button type="submit" name="action" value="save_settings" class="btn btn-primary px-4">💾 บันทึกการตั้งค่า</button>
     </div>
 </form>
 

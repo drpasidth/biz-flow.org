@@ -75,13 +75,21 @@
 <div class="wrap">
     <div class="top">
         <a class="back" href="{% url 'home' %}">← กลับหน้าแรก</a>
-        <a class="back" href="{% url 'terms_of_service' %}">เงื่อนไขการใช้บริการ →</a>
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;">
+            {% if privacy_document %}
+            <a class="back" href="{% url 'privacy_document_download' %}">⬇ ดาวน์โหลดไฟล์</a>
+            {% endif %}
+            <a class="back" href="{% url 'terms_of_service' %}">เงื่อนไขการใช้บริการ →</a>
+        </div>
     </div>
 
     <article class="card">
         <h1>ประกาศความเป็นส่วนตัวสำหรับลูกค้าและผู้รับบริการ</h1>
         <p class="meta">
             ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 · เวอร์ชัน {{ privacy_version }} · มีผลตั้งแต่ {{ privacy_effective_date }}
+            {% if privacy_document %}
+            · <a href="{% url 'privacy_document_download' %}">ดาวน์โหลดฉบับไฟล์</a>
+            {% endif %}
         </p>
 
         <h2>1. ผู้ควบคุมข้อมูลส่วนบุคคล</h2>
@@ -203,7 +211,11 @@
             <li>ขอให้ระงับการใช้ข้อมูลในบางกรณี</li>
             <li>คัดค้านการประมวลผลในบางกรณี</li>
             <li>ถอนความยินยอม (หากการประมวลผลอาศัยความยินยอม)</li>
-            <li>ร้องเรียนต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล (สคส.)</li>
+            <li>
+                ร้องเรียนต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล (สคส.)
+                — <a href="https://www.pdpc.or.th/" target="_blank" rel="noopener">เว็บไซต์ สคส.</a>
+                · <a href="https://complaint.pdpc.or.th/" target="_blank" rel="noopener">ยื่นเรื่องร้องเรียนออนไลน์</a>
+            </li>
         </ul>
         <p>
             ยื่นคำขอผ่านช่องทางในข้อ 2 โดยระบุชื่อ อีเมลที่ใช้กับบริการ และรายละเอียดคำขอ

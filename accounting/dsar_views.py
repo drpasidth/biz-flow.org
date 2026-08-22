@@ -48,7 +48,8 @@ def dsar_rights_view(request):
 
         if action == 'export' and kind and object_id:
             try:
-                content = export_package_json(tenant, kind, object_id)
+                package = build_export_package(tenant, kind, object_id)
+                content = json.dumps(package, ensure_ascii=False, indent=2, default=str).encode('utf-8')
             except Exception as exc:
                 messages.error(request, f'ส่งออกไม่สำเร็จ: {exc}')
                 return tenant_redirect_with_query(
@@ -74,6 +75,18 @@ def dsar_rights_view(request):
                 detail='export personal data package',
                 request=request,
             )
+            try:
+                from .security_monitor import count_export_package_records, note_pii_export
+                note_pii_export(
+                    request=request,
+                    tenant=tenant,
+                    user=request.user,
+                    record_count=count_export_package_records(package),
+                    source=f'dsar_export:{kind}',
+                    detail={'kind': kind, 'object_id': object_id},
+                )
+            except Exception:
+                pass
             filename = f'pdpa-export-{tenant.slug}-{kind}-{object_id}.json'
             response = HttpResponse(content, content_type='application/json; charset=utf-8')
             response['Content-Disposition'] = f'attachment; filename="{filename}"'

@@ -16,6 +16,7 @@ from . import payment_voucher_views
 from . import auditor_pack_views
 from . import ai_ocr_views
 from . import dsar_views
+from . import security_views
 
 app_name = 'accounting'
 
@@ -44,6 +45,7 @@ urlpatterns = [
     path('company-settings/import-sql/', views.company_settings_import_sql_view, name='company_settings_import_sql'),
     path('user-management/', user_management_views.user_management_view, name='user_management'),
     path('activity-log/', activity_log_views.activity_log_view, name='activity_log'),
+    path('security/incidents/', security_views.security_incidents_view, name='security_incidents'),
     path('audit-trail/', audit_trail_views.audit_trail_view, name='audit_trail'),
     path('set-language/', views.set_language_view, name='set_language'),
     path('support/', contact_views.tenant_support_view, name='support_feedback'),

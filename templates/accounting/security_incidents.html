@@ -1,0 +1,115 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h4 mb-1">เหตุการณ์ความปลอดภัย / PDPA</h1>
+        <p class="text-muted small mb-0">
+            นาฬิกาแจ้งเหตุ 72 ชม. นับจาก <strong>detected_at</strong> ·
+            status <em>Pending Review</em> และเหลือ &lt; 12 ชม. จะถูก escalate เตือน DPO ซ้ำอัตโนมัติ
+            · <a href="{{ pdpc_home_url }}" target="_blank" rel="noopener">เว็บไซต์ สคส.</a>
+            · <a href="{{ pdpc_complaint_url }}" target="_blank" rel="noopener">ร้องเรียน สคส.</a>
+        </p>
+    </div>
+    <form method="get" class="d-flex gap-2">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">ทุกสถานะ</option>
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<div class="card panel">
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>ตรวจพบ (detected_at)</th>
+                    <th>ประเภท</th>
+                    <th>ความรุนแรง</th>
+                    <th>รายละเอียด</th>
+                    <th>แจ้งเตือน</th>
+                    <th>หมดเขต 72 ชม.</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                {% with inc=row.incident %}
+                <tr>
+                    <td class="text-nowrap small">
+                        <strong>{{ inc.detected_at|date:"Y-m-d H:i:s" }}</strong>
+                        <div class="text-muted">{{ inc.actor_username|default:"-" }} · {{ inc.ip_address|default:"-" }}</div>
+                    </td>
+                    <td>{{ inc.get_category_display }}</td>
+                    <td>
+                        <span class="badge text-bg-{% if inc.severity == 'critical' %}danger{% elif inc.severity == 'high' %}warning{% else %}secondary{% endif %}">
+                            {{ inc.get_severity_display }}
+                        </span>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ inc.title }}</div>
+                        <div class="small text-muted">{{ inc.summary|truncatechars:140 }}</div>
+                        {% if inc.record_count %}<div class="small">records: {{ inc.record_count }}</div>{% endif %}
+                        <details class="small mt-1">
+                            <summary>Timeline</summary>
+                            <ul class="mb-0 ps-3">
+                                {% for ev in inc.timeline %}
+                                <li><code>{{ ev.at }}</code> — {{ ev.event }}{% if ev.detail %}: {{ ev.detail }}{% endif %}</li>
+                                {% empty %}
+                                <li>—</li>
+                                {% endfor %}
+                            </ul>
+                        </details>
+                    </td>
+                    <td class="small">
+                        {{ inc.notification_status|default:"-" }}
+                        {% if inc.notified_at %}<div>{{ inc.notified_at|date:"H:i:s" }}</div>{% endif %}
+                    </td>
+                    <td class="small text-nowrap">
+                        {% if row.deadline %}
+                            {{ row.deadline|date:"Y-m-d H:i" }}
+                            {% if row.hours_left is not None %}
+                                {% if row.hours_left < 0 %}
+                                <div class="text-danger">เลยกำหนด</div>
+                                {% elif row.needs_escalation %}
+                                <div class="text-danger fw-semibold">⚠ &lt;12 ชม. — escalate</div>
+                                {% else %}
+                                <div class="text-muted">เหลือ ~{{ row.hours_left|floatformat:1 }} ชม.</div>
+                                {% endif %}
+                            {% endif %}
+                        {% else %}-{% endif %}
+                    </td>
+                    <td class="text-nowrap">
+                        {% if inc.status == 'open' or inc.status == 'pending_review' %}
+                        <form method="post" class="d-inline">{% csrf_token %}
+                            <input type="hidden" name="incident_id" value="{{ inc.pk }}">
+                            <button class="btn btn-sm btn-outline-primary" name="action" value="acknowledge">รับทราบ</button>
+                        </form>
+                        {% endif %}
+                        {% if inc.status != 'resolved' %}
+                        <form method="post" class="d-inline">{% csrf_token %}
+                            <input type="hidden" name="incident_id" value="{{ inc.pk }}">
+                            <button class="btn btn-sm btn-outline-secondary" name="action" value="resolve">ปิด</button>
+                        </form>
+                        {% endif %}
+                        <span class="badge text-bg-light border">{{ inc.get_status_display }}</span>
+                    </td>
+                </tr>
+                {% endwith %}
+                {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">ยังไม่มีเหตุการณ์</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% if page.has_other_pages %}
+<nav class="mt-3">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&status={{ status }}">ก่อนหน้า</a>{% endif %}
+หน้า {{ page.number }}/{{ page.paginator.num_pages }}
+{% if page.has_next %}<a href="?page={{ page.next_page_number }}&status={{ status }}">ถัดไป</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

@@ -1,70 +1,35 @@
-# Accounting Django Conversion
+# Accounting Django (Biz-Flow POS)
 
-This project converts `F:/AI/streamlit/accounting.py` into a Django web app.
+Multi-tenant Django accounting / POS app.
 
-## Project path
+## Setup (local)
 
-- `E:/accounting_2`
-
-## Database
-
-PostgreSQL is configured in `config/settings.py` with:
-
-- User: `root`
-- Password: `pS@0922648640Sp`
-- Database: `accounting_db`
-- Host: `localhost`
-- Port: `5432`
-
-Create the database first in PostgreSQL if it does not exist.
-
-## Install
+1. Copy `.env.example` → `.env` and fill in values (never commit `.env`).
+2. Install deps and migrate:
 
 ```bash
+python -m venv venv
+venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-## Run migrations
-
-```bash
-python manage.py makemigrations accounting
 python manage.py migrate
-```
-
-Default chart of accounts will be seeded automatically after migration.
-
-## Start server
-
-```bash
 python manage.py runserver
 ```
 
-## Import existing SQLite data
+## Security notes
+
+- Secrets live in `.env` (`DJANGO_SECRET_KEY`, `DB_*`, `DEPLOY_PASSWORD`).
+- Tenant routes require login + membership (except public `/online/` storefront).
+- Media under `/media/journals/...` etc. requires auth; storefront assets stay public.
+- Superuser 2FA: open `/security/2fa/` after login (Authenticator app).
+- Optional: set `DJANGO_ADMIN_URL=bf-admin/` and `REQUIRE_SUPERUSER_2FA=true` in `.env`.
+- Clear leftover plaintext password copies:
 
 ```bash
-python manage.py import_sqlite_accounting --sqlite-path "E:/accounting_2/accounting.db"
+python manage.py clear_plaintext_passwords --dry-run
+python manage.py clear_plaintext_passwords
 ```
 
-To replace existing PostgreSQL data during import:
+## Deploy scripts
 
-```bash
-python manage.py import_sqlite_accounting --sqlite-path "E:/accounting_2/accounting.db" --truncate
-```
-
-## Included modules
-
-- Dashboard
-- Chart of accounts and ledger view
-- Journal entries
-- Inventory and stock movements
-- AR invoices
-- AP purchases
-- Receipts and payments
-- Financial reports
-
-## Notes
-
-- This is a Django conversion of the main accounting workflow from the Streamlit app.
-- Excel and PDF report export endpoints are available from the financial reports page.
-- Print-ready invoice and receipt pages are available from the invoice and payment history screens.
-- The project includes a management command to import data from the legacy SQLite database into PostgreSQL.
+SSH deploy helpers under `scripts/` read `DEPLOY_PASSWORD` from `.env`.
+Do not hardcode server passwords in Python files.

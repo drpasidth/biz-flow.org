@@ -217,6 +217,7 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'no
 PUBLIC_MEDIA_PREFIXES = (
     'products/',
     'ecommerce/',
+    'legal/',
 )
 
 # Admin URL path (trailing slash). Example: DJANGO_ADMIN_URL=bf-admin/

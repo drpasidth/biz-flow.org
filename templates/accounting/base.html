@@ -568,6 +568,7 @@
                         <div class="nav-flyout-title">{% ui "nav.group.settings" %}</div>
                         {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:user_management' %}" class="nav-link {% if section == 'user_management' %}active{% endif %}">{% ui_nav_item "nav.user_management" %}</a>{% endif %}
                         {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:activity_log' %}" class="nav-link {% if section == 'activity_log' %}active{% endif %}">{% ui_nav_item "nav.activity_log" %}</a>{% endif %}
+                        {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:security_incidents' %}" class="nav-link {% if section == 'security_incidents' %}active{% endif %}">Security / PDPA</a>{% endif %}
                         {% if is_tenant_admin or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
                         {% if nav_can.company_settings %}<a href="{% tenant_url 'accounting:company_settings' %}" class="nav-link {% if section == 'company_settings' %}active{% endif %}">{% ui_nav_item "nav.company_settings" %}</a>{% endif %}
                         {% if nav_can.accounts %}<a href="{% tenant_url 'accounting:accounts' %}" class="nav-link {% if section == 'accounts' %}active{% endif %}">{% ui_nav_item "nav.accounts" %}</a>{% endif %}

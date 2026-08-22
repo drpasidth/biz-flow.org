@@ -1,0 +1,114 @@
+{
+  "name": "Biz-Flow PDPA Escalation Poll (<12h)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "schedule-escalation",
+      "name": "Schedule Trigger (every 15m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.BIZFLOW_BASE_URL}}/security/incidents/poll.json",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Security-Poll-Token",
+              "value": "={{$env.SECURITY_INCIDENT_POLL_TOKEN}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-poll-sheet",
+      "name": "Poll sheet (Pending Review + deadline)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [280, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Function node: คำนวณ / ตรวจ deadline จาก poll sheet\nconst body = items[0].json || {};\nconst rows = body.rows || [];\nconst threshold = Number(body.hours_threshold || 12);\nconst pdpcHome = body.pdpc_home_url || 'https://www.pdpc.or.th/';\nconst pdpcComplaint = body.pdpc_complaint_url || 'https://complaint.pdpc.or.th/';\n\nconst due = rows.filter((r) => {\n  const status = String(r.status || '').toLowerCase();\n  const pending = status === 'pending_review' || status === 'open';\n  const hours = Number(r.hours_until_deadline);\n  return pending && !Number.isNaN(hours) && hours <= threshold;\n}).map((r) => ({\n  json: {\n    ...r,\n    escalate: true,\n    hours_threshold: threshold,\n    pdpc_home_url: pdpcHome,\n    pdpc_complaint_url: pdpcComplaint,\n    message: `ESCALATION incident #${r.incident_id} status=${r.status} hours_left=${r.hours_until_deadline} deadline=${r.pdpa_deadline_at}\\nสคส.: ${pdpcHome}\\nร้องเรียน: ${pdpcComplaint}`,\n  },\n}));\n\nif (!due.length) {\n  return [{ json: { escalate: false, count: 0, note: 'no Pending Review within 12h' } }];\n}\nreturn due;"
+      },
+      "id": "fn-deadline",
+      "name": "Function: calc deadline / filter <12h",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [560, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.escalate}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-escalate",
+      "name": "IF need escalate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [820, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.BIZFLOW_BASE_URL}}/security/incidents/escalate-poll/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Security-Poll-Token",
+              "value": "={{$env.SECURITY_INCIDENT_POLL_TOKEN}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-run-escalate",
+      "name": "Run escalation alerts (DPO)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, -40]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (every 15m)": {
+      "main": [[{ "node": "Poll sheet (Pending Review + deadline)", "type": "main", "index": 0 }]]
+    },
+    "Poll sheet (Pending Review + deadline)": {
+      "main": [[{ "node": "Function: calc deadline / filter <12h", "type": "main", "index": 0 }]]
+    },
+    "Function: calc deadline / filter <12h": {
+      "main": [[{ "node": "IF need escalate", "type": "main", "index": 0 }]]
+    },
+    "IF need escalate": {
+      "main": [
+        [{ "node": "Run escalation alerts (DPO)", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Poll Biz-Flow SecurityIncident sheet every 15m. If status=Pending Review and hours_until_deadline<=12, re-alert DPO/IR. Includes สคส. links."
+  }
+}

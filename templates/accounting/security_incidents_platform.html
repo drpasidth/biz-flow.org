@@ -1,0 +1,72 @@
+{% extends 'accounting/base.html' %}
+{% block content %}
+<div class="container-fluid py-3" style="max-width:1200px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-1">Security Incidents (Platform)</h1>
+            <p class="text-muted small mb-0">Superuser · detected_at = จุดเริ่มนับ 72 ชม. · Pending Review + &lt;12 ชม. → escalate
+                · <a href="{{ pdpc_home_url }}" target="_blank" rel="noopener">สคส.</a>
+                · <a href="{{ pdpc_complaint_url }}" target="_blank" rel="noopener">ร้องเรียน</a>
+            </p>
+        </div>
+        <a href="{% url 'tenants' %}" class="btn btn-sm btn-outline-secondary">← Tenants</a>
+    </div>
+    <form method="get" class="mb-3">
+        <select name="status" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+            <option value="">ทุกสถานะ</option>
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </form>
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>detected_at</th>
+                        <th>Tenant</th>
+                        <th>ประเภท</th>
+                        <th>รายละเอียด</th>
+                        <th>Alert</th>
+                        <th>72h</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    {% with inc=row.incident %}
+                    <tr>
+                        <td class="small text-nowrap"><strong>{{ inc.detected_at|date:"Y-m-d H:i:s" }}</strong></td>
+                        <td class="small">{{ inc.tenant.slug|default:"—" }}</td>
+                        <td class="small">{{ inc.get_category_display }}<br>
+                            <span class="badge text-bg-{% if inc.severity == 'critical' %}danger{% elif inc.severity == 'high' %}warning{% else %}secondary{% endif %}">{{ inc.severity }}</span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold">{{ inc.title }}</div>
+                            <div class="small text-muted">{{ inc.summary|truncatechars:160 }}</div>
+                            <details class="small"><summary>Timeline</summary>
+                                <ul class="mb-0">{% for ev in inc.timeline %}<li><code>{{ ev.at }}</code> {{ ev.event }} — {{ ev.detail }}</li>{% endfor %}</ul>
+                            </details>
+                        </td>
+                        <td class="small">{{ inc.notification_status }}{% if inc.notified_at %}<br>{{ inc.notified_at|date:"H:i:s" }}{% endif %}</td>
+                        <td class="small">{% if row.deadline %}{{ row.deadline|date:"m-d H:i" }}{% if row.hours_left is not None %}<br>{% if row.hours_left < 0 %}<span class="text-danger">overdue</span>{% else %}~{{ row.hours_left|floatformat:0 }}h{% endif %}{% endif %}{% endif %}</td>
+                        <td class="text-nowrap">
+                            <form method="post" class="d-inline">{% csrf_token %}
+                                <input type="hidden" name="incident_id" value="{{ inc.pk }}">
+                                {% if inc.status == 'open' %}<button class="btn btn-sm btn-outline-primary" name="action" value="acknowledge">ACK</button>{% endif %}
+                                {% if inc.status != 'resolved' %}<button class="btn btn-sm btn-outline-secondary" name="action" value="resolve">ปิด</button>{% endif %}
+                                <button class="btn btn-sm btn-outline-danger" name="action" value="resend_alert">ส่งซ้ำ</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                    {% empty %}
+                    <tr><td colspan="7" class="text-center text-muted py-4">ยังไม่มีเหตุการณ์</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

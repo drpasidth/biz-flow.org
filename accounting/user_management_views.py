@@ -138,12 +138,26 @@ def user_management_view(request):
                 target_user=user,
                 detail=f'role={role}',
             )
+            try:
+                from .security_monitor import note_privilege_escalation
+                note_privilege_escalation(
+                    request=request,
+                    tenant=tenant,
+                    actor=request.user,
+                    target_user=user,
+                    before_role='',
+                    after_role=role,
+                    extra={'via': 'user.create'},
+                )
+            except Exception:
+                pass
             messages.success(request, f'สร้างผู้ใช้ {username} เรียบร้อยแล้ว')
             return tenant_redirect(request, 'accounting:user_management')
 
         if action == 'update_user':
             profile = get_object_or_404(UserProfile, pk=request.POST.get('profile_id'), tenant=tenant)
             user = profile.user
+            before_role = profile.role
             role = request.POST.get('role') or profile.role
             is_active = request.POST.get('is_active') == 'on'
 
@@ -188,6 +202,19 @@ def user_management_view(request):
                 target_user=user,
                 detail=f'role={role}; active={is_active}',
             )
+            try:
+                from .security_monitor import note_privilege_escalation
+                note_privilege_escalation(
+                    request=request,
+                    tenant=tenant,
+                    actor=request.user,
+                    target_user=user,
+                    before_role=before_role,
+                    after_role=role,
+                    extra={'via': 'user.update', 'active': is_active},
+                )
+            except Exception:
+                pass
             messages.success(request, f'บันทึกผู้ใช้ {user.username} เรียบร้อยแล้ว')
             return tenant_redirect(request, 'accounting:user_management')
 
