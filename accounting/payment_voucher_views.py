@@ -1,5 +1,6 @@
 """ใบสำคัญจ่าย — จ่ายจากบัญชีเงินสด/ธนาคารใดก็ได้ พร้อมประวัติทยอยจ่ายเจ้าหนี้"""
 from io import BytesIO
+import calendar
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
@@ -51,11 +52,59 @@ def _first_day_months_ago(d, months_back):
     return date(y, m, 1)
 
 
+def _payment_voucher_month_choices(tenant, today, selected_month=''):
+    """Month dropdown options from first voucher month through today (+2 future months)."""
+    thai_months = (
+        '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+        'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+    )
+    earliest = (
+        PaymentVoucher.objects.filter(tenant=tenant)
+        .order_by('vdate')
+        .values_list('vdate', flat=True)
+        .first()
+    )
+    cursor = (earliest.replace(day=1) if earliest else today.replace(day=1))
+    end_cursor = today.replace(day=1)
+    for _ in range(2):
+        if end_cursor.month == 12:
+            end_cursor = date(end_cursor.year + 1, 1, 1)
+        else:
+            end_cursor = date(end_cursor.year, end_cursor.month + 1, 1)
+    months_asc = []
+    guard = 0
+    while cursor <= end_cursor and guard < 240:
+        months_asc.append(cursor)
+        if cursor.month == 12:
+            cursor = date(cursor.year + 1, 1, 1)
+        else:
+            cursor = date(cursor.year, cursor.month + 1, 1)
+        guard += 1
+    month_choices = []
+    for mdate in reversed(months_asc):
+        value = mdate.strftime('%Y-%m')
+        month_choices.append({
+            'value': value,
+            'label': f'{thai_months[mdate.month]} {mdate.year + 543}',
+        })
+    if selected_month and not any(c['value'] == selected_month for c in month_choices):
+        try:
+            y, m = [int(x) for x in selected_month.split('-')[:2]]
+            month_choices.insert(0, {
+                'value': selected_month,
+                'label': f'{thai_months[m]} {y + 543}',
+            })
+        except (TypeError, ValueError, IndexError):
+            pass
+    return month_choices
+
+
 def _payment_voucher_date_filter_params(request, today=None):
     today = today or timezone.localdate()
     date_filter = (request.GET.get('date_filter') or 'all').strip()
     start_date = (request.GET.get('start_date') or '').strip()
     end_date = (request.GET.get('end_date') or '').strip()
+    selected_month = (request.GET.get('month') or '').strip()
     filter_start = None
     filter_end = None
 
@@ -68,6 +117,23 @@ def _payment_voucher_date_filter_params(request, today=None):
     elif date_filter == 'month':
         filter_start = today.replace(day=1)
         filter_end = today
+        selected_month = today.strftime('%Y-%m')
+    elif date_filter == 'pick_month':
+        if not selected_month:
+            selected_month = today.strftime('%Y-%m')
+        try:
+            year_text, month_text = selected_month.split('-', 1)
+            year_i, month_i = int(year_text), int(month_text)
+            if not (1 <= month_i <= 12):
+                raise ValueError('invalid month')
+            filter_start = date(year_i, month_i, 1)
+            filter_end = date(year_i, month_i, calendar.monthrange(year_i, month_i)[1])
+            selected_month = f'{year_i:04d}-{month_i:02d}'
+        except (TypeError, ValueError):
+            date_filter = 'all'
+            selected_month = ''
+            filter_start = None
+            filter_end = None
     elif date_filter == '3months':
         filter_start = _first_day_months_ago(today, 3)
         filter_end = today
@@ -91,6 +157,7 @@ def _payment_voucher_date_filter_params(request, today=None):
 
     return {
         'date_filter': date_filter,
+        'selected_month': selected_month,
         'start_date': start_date or (filter_start.isoformat() if filter_start and date_filter == 'custom' else ''),
         'end_date': end_date or (filter_end.isoformat() if filter_end and date_filter == 'custom' else ''),
         'filter_start': filter_start,
@@ -102,7 +169,7 @@ def _payment_vouchers_redirect(request):
     from django.shortcuts import redirect
     stored = request.session.get('pv_list_filter') or {}
     params = {}
-    for key in ('date_filter', 'start_date', 'end_date'):
+    for key in ('date_filter', 'start_date', 'end_date', 'month'):
         val = (request.GET.get(key) or stored.get(key) or '').strip()
         if val:
             params[key] = val
@@ -327,6 +394,11 @@ def _build_expense_settlement_lines(voucher, cash_amount, source_code):
             part_sub = (part_sub + diff).quantize(Decimal('0.01'))
 
     lines = []
+    claim_vat = getattr(voucher, 'claim_vat', True)
+    if part_vat > 0 and not claim_vat:
+        part_sub = (part_sub + part_vat).quantize(Decimal('0.01'))
+        part_vat = Decimal('0.00')
+
     if part_sub > 0:
         lines.append((expense.code, desc, part_sub, Decimal('0.00')))
     if part_vat > 0:
@@ -346,6 +418,78 @@ def _build_expense_settlement_lines(voucher, cash_amount, source_code):
     if total_dr != total_cr:
         raise ValueError(f'ยอดเดบิต/เครดิตไม่เท่ากัน (Dr {total_dr} / Cr {total_cr}) — ตรวจ VAT และหัก ณ ที่จ่าย')
     return lines
+
+
+def _rebalance_pv_vat_claim_journals(voucher):
+    """
+    หลังเปลี่ยน claim_vat: ย้ายยอดภาษีซื้อในสมุดรายวันให้ตรงกับสถานะ
+    - claim_vat=False → รวม VAT เข้าค่าใช้จ่าย (ไม่เหลือ Dr ภาษีซื้อ)
+    - claim_vat=True  → แยก VAT จากค่าใช้จ่ายกลับเข้าบัญชีภาษีซื้อ (ถ้ายังไม่มีบรรทัด VAT)
+    """
+    from .models import JournalLine
+
+    if voucher.kind != 'expense':
+        return 0
+    expense = voucher.expense_account
+    vat_acc = _resolve_vat_input_account(voucher.tenant)
+    if not expense or not vat_acc:
+        return 0
+    claim = bool(getattr(voucher, 'claim_vat', True))
+    changed = 0
+    settlements = (
+        voucher.settlements.filter(is_void=False)
+        .exclude(journal__isnull=True)
+        .select_related('journal')
+    )
+    for settlement in settlements:
+        lines = list(
+            JournalLine.objects.filter(journal_id=settlement.journal_id).select_related('account')
+        )
+        vat_debit_lines = [
+            ln for ln in lines
+            if ln.account_id == vat_acc.id and Decimal(str(ln.debit or 0)) > 0
+        ]
+        exp_lines = [ln for ln in lines if ln.account_id == expense.id]
+        if not claim:
+            for vl in vat_debit_lines:
+                amt = Decimal(str(vl.debit or 0)).quantize(Decimal('0.01'))
+                if amt <= 0:
+                    continue
+                if exp_lines:
+                    el = exp_lines[0]
+                    el.debit = (Decimal(str(el.debit or 0)) + amt).quantize(Decimal('0.01'))
+                    el.save(update_fields=['debit'])
+                else:
+                    JournalLine.objects.create(
+                        journal_id=settlement.journal_id,
+                        account=expense,
+                        description=(voucher.description or voucher.voucher_no)[:80],
+                        debit=amt,
+                        credit=Decimal('0.00'),
+                    )
+                vl.delete()
+                changed += 1
+        else:
+            if vat_debit_lines:
+                continue
+            want_vat = Decimal(str(voucher.vat or 0)).quantize(Decimal('0.01'))
+            if want_vat <= 0 or not exp_lines:
+                continue
+            el = exp_lines[0]
+            exp_dr = Decimal(str(el.debit or 0)).quantize(Decimal('0.01'))
+            if exp_dr < want_vat:
+                continue
+            el.debit = (exp_dr - want_vat).quantize(Decimal('0.01'))
+            el.save(update_fields=['debit'])
+            JournalLine.objects.create(
+                journal_id=settlement.journal_id,
+                account=vat_acc,
+                description=f'VAT {voucher.voucher_no}',
+                debit=want_vat,
+                credit=Decimal('0.00'),
+            )
+            changed += 1
+    return changed
 
 
 def _resolve_job_order(tenant, job_order_id):
@@ -468,6 +612,7 @@ def payment_vouchers_view(request):
         'date_filter': filter_params['date_filter'],
         'start_date': filter_params['start_date'],
         'end_date': filter_params['end_date'],
+        'month': filter_params['selected_month'],
     }
 
     voucher_qs = PaymentVoucher.objects.filter(tenant=tenant)
@@ -618,6 +763,10 @@ def payment_vouchers_view(request):
         'paid_period_label': paid_period_label,
         'today': today,
         'date_filter': filter_params['date_filter'],
+        'selected_month': filter_params['selected_month'],
+        'month_choices': _payment_voucher_month_choices(
+            tenant, today, filter_params['selected_month'],
+        ),
         'start_date': filter_params['start_date'],
         'end_date': filter_params['end_date'],
         'filter_start': filter_params['filter_start'],
@@ -644,6 +793,9 @@ def _action_create_voucher(request, tenant):
     has_receipt = request.POST.get('has_receipt') == 'on'
     pay_now = request.POST.get('pay_now') == 'on'
     method = (request.POST.get('method') or 'โอนเงิน').strip()
+    # Cash is paid at create time — always settle so the entry hits virtual journal.
+    if method == 'เงินสด':
+        pay_now = True
     source_code = (request.POST.get('source_account_code') or '').strip()
     expense_code = (request.POST.get('expense_account_code') or '').strip()
     ap_code = (request.POST.get('ap_account_code') or '').strip()
@@ -662,6 +814,7 @@ def _action_create_voucher(request, tenant):
     wht_rate_percent = Decimal('0.00')
     tax_invoice_no = ''
     tax_invoice_date = None
+    claim_vat = True
 
     if kind == 'ap':
         amount = _dec(request.POST.get('total_amount') or request.POST.get('amount'))
@@ -726,7 +879,8 @@ def _action_create_voucher(request, tenant):
         raw_tax_date = (request.POST.get('tax_invoice_date') or '').strip()
         if raw_tax_date:
             tax_invoice_date = _parse_date(raw_tax_date, fallback=None)
-        if vat > 0 and not _resolve_vat_input_account(tenant):
+        claim_vat = request.POST.get('claim_vat') == 'on'
+        if vat > 0 and claim_vat and not _resolve_vat_input_account(tenant):
             raise ValueError('มี VAT แต่ไม่พบบัญชีภาษีซื้อในผังบัญชี')
         if withholding_tax > 0 and not _resolve_wht_payable_account(tenant):
             raise ValueError('มีหัก ณ ที่จ่าย แต่ไม่พบบัญชีภาษีหัก ณ ที่จ่ายค้างจ่ายในผังบัญชี')
@@ -757,6 +911,7 @@ def _action_create_voucher(request, tenant):
             tax_invoice_no=tax_invoice_no,
             tax_invoice_date=tax_invoice_date,
             has_receipt=has_receipt,
+            claim_vat=claim_vat,
             note=note,
             created_by=request.user if request.user.is_authenticated else None,
         )
@@ -988,6 +1143,10 @@ def _action_update_voucher(request, tenant):
         voucher.tax_invoice_date = tax_invoice_date
         voucher.job_order = job_order
 
+        rebalanced = 0
+        new_files = 0
+        copied_files = 0
+
         if can_edit_amounts:
             if voucher.kind == 'ap':
                 amount = _dec(request.POST.get('total_amount') or request.POST.get('amount') or voucher.total_amount)
@@ -1041,7 +1200,7 @@ def _action_update_voucher(request, tenant):
                     wht_amount=request.POST.get('withholding_tax'),
                     vat_rate=_tenant_vat_rate(tenant),
                 )
-                if calc['vat'] > 0 and not _resolve_vat_input_account(tenant):
+                if calc['vat'] > 0 and request.POST.get('claim_vat') == 'on' and not _resolve_vat_input_account(tenant):
                     raise ValueError('มี VAT แต่ไม่พบบัญชีภาษีซื้อในผังบัญชี')
                 if calc['withholding_tax'] > 0 and not _resolve_wht_payable_account(tenant):
                     raise ValueError('มีหัก ณ ที่จ่าย แต่ไม่พบบัญชีภาษีหัก ณ ที่จ่ายค้างจ่ายในผังบัญชี')
@@ -1059,7 +1218,14 @@ def _action_update_voucher(request, tenant):
             voucher.refresh_status(save=False)
             update_fields.append('status')
 
-        new_files = 0
+        # claim_vat แก้ได้แม้มีประวัติจ่ายแล้ว (ไม่ใช่การแก้ยอด) — แล้วจัดสมุดรายวันให้ตรง
+        if voucher.kind == 'expense':
+            old_claim = bool(voucher.claim_vat)
+            voucher.claim_vat = request.POST.get('claim_vat') == 'on'
+            update_fields.append('claim_vat')
+            if old_claim != voucher.claim_vat:
+                rebalanced = _rebalance_pv_vat_claim_journals(voucher)
+
         for uploaded in request.FILES.getlist('attachments'):
             PaymentVoucherAttachment.objects.create(
                 voucher=voucher,
@@ -1071,16 +1237,17 @@ def _action_update_voucher(request, tenant):
         voucher.save(update_fields=list(dict.fromkeys(update_fields)))
         from .cost_accounting import sync_payment_voucher_job_cost
         sync_payment_voucher_job_cost(tenant, voucher)
-        copied_files = 0
         if new_files:
             from .services import copy_payment_voucher_attachments_to_journals
             copied_files = copy_payment_voucher_attachments_to_journals(voucher)
 
     hint = ''
     if not can_edit_amounts:
-        hint = ' (มีประวัติการจ่ายแล้ว — แก้ได้เฉพาะข้อมูลทั่วไป ไม่แก้ยอด/บัญชี)'
+        hint = ' (มีประวัติการจ่ายแล้ว — แก้ได้เฉพาะข้อมูลทั่วไป/เครดิตภาษีซื้อ ไม่แก้ยอด/บัญชี)'
     if job_order:
         hint += f' · ต้นทุนเข้างาน {job_order.job_no}'
+    if rebalanced:
+        hint += ' · ปรับบัญชีภาษีซื้อในสมุดรายวันแล้ว'
     if new_files:
         hint += f' · แนบไฟล์ {new_files} รายการ'
         if copied_files:

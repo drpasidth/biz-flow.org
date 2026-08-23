@@ -84,16 +84,19 @@
     </div>
     {% endif %}
 </div>
-<div class="row pt-5 mt-5">
-    <div class="col-6 text-center">
-        <div class="mb-5">{{ quot.customer.name }}</div><br>
-        <div class="d-flex justify-content-center gap-4">
+<div class="signature-row">
+    <div class="signature-block">
+        <div class="sig-party-name">{{ quot.customer.name }}</div>
+        <div class="signature-spacer"></div>
+        <div class="signature-lines">
             <div class="signature-line">ผู้มีอำนาจลงนาม</div>
             <div class="signature-line">วันที่</div>
         </div>
     </div>
-    <div class="col-6 text-center">
-        <div class="doc-sign-wrap">
+    <div class="signature-block">
+        <div class="sig-party-name">{{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}</div>
+        <div class="signature-spacer">
+            {% if company_settings.signature_image and company_settings.show_signature_on_docs or company_settings.stamp_image and company_settings.show_stamp_on_docs %}
             <div class="doc-sign-images">
                 {% if company_settings.signature_image and company_settings.show_signature_on_docs %}
                 <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
@@ -102,11 +105,11 @@
                 <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
                 {% endif %}
             </div>
-            <div class="mb-2">{% if quot.salesperson %}{{ quot.salesperson.name }}{% else %}{{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}{% endif %}</div>
-            <div class="d-flex justify-content-center gap-4">
-                <div class="signature-line">ผู้เสนอราคา</div>
-                <div class="signature-line">วันที่</div>
-            </div>
+            {% endif %}
+        </div>
+        <div class="signature-lines">
+            <div class="signature-line">ผู้เสนอราคา</div>
+            <div class="signature-line">วันที่</div>
         </div>
     </div>
 </div>

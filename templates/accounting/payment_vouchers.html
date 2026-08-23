@@ -90,6 +90,9 @@
                 <input type="radio" class="btn-check" name="date_filter" id="pvFilterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
                 <label class="btn btn-outline-secondary" for="pvFilterMonth">เดือนนี้</label>
 
+                <input type="radio" class="btn-check" name="date_filter" id="pvFilterPickMonth" value="pick_month" {% if date_filter == 'pick_month' %}checked{% endif %}>
+                <label class="btn btn-outline-secondary" for="pvFilterPickMonth">เลือกเดือน</label>
+
                 <input type="radio" class="btn-check" name="date_filter" id="pvFilter3Months" value="3months" {% if date_filter == '3months' %}checked{% endif %}>
                 <label class="btn btn-outline-secondary" for="pvFilter3Months">3 เดือน</label>
 
@@ -97,27 +100,38 @@
                 <label class="btn btn-outline-secondary" for="pvFilterCustom">กำหนดเอง</label>
             </div>
         </div>
-        <div class="col-md-3 col-lg-2">
+        <div class="col-md-4 col-lg-2">
+            <label class="form-label" for="pvMonthSelect">เดือน</label>
+            <select name="month" id="pvMonthSelect" class="form-select">
+                <option value="">— เลือกเดือน —</option>
+                {% for m in month_choices %}
+                <option value="{{ m.value }}" {% if selected_month == m.value %}selected{% endif %}>{{ m.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4 col-lg-2">
             <label class="form-label">จากวันที่</label>
             <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
         </div>
-        <div class="col-md-3 col-lg-2">
+        <div class="col-md-4 col-lg-2">
             <label class="form-label">ถึงวันที่</label>
             <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
         </div>
-        <div class="col-md-6 col-lg-3">
+        <div class="col-md-12 col-lg-1">
             <div class="d-flex gap-2 flex-wrap">
-                <button type="submit" class="btn btn-primary">กรองรายการ</button>
-                <a href="{% tenant_url 'accounting:payment_vouchers' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+                <button type="submit" class="btn btn-primary">กรอง</button>
+                <a href="{% tenant_url 'accounting:payment_vouchers' %}" class="btn btn-outline-secondary">ล้าง</a>
             </div>
-            {% if filter_start or filter_end %}
-            <div class="small text-muted mt-2">
+        </div>
+        {% if filter_start or filter_end %}
+        <div class="col-12">
+            <div class="small text-muted">
                 แสดงรายการ
                 {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
                 {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
             </div>
-            {% endif %}
         </div>
+        {% endif %}
     </div>
 </form>
 
@@ -185,6 +199,7 @@
                                   {% if v.vat > 0 or v.withholding_tax > 0 %}
                                 <div class="small">
                                     {% if v.vat > 0 %}<span class="badge text-bg-info">VAT {{ v.vat }}</span>{% endif %}
+                                    {% if v.vat > 0 and not v.claim_vat %}<span class="badge text-bg-secondary">ไม่เครดิตภาษีซื้อ</span>{% endif %}
                                     {% if v.withholding_tax > 0 %}<span class="badge text-bg-warning text-dark">หัก ณ ที่จ่าย {{ v.withholding_tax }}</span>{% endif %}
                                 </div>
                                   {% endif %}
@@ -267,6 +282,7 @@
                                         data-subtotal="{{ v.subtotal }}"
                                         data-vat="{{ v.vat }}"
                                         data-vat-type="{{ v.vat_type }}"
+                                        data-claim-vat="{% if v.claim_vat %}1{% else %}0{% endif %}"
                                         data-wht="{{ v.withholding_tax }}"
                                         data-wht-rate="{{ v.wht_rate_percent }}"
                                         data-tax-no="{{ v.tax_invoice_no }}"
@@ -485,6 +501,13 @@
                         <label class="form-label">จำนวน VAT</label>
                         <input type="number" step="0.01" min="0" name="vat_amount" id="expVatAmt" class="form-control" value="{% if pv_prefill %}{{ pv_prefill.vat_amount }}{% else %}0{% endif %}">
                     </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="claim_vat" id="expClaimVat" checked>
+                            <label class="form-check-label" for="expClaimVat">นำไปคำนวณภาษีซื้อ (เครดิต VAT)</label>
+                        </div>
+                        <div class="form-text">เอาเครื่องหมายออก = ใช้ยอดรวม VAT เป็นค่าใช้จ่าย และตอนจ่ายเงินสด/โอน <strong>ไม่แยกบัญชีภาษีซื้อ</strong> (เหมาะค่าอาหาร/น้ำมัน/บันเทิง)</div>
+                    </div>
                     <div class="col-md-4">
                         <label class="form-label">อัตราหัก ณ ที่จ่าย</label>
                         <select name="wht_rate_percent" id="expWhtRate" class="form-select">
@@ -528,14 +551,14 @@
                     </div>
                     <div class="col-12">
                         <div class="alert alert-light border small mb-0" id="expCalcHint">
-                            ลงบัญชี: Dr ค่าใช้จ่าย (+ ภาษีซื้อถ้ามี) / Cr เงินสด-ธนาคาร (+ ภาษีหัก ณ ที่จ่ายค้างจ่ายถ้ามี)
+                            ลงบัญชี: Dr ค่าใช้จ่าย (+ ภาษีซื้อถ้าเครดิต VAT) / Cr เงินสด-ธนาคาร (+ หัก ณ ที่จ่ายถ้ามี)
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">วิธีจ่าย</label>
-                        <select name="method" class="form-select">
+                        <select name="method" class="form-select js-pv-method" data-pay-now-id="expPayNow">
                             {% for code, label in methods %}
-                            <option value="{{ code }}">{{ label }}</option>
+                            <option value="{{ code }}" {% if pv_prefill and pv_prefill.method == code %}selected{% endif %}>{{ label }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -646,7 +669,7 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">วิธีจ่าย</label>
-                        <select name="method" class="form-select">
+                        <select name="method" class="form-select js-pv-method" data-pay-now-id="apPayNow">
                             {% for code, label in methods %}
                             <option value="{{ code }}">{{ label }}</option>
                             {% endfor %}
@@ -793,6 +816,13 @@
                     <div class="col-md-4 edit-expense-only">
                         <label class="form-label">จำนวน VAT</label>
                         <input type="number" step="0.01" min="0" name="vat_amount" id="editVatAmt" class="form-control edit-amount-field" value="0">
+                    </div>
+                    <div class="col-12 edit-expense-only">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="claim_vat" id="editClaimVat" checked>
+                            <label class="form-check-label" for="editClaimVat">นำไปคำนวณภาษีซื้อ (เครดิต VAT)</label>
+                        </div>
+                        <div class="form-text">เอาเครื่องหมายออก = รวม VAT เป็นค่าใช้จ่าย ตอนจ่ายไม่แยกบัญชีภาษีซื้อ</div>
                     </div>
                     <div class="col-md-4 edit-expense-only">
                         <label class="form-label">อัตราหัก ณ ที่จ่าย</label>
@@ -1123,6 +1153,7 @@
     const expWhtAmt = document.getElementById('expWhtAmt');
     const expNet = document.getElementById('expNet');
     const expHint = document.getElementById('expCalcHint');
+    const expClaimVat = document.getElementById('expClaimVat');
     let lockVat = false;
     let lockWht = false;
 
@@ -1181,13 +1212,24 @@
         const net = money(gross - wht);
         expNet.value = fmt(net);
         if (expHint) {
-            expHint.textContent =
-                'มูลค่าก่อน VAT ' + fmt(subtotal) +
-                ' + VAT ' + fmt(vat) +
-                ' = ' + fmt(gross) +
-                ' − หัก ณ ที่จ่าย ' + fmt(wht) +
-                ' → สุทธิจ่าย ' + fmt(net) +
-                ' บาท';
+            if (expClaimVat && !expClaimVat.checked && vat > 0) {
+                expHint.textContent =
+                    'ลงบัญชีจ่าย: Dr ค่าใช้จ่าย ' + fmt(gross) +
+                    ' (รวม VAT ' + fmt(vat) + ' ไม่แยกภาษีซื้อ)' +
+                    (wht > 0 ? ' / Cr หัก ณ ที่จ่าย ' + fmt(wht) : '') +
+                    ' / Cr เงินสด-โอน ' + fmt(net) + ' บาท';
+            } else if (vat > 0) {
+                expHint.textContent =
+                    'ลงบัญชีจ่าย: Dr ค่าใช้จ่าย ' + fmt(subtotal) +
+                    ' + Dr ภาษีซื้อ ' + fmt(vat) +
+                    (wht > 0 ? ' / Cr หัก ณ ที่จ่าย ' + fmt(wht) : '') +
+                    ' / Cr เงินสด-โอน ' + fmt(net) + ' บาท';
+            } else {
+                expHint.textContent =
+                    'มูลค่า ' + fmt(gross) +
+                    (wht > 0 ? ' − หัก ณ ที่จ่าย ' + fmt(wht) : '') +
+                    ' → สุทธิจ่าย ' + fmt(net) + ' บาท';
+            }
         }
     }
     if (expBase) {
@@ -1196,6 +1238,7 @@
         expVatAmt.addEventListener('input', function () { lockVat = true; recalcExpense('vat'); });
         expWhtRate.addEventListener('change', function () { lockWht = false; recalcExpense('rate'); });
         expWhtAmt.addEventListener('input', function () { lockWht = true; recalcExpense('wht'); });
+        if (expClaimVat) expClaimVat.addEventListener('change', function () { recalcExpense('claim'); });
     }
 
     // ผู้รับเงิน: เลือกจากคู่ค้า
@@ -1346,6 +1389,8 @@
                 document.getElementById('editBase').value = btn.getAttribute('data-base') || '';
                 document.getElementById('editVatType').value = btn.getAttribute('data-vat-type') || 'none';
                 document.getElementById('editVatAmt').value = btn.getAttribute('data-vat') || '0';
+                const editClaimVat = document.getElementById('editClaimVat');
+                if (editClaimVat) editClaimVat.checked = btn.getAttribute('data-claim-vat') !== '0';
                 const whtRate = btn.getAttribute('data-wht-rate') || '0';
                 if (editWhtRate) {
                     let matched = false;
@@ -1422,6 +1467,8 @@
     if (pvFilterForm) {
         const quickFilters = pvFilterForm.querySelectorAll('input[name="date_filter"]');
         const customRadio = document.getElementById('pvFilterCustom');
+        const pickMonthRadio = document.getElementById('pvFilterPickMonth');
+        const monthSelect = document.getElementById('pvMonthSelect');
         pvFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
             input.addEventListener('change', function () {
                 if (customRadio) customRadio.checked = true;
@@ -1429,12 +1476,46 @@
         });
         quickFilters.forEach(function (input) {
             input.addEventListener('change', function () {
-                if (input.value !== 'custom') {
-                    pvFilterForm.submit();
+                if (input.value === 'custom') {
+                    return;
                 }
+                if (input.value === 'pick_month') {
+                    if (monthSelect && !monthSelect.value) {
+                        monthSelect.focus();
+                        return;
+                    }
+                }
+                pvFilterForm.submit();
             });
         });
+        if (monthSelect) {
+            monthSelect.addEventListener('change', function () {
+                if (!monthSelect.value) {
+                    return;
+                }
+                if (pickMonthRadio) {
+                    pickMonthRadio.checked = true;
+                }
+                pvFilterForm.submit();
+            });
+        }
     }
+
+    // Cash method always settles on create → virtual journal.
+    document.querySelectorAll('.js-pv-method').forEach(function (sel) {
+        function syncPayNow() {
+            const payNow = document.getElementById(sel.getAttribute('data-pay-now-id') || '');
+            if (!payNow) return;
+            if (sel.value === 'เงินสด') {
+                payNow.checked = true;
+                payNow.disabled = true;
+            } else {
+                payNow.disabled = false;
+            }
+        }
+        sel.addEventListener('change', syncPayNow);
+        syncPayNow();
+    });
 })();
 </script>
 {% endblock %}

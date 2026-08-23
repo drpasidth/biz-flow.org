@@ -5,7 +5,7 @@ from django.db import ProgrammingError
 
 from .models import AppVersion, AppSetting, CompanySetting, FiscalYear, Tenant
 from .permissions import NAV_FEATURE_MAP, load_user_permissions, user_has_feature_permission
-from .services import is_tenant_admin_user
+from .services import is_tenant_admin_member as user_is_tenant_admin_member, is_tenant_admin_user
 
 
 DEFAULT_WEB_THEME = {
@@ -61,6 +61,7 @@ def fiscal_year(request):
         current_app_version = None
     ai_advisor_icon = getattr(company_setting, 'ai_advisor_icon', 'ai') or 'ai'
     is_tenant_admin = bool(tenant and request.user.is_authenticated and is_tenant_admin_user(request.user, tenant))
+    is_tenant_admin_member = bool(tenant and request.user.is_authenticated and user_is_tenant_admin_member(request.user, tenant))
     feature_permissions = load_user_permissions(request.user, tenant) if tenant and request.user.is_authenticated else {}
     if tenant and request.user.is_authenticated:
         nav_can = {
@@ -110,8 +111,8 @@ def fiscal_year(request):
     )
     virtual_journal_pending = 0
     virtual_journal_stale = 0
-    from .services import VIRTUAL_JOURNAL_STALE_DAYS
-    if tenant:
+    from .services import VIRTUAL_JOURNAL_STALE_DAYS, is_virtual_journal_enabled
+    if tenant and is_virtual_journal_enabled(tenant):
         try:
             from datetime import timedelta
             from django.utils import timezone
@@ -134,6 +135,7 @@ def fiscal_year(request):
         'web_theme': web_theme,
         'ai_advisor_icon': ai_advisor_icon,
         'is_tenant_admin': is_tenant_admin,
+        'is_tenant_admin_member': is_tenant_admin_member,
         'feature_permissions': feature_permissions,
         'nav_can': nav_can,
         'app_title': app_title,
@@ -165,11 +167,13 @@ def quick_tutorials(request):
     ai_chat_chart_name = ''
     ai_chat_chart_key = ''
     coa_needs_ai_resync = False
+    ai_chat_configured = False
     try:
-        from .models import Account, AIChatSetting, QuickTutorial
+        from .models import Account, QuickTutorial
         from .coa_ai_sync import coa_ai_sync_status
+        from .ai_chat_config import resolve_ai_chat_config
         tutorials = list(QuickTutorial.objects.filter(is_active=True).order_by('sort_order', 'id'))
-        ai_chat_setting = AIChatSetting.objects.filter(is_enabled=True).exclude(webhook_url='').first()
+        ai_chat_configured = resolve_ai_chat_config().is_configured
         tenant = getattr(request, 'tenant', None)
         if tenant:
             ai_chat_accounts = list(
@@ -204,7 +208,7 @@ def quick_tutorials(request):
             ai_ocr_handoff_qr_url = f'/{tenant.slug}{reverse("accounting:ai_ocr_journal_qr")}'
     return {
         'quick_tutorials': tutorials,
-        'ai_chat_enabled': bool(ai_chat_setting),
+        'ai_chat_enabled': ai_chat_configured,
         'ai_chat_accounts': ai_chat_accounts,
         'ai_chat_chart_name': ai_chat_chart_name,
         'ai_chat_chart_key': ai_chat_chart_key,

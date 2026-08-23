@@ -127,28 +127,25 @@ def push_tenant_coa_to_ai(tenant, *, ingest_webhook_url='', timeout_seconds=120)
     import urllib.error
     import urllib.request
 
-    from .models import AIChatSetting
+    from .ai_chat_config import ai_chat_webhook_headers, resolve_ai_chat_config
 
     if not tenant:
         raise ValueError('Tenant is required')
 
-    url = (ingest_webhook_url or '').strip()
-    timeout = max(30, min(int(timeout_seconds or 120), 300))
+    cfg = resolve_ai_chat_config()
+    url = (ingest_webhook_url or '').strip() or cfg.ingest_webhook_url
+    timeout = max(30, min(int(timeout_seconds or cfg.timeout_seconds or 120), 300))
     if not url:
-        setting = AIChatSetting.objects.filter(is_enabled=True).exclude(ingest_webhook_url='').first()
-        if not setting:
-            raise ValueError(
-                'ยังไม่ได้ตั้งค่า Chart-of-accounts ingest webhook URL '
-                '(Django Admin → AI Chat Setting → ingest_webhook_url)'
-            )
-        url = setting.ingest_webhook_url.strip()
-        timeout = max(30, min(setting.timeout_seconds or 120, 300))
+        raise ValueError(
+            'ยังไม่ได้ตั้งค่า Chart-of-accounts ingest webhook URL '
+            '(ตั้งค่าบริษัท → AI Chat → CoA Ingest หรือ Django Admin → AI Chat Setting)'
+        )
 
     payload = build_coa_ingest_payload(tenant)
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+        headers=ai_chat_webhook_headers(tenant=tenant),
         method='POST',
     )
     try:

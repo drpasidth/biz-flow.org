@@ -25,11 +25,62 @@
         .doc-table td, .doc-table th { padding: 10px 14px; }
         .totals-table td { border: 0; padding: 4px 0; }
         .section-divider { border-top: 1px solid #dbe3ea; margin: 14px 0; }
-        .signature-line { border-top: 1px solid #cbd5e1; padding-top: 10px; min-width: 240px; text-align: center; }
-        .doc-sign-wrap { position: relative; min-height: 110px; }
-        .doc-sign-images { display: flex; justify-content: center; align-items: flex-end; gap: 18px; min-height: 90px; margin-bottom: 6px; }
-        .doc-signature-img { max-height: 70px; max-width: 180px; object-fit: contain; display: block; }
-        .doc-stamp-img { max-height: 95px; max-width: 95px; object-fit: contain; display: block; flex-shrink: 0; }
+        .signature-row {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            width: 100%;
+            gap: 2.5rem;
+            margin-top: 3rem;
+            padding-top: 2rem;
+            align-items: flex-start;
+            box-sizing: border-box;
+        }
+        .signature-block {
+            flex: 1 1 0;
+            width: 50%;
+            max-width: 50%;
+            text-align: center;
+            box-sizing: border-box;
+            min-width: 0;
+        }
+        .sig-party-name {
+            min-height: 2.6em;
+            margin-bottom: 0.35rem;
+            line-height: 1.35;
+            text-align: center;
+        }
+        .signature-spacer {
+            min-height: 78px;
+            margin-bottom: 0.85rem;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .doc-sign-images {
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            gap: 14px;
+            width: 100%;
+        }
+        .doc-signature-img { max-height: 70px; max-width: 160px; object-fit: contain; display: block; }
+        .doc-stamp-img { max-height: 90px; max-width: 90px; object-fit: contain; display: block; flex-shrink: 0; }
+        .signature-lines {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 1.75rem;
+            width: 100%;
+        }
+        .signature-line {
+            border-top: 1px solid #cbd5e1;
+            padding-top: 10px;
+            text-align: center;
+            width: 160px;
+            flex: 0 0 160px;
+            box-sizing: border-box;
+        }
         .amount-words { font-size: 13px; font-weight: 600; }
         @media print {
             .no-print { display: none !important; }
@@ -44,6 +95,8 @@
             .document .card-body { padding: 10mm 12mm !important; }
             .doc-table thead th { background: {{ accent_color }} !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             .section-divider, .signature-line { border-color: #cbd5e1 !important; }
+            .signature-row { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; }
+            .signature-block { flex: 1 1 0 !important; width: 50% !important; max-width: 50% !important; }
             .pt-5, .mt-5 { padding-top: 1rem !important; margin-top: 1rem !important; }
             .mb-5 { margin-bottom: 1rem !important; }
             .mb-3, .mb-4 { margin-bottom: 0.5rem !important; }

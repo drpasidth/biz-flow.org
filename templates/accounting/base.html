@@ -273,13 +273,28 @@
             padding: 0 .28rem;
             border-radius: 999px;
             border: 2px solid var(--app-sidebar);
-            background: #dc3545;
-            color: #fff;
+            color: #111827;
             font-size: .68rem;
             font-weight: 700;
             line-height: 1.15rem;
             text-align: center;
             pointer-events: none;
+        }
+        .sidebar .nav-group-badge--warning {
+            background: #ffc107;
+            color: #111827;
+        }
+        .sidebar .nav-group-badge--danger {
+            background: #dc3545;
+            color: #fff;
+        }
+        .sidebar .nav-link .badge-vj-pending {
+            background: #ffc107;
+            color: #111827;
+        }
+        .sidebar .nav-link .badge-vj-stale {
+            background: #dc3545;
+            color: #fff;
         }
         .sidebar .nav-group-caption {
             display: block;
@@ -579,10 +594,10 @@
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.settings" %}</div>
-                        {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:user_management' %}" class="nav-link {% if section == 'user_management' %}active{% endif %}">{% ui_nav_item "nav.user_management" %}</a>{% endif %}
-                        {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:activity_log' %}" class="nav-link {% if section == 'activity_log' %}active{% endif %}">{% ui_nav_item "nav.activity_log" %}</a>{% endif %}
-                        {% if is_tenant_admin %}<a href="{% tenant_url 'accounting:security_incidents' %}" class="nav-link {% if section == 'security_incidents' %}active{% endif %}">Security / PDPA</a>{% endif %}
-                        {% if is_tenant_admin or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
+                        {% if is_tenant_admin_member %}<a href="{% tenant_url 'accounting:user_management' %}" class="nav-link {% if section == 'user_management' %}active{% endif %}">{% ui_nav_item "nav.user_management" %}</a>{% endif %}
+                        {% if is_tenant_admin_member %}<a href="{% tenant_url 'accounting:activity_log' %}" class="nav-link {% if section == 'activity_log' %}active{% endif %}">{% ui_nav_item "nav.activity_log" %}</a>{% endif %}
+                        {% if request.user.is_superuser %}<a href="{% tenant_url 'accounting:security_incidents' %}" class="nav-link {% if section == 'security_incidents' %}active{% endif %}">Security / PDPA</a>{% endif %}
+                        {% if is_tenant_admin_member or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
                         {% if nav_can.company_settings %}<a href="{% tenant_url 'accounting:company_settings' %}" class="nav-link {% if section == 'company_settings' %}active{% endif %}">{% ui_nav_item "nav.company_settings" %}</a>{% endif %}
                         {% if nav_can.accounts %}<a href="{% tenant_url 'accounting:accounts' %}" class="nav-link {% if section == 'accounts' %}active{% endif %}">{% ui_nav_item "nav.accounts" %}</a>{% endif %}
                         {% if nav_can.fixed_assets %}<a href="{% tenant_url 'accounting:fixed_assets' %}" class="nav-link {% if section == 'fixed_assets' %}active{% endif %}">{% ui_nav_item "nav.fixed_assets" %}</a>{% endif %}
@@ -590,15 +605,15 @@
                 </div>
 
                 <div class="nav-group" data-nav-group="journals">
-                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% if virtual_journal_stale and show_virtual_journals_nav %}{% ui "nav.group.journals" %} — มี {{ virtual_journal_stale }} รายการค้างในสมุดเสมือนเกิน {{ virtual_journal_stale_days }} วัน ควร Post{% else %}{% ui "nav.group.journals" %}{% endif %}" aria-label="{% ui "nav.group.journals" %}">
-                        <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-journal-text"></i>{% if virtual_journal_stale and show_virtual_journals_nav %}<span class="nav-group-badge">{{ virtual_journal_stale }}</span>{% endif %}</span>
-                        {% if virtual_journal_stale and show_virtual_journals_nav %}<span class="visually-hidden">มี {{ virtual_journal_stale }} รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ยังไม่ได้ Post</span>{% endif %}
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% if virtual_journal_stale and show_virtual_journals_nav %}{% ui "nav.group.journals" %} — มี {{ virtual_journal_stale }} รายการค้างในสมุดเสมือนเกิน {{ virtual_journal_stale_days }} วัน ควร Post{% elif virtual_journal_pending and show_virtual_journals_nav %}{% ui "nav.group.journals" %} — มี {{ virtual_journal_pending }} รายการรอ Post ในสมุดเสมือน{% else %}{% ui "nav.group.journals" %}{% endif %}" aria-label="{% ui "nav.group.journals" %}">
+                        <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-journal-text"></i>{% if show_virtual_journals_nav and virtual_journal_pending %}{% if virtual_journal_stale %}<span class="nav-group-badge nav-group-badge--danger">{{ virtual_journal_stale }}</span>{% else %}<span class="nav-group-badge nav-group-badge--warning">{{ virtual_journal_pending }}</span>{% endif %}{% endif %}</span>
+                        {% if virtual_journal_stale and show_virtual_journals_nav %}<span class="visually-hidden">มี {{ virtual_journal_stale }} รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ยังไม่ได้ Post</span>{% elif virtual_journal_pending and show_virtual_journals_nav %}<span class="visually-hidden">มี {{ virtual_journal_pending }} รายการรอ Post ในสมุดเสมือน</span>{% endif %}
                         <span class="nav-group-caption">{% ui "nav.caption.journals" %}</span>
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.journals" %}</div>
                         {% if nav_can.journals %}<a href="{% tenant_url 'accounting:journals' %}" class="nav-link {% if section == 'journals' %}active{% endif %}">{% ui_nav_item "nav.journals" %}</a>{% endif %}
-                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_stale %} <span class="badge text-bg-danger" title="รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ควร Post">{{ virtual_journal_stale }}!</span>{% elif virtual_journal_pending %} <span class="badge text-bg-warning">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
+                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_stale %} <span class="badge badge-vj-stale" title="รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ควร Post">{{ virtual_journal_stale }}</span>{% elif virtual_journal_pending %} <span class="badge badge-vj-pending" title="รายการรอ Post ในสมุดเสมือน">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.auto_journal %}<a href="{% tenant_url 'accounting:auto_journal' %}" class="nav-link {% if section == 'auto_journal' %}active{% endif %}">{% ui_nav_item "nav.auto_journal" %}</a>{% endif %}
                         {% if nav_can.ai_ocr_journal %}<a href="{% tenant_url 'accounting:ai_ocr_journal' %}" class="nav-link {% if section == 'ai_ocr_journal' %}active{% endif %}">{% ui_nav_item "nav.ai_ocr_journal" %}</a>{% endif %}
                     </div>
@@ -700,7 +715,7 @@
                         {% if nav_can.payment_vouchers %}<a href="{% tenant_url 'accounting:payment_vouchers' %}" class="nav-link {% if section == 'payment_vouchers' %}active{% endif %}">{% ui_nav_item "nav.payment_vouchers" %}</a>{% endif %}
                         {% if nav_can.payroll %}<a href="{% tenant_url 'accounting:payroll' %}" class="nav-link {% if section == 'payroll' %}active{% endif %}">{% ui_nav_item "nav.payroll" %}</a>{% endif %}
                         {% if nav_can.wht_reports %}<a href="{% tenant_url 'accounting:wht_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'wht_reports' %}active{% endif %}">{% ui_nav_item "nav.wht_reports" %}</a>{% endif %}
-                        {% if is_tenant_admin or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
+                        {% if is_tenant_admin_member or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
                     </div>
                 </div>
 
@@ -725,6 +740,7 @@
                     </div>
                 </div>
 
+                {% if request.user.is_superuser %}
                 <div class="nav-group" data-nav-group="documents">
                     <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.documents" %}" aria-label="{% ui "nav.group.documents" %}">
                         <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
@@ -733,12 +749,11 @@
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.documents" %}</div>
                         <a href="{% tenant_url 'accounting:document_download' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui_nav_item "nav.doc_download" %}</a>
-                        {% if request.user.is_superuser %}
                         <a href="{% tenant_url 'accounting:document_upload' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui_nav_item "nav.doc_upload" %}</a>
                         <a href="{% tenant_url 'accounting:app_version' %}" class="nav-link {% if section == 'app_version' %}active{% endif %}">{% ui_nav_item "nav.app_version" %}</a>
-                        {% endif %}
                     </div>
                 </div>
+                {% endif %}
             </nav>
             <div class="sidebar-footer">
                 {% if current_tenant %}
@@ -941,7 +956,8 @@
                 </div>
                 {% else %}
                 <div class="alert alert-warning mb-0">
-                    ยังไม่ได้ตั้งค่า AI Chat webhook URL ผู้ดูแลระบบสามารถเพิ่มได้ใน Django Admin → AI chat settings
+                    ยังไม่ได้ตั้งค่า AI Chat webhook URL —
+                    Super Admin กรอกได้ที่ ตั้งค่าบริษัท → AI Chat (แยกจาก AI-OCR)
                 </div>
                 {% endif %}
                 </div>

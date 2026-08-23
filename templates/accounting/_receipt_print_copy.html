@@ -274,14 +274,14 @@
             </div>
         </div>
 
-        <div class="row pt-5 mt-5 align-items-end">
-            <div class="col-6 text-center">
-                <div class="mb-5">
+        <div class="signature-row">
+            <div class="signature-block">
+                <div class="sig-party-name">
                     <span class="lang-th">ในนาม</span><span class="lang-en">On behalf of</span>
                     {{ receipt.customer.name|default:'ลูกค้า' }}
                 </div>
-                <br /><br />
-                <div class="d-flex justify-content-center gap-4">
+                <div class="signature-spacer"></div>
+                <div class="signature-lines">
                     <div class="signature-line">
                         <span class="lang-th">ผู้จ่ายเงิน</span><span class="lang-en">Payer</span><span class="lang-both-only">ผู้จ่ายเงิน / Payer</span>
                     </div>
@@ -290,8 +290,14 @@
                     </div>
                 </div>
             </div>
-            <div class="col-6 text-center">
-                <div class="doc-sign-wrap">
+            <div class="signature-block">
+                <div class="sig-party-name">
+                    <span class="lang-th">ในนาม</span><span class="lang-en">On behalf of</span>
+                    <span class="lang-th">{{ company_print.name_th }}</span>
+                    <span class="lang-en">{{ company_print.name_en }}</span>
+                </div>
+                <div class="signature-spacer">
+                    {% if show_doc_signature or show_doc_stamp %}
                     <div class="doc-sign-images">
                         {% if show_doc_signature %}
                         <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
@@ -300,18 +306,14 @@
                         <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
                         {% endif %}
                     </div>
-                    <div class="mb-2">
-                        <span class="lang-th">ในนาม</span><span class="lang-en">On behalf of</span>
-                        <span class="lang-th">{{ company_print.name_th }}</span>
-                        <span class="lang-en">{{ company_print.name_en }}</span>
+                    {% endif %}
+                </div>
+                <div class="signature-lines">
+                    <div class="signature-line">
+                        <span class="lang-th">ผู้รับเงิน</span><span class="lang-en">Cashier</span><span class="lang-both-only">ผู้รับเงิน / Cashier</span>
                     </div>
-                    <div class="d-flex justify-content-center gap-4">
-                        <div class="signature-line">
-                            <span class="lang-th">ผู้รับเงิน</span><span class="lang-en">Cashier</span><span class="lang-both-only">ผู้รับเงิน / Cashier</span>
-                        </div>
-                        <div class="signature-line">
-                            <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
-                        </div>
+                    <div class="signature-line">
+                        <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
                     </div>
                 </div>
             </div>

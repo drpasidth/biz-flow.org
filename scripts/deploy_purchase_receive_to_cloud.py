@@ -28,7 +28,41 @@ PASSWORD = ssh_password()
 
 FILES = [
 
+    'accounting/models.py',
+
     'accounting/views.py',
+
+    'accounting/forms.py',
+
+    'accounting/urls.py',
+
+    'accounting/permissions.py',
+
+    'accounting/permission_middleware.py',
+
+    'accounting/migrations/0192_ecommerce_storefront_styles.py',
+
+    'templates/accounting/ecommerce_settings.html',
+
+    'templates/accounting/online_store_base_fresh.html',
+
+    'templates/accounting/online_products_fresh.html',
+
+    'templates/accounting/online_about_fresh.html',
+
+    'templates/accounting/online_contact_fresh.html',
+
+    'templates/accounting/online_cart.html',
+
+    'templates/accounting/online_checkout.html',
+
+    'templates/accounting/online_payment.html',
+
+    'templates/accounting/online_product_detail.html',
+
+    'templates/accounting/online_category.html',
+
+    'templates/accounting/online_products.html',
 
 ]
 

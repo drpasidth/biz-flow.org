@@ -53,17 +53,23 @@ def protected_media_serve(request, path):
     public_prefixes = getattr(settings, 'PUBLIC_MEDIA_PREFIXES', ('products/', 'ecommerce/'))
     is_public = any(normalized.startswith(prefix) for prefix in public_prefixes)
 
+    # Company branding is stored as company_logos/file.png (no tenant slug in path).
+    # Logged-in users may load these for settings / print / topbar previews.
+    branding_roots = ('company_logos/', 'company_signatures/', 'company_stamps/')
+    is_branding = any(normalized.startswith(prefix) for prefix in branding_roots)
+
     if not is_public:
         user = getattr(request, 'user', None)
         if not user or not user.is_authenticated:
             return redirect_to_login(request.get_full_path())
+        if is_branding:
+            return serve(request, path, document_root=settings.MEDIA_ROOT)
         if not user.is_superuser:
             parts = normalized.split('/')
             tenant_slug = parts[1] if len(parts) >= 2 else ''
             sensitive_roots = {
                 'journals', 'purchases', 'electricity_bills', 'payment_vouchers',
                 'petty_cash', 'ai_ocr', 'online_orders', 'package_slips',
-                'company_logos', 'company_signatures', 'company_stamps',
             }
             if parts and parts[0] in sensitive_roots and tenant_slug:
                 from accounting.models import Tenant

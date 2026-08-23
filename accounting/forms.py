@@ -744,6 +744,7 @@ class AppSettingForm(forms.ModelForm):
             'security_unusual_login_enabled', 'security_privilege_alert_enabled',
             'trial_promo_enabled', 'trial_promo_code', 'trial_promo_months',
             'ai_ocr_webhook_url',
+            'ai_chat_webhook_url', 'ai_chat_coa_ingest_webhook_url', 'ai_chat_timeout_seconds',
         ]
         widgets = {
             'app_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'ชื่อแอปพลิเคชัน (ภาษาไทย)'}),
@@ -831,6 +832,17 @@ class AppSettingForm(forms.ModelForm):
                 'class': 'form-control',
                 'placeholder': 'https://n8n.example.com/webhook/invoice-ocr',
             }),
+            'ai_chat_webhook_url': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'https://n8n.example.com/webhook/accounting-ai-chat',
+            }),
+            'ai_chat_coa_ingest_webhook_url': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'https://n8n.example.com/webhook/accounting-coa-ingest',
+            }),
+            'ai_chat_timeout_seconds': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': 30, 'max': 300, 'step': 1,
+            }),
         }
 
     def __init__(self, *args, **kwargs):
@@ -852,6 +864,7 @@ class AppSettingForm(forms.ModelForm):
         for name in (
             'security_telegram_chat_id', 'security_slack_webhook_url',
             'security_webhook_url', 'security_alert_emails', 'ai_ocr_webhook_url',
+            'ai_chat_webhook_url', 'ai_chat_coa_ingest_webhook_url',
         ):
             if name in self.fields:
                 self.fields[name].required = False
@@ -875,6 +888,26 @@ class AppSettingForm(forms.ModelForm):
         if not url.lower().startswith('https://'):
             raise forms.ValidationError('URL ต้องขึ้นต้นด้วย https://')
         return url
+
+    def _clean_https_webhook(self, field_name):
+        url = (self.cleaned_data.get(field_name) or '').strip()
+        if not url:
+            return ''
+        if not url.lower().startswith('https://'):
+            raise forms.ValidationError('URL ต้องขึ้นต้นด้วย https://')
+        return url
+
+    def clean_ai_chat_webhook_url(self):
+        return self._clean_https_webhook('ai_chat_webhook_url')
+
+    def clean_ai_chat_coa_ingest_webhook_url(self):
+        return self._clean_https_webhook('ai_chat_coa_ingest_webhook_url')
+
+    def clean_ai_chat_timeout_seconds(self):
+        val = self.cleaned_data.get('ai_chat_timeout_seconds')
+        if val is None:
+            return 120
+        return max(30, min(int(val), 300))
 
     def _clean_legal_upload(self, field_name: str):
         upload = self.cleaned_data.get(field_name)
@@ -938,6 +971,27 @@ class AppSettingForm(forms.ModelForm):
 
 
 class EcommerceSettingForm(forms.ModelForm):
+    """Storefront settings. Each style exposes only the inputs its layout uses."""
+
+    # Editorial renders hero typography + 4 banner tiles + "our world"; Fresh Market does not.
+    EDITORIAL_ONLY_PREFIXES = ('hero_', 'banner_', 'world_', 'newsletter_')
+    # Fresh Market renders a Bootstrap carousel; Editorial has no carousel.
+    FRESH_ONLY_PREFIXES = ('carousel_',)
+
+    @classmethod
+    def fields_for_style(cls, style):
+        drop = cls.FRESH_ONLY_PREFIXES if style != 'fresh_market' else cls.EDITORIAL_ONLY_PREFIXES
+        return [f for f in cls.Meta.fields if not f.startswith(drop)]
+
+    def __init__(self, *args, storefront_style=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        style = storefront_style or getattr(self.instance, 'storefront_style', '') or 'editorial'
+        self.storefront_style = style
+        keep = set(self.fields_for_style(style))
+        for name in list(self.fields.keys()):
+            if name not in keep:
+                del self.fields[name]
+
     class Meta:
         model = EcommerceSetting
         fields = [
@@ -959,6 +1013,13 @@ class EcommerceSettingForm(forms.ModelForm):
             'banner_3_title_align', 'banner_3_title_valign', 'banner_3_image',
             'banner_4_order', 'banner_4_title', 'banner_4_title_en', 'banner_4_title_font', 'banner_4_title_color', 'banner_4_title_size',
             'banner_4_title_align', 'banner_4_title_valign', 'banner_4_image',
+            'carousel_1_order', 'carousel_1_image', 'carousel_1_title', 'carousel_1_title_en',
+            'carousel_1_subtitle', 'carousel_1_subtitle_en',
+            'carousel_2_order', 'carousel_2_image', 'carousel_2_title', 'carousel_2_title_en',
+            'carousel_2_subtitle', 'carousel_2_subtitle_en',
+            'carousel_3_order', 'carousel_3_image', 'carousel_3_title', 'carousel_3_title_en',
+            'carousel_3_subtitle', 'carousel_3_subtitle_en',
+            'carousel_interval_ms',
             'world_title', 'world_title_en', 'world_subtitle', 'world_subtitle_en',
             'world_cta_label', 'world_cta_label_en', 'world_image',
             'service_1_order', 'service_1_title', 'service_1_title_en', 'service_1_text', 'service_1_text_en',
@@ -988,6 +1049,25 @@ class EcommerceSettingForm(forms.ModelForm):
             'promptpay_qr_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'nav_items': forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'หน้าแรก|#\nร้านค้า|#shop'}),
             'nav_items_en': forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'Home|#\nShop|#shop'}),
+            'carousel_1_order': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 9}),
+            'carousel_1_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'carousel_1_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'หัวข้อสไลด์ (ไทย)'}),
+            'carousel_1_title_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Slide title (EN)'}),
+            'carousel_1_subtitle': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'คำโปรย (ไทย)'}),
+            'carousel_1_subtitle_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Slide subtitle (EN)'}),
+            'carousel_2_order': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 9}),
+            'carousel_2_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'carousel_2_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'หัวข้อสไลด์ (ไทย)'}),
+            'carousel_2_title_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Slide title (EN)'}),
+            'carousel_2_subtitle': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'คำโปรย (ไทย)'}),
+            'carousel_2_subtitle_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Slide subtitle (EN)'}),
+            'carousel_3_order': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 9}),
+            'carousel_3_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+            'carousel_3_title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'หัวข้อสไลด์ (ไทย)'}),
+            'carousel_3_title_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Slide title (EN)'}),
+            'carousel_3_subtitle': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'คำโปรย (ไทย)'}),
+            'carousel_3_subtitle_en': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Slide subtitle (EN)'}),
+            'carousel_interval_ms': forms.NumberInput(attrs={'class': 'form-control', 'min': 1000, 'max': 20000, 'step': 500}),
             'hero_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'hero_eyebrow': forms.TextInput(attrs={'class': 'form-control'}),
             'hero_eyebrow_en': forms.TextInput(attrs={'class': 'form-control'}),

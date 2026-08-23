@@ -80,6 +80,10 @@ tbody tr:hover:not(.journal-alt-row) {
         <h3 class="mb-0">สมุดรายวันทั่วไป <small class="text-muted fw-normal">(เฉพาะรายการที่ Post แล้ว)</small></h3>
         <div class="bulk-action-bar">
             <button type="button" class="btn btn-outline-secondary" id="toggleSelectAllJournals">เลือกทั้งหมด</button>
+            <a href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}{% if not hide_reversed %}&hide_reversed=1{% endif %}"
+               class="btn btn-outline-{% if hide_reversed %}primary{% else %}secondary{% endif %}">
+                {% if hide_reversed %}แสดงทั้งหมด{% else %}เฉพาะที่ยังไม่กลับรายการ{% endif %}
+            </a>
             <button type="submit" class="btn btn-outline-danger" form="reverse-journal-form" name="action" value="export_selected_journals_pdf">พิมพ์ PDF (หลายรายการ)</button>
             <button type="submit" class="btn btn-outline-success" form="reverse-journal-form" name="action" value="export_selected_journals_excel">พิมพ์ Excel (หลายรายการ)</button>
             <button type="submit" class="btn btn-warning" form="reverse-journal-form" name="action" value="reverse_journal_preview">Reverse Entry</button>
@@ -87,7 +91,7 @@ tbody tr:hover:not(.journal-alt-row) {
     </div>
     <form method="get" class="card bg-light border-0 mb-3 p-3" id="journalDateFilterForm">
         <div class="row g-2 align-items-end">
-            <div class="col-lg-4">
+            <div class="col-lg-5">
                 <label class="form-label fw-semibold">ช่วงวันที่</label>
                 <div class="btn-group w-100 flex-wrap" role="group" aria-label="Journal date filters">
                     <input type="radio" class="btn-check" name="date_filter" id="filterAll" value="all" {% if date_filter == 'all' %}checked{% endif %}>
@@ -102,32 +106,50 @@ tbody tr:hover:not(.journal-alt-row) {
                     <input type="radio" class="btn-check" name="date_filter" id="filterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
                     <label class="btn btn-outline-secondary" for="filterMonth">เดือนนี้</label>
 
+                    <input type="radio" class="btn-check" name="date_filter" id="filterPickMonth" value="pick_month" {% if date_filter == 'pick_month' %}checked{% endif %}>
+                    <label class="btn btn-outline-secondary" for="filterPickMonth">เลือกเดือน</label>
+
                     <input type="radio" class="btn-check" name="date_filter" id="filterCustom" value="custom" {% if date_filter == 'custom' %}checked{% endif %}>
                     <label class="btn btn-outline-secondary" for="filterCustom">กำหนดเอง</label>
                 </div>
             </div>
-            <div class="col-md-3 col-lg-2">
+            <div class="col-md-4 col-lg-2">
+                <label class="form-label" for="journalMonthSelect">เดือน</label>
+                <select name="month" id="journalMonthSelect" class="form-select">
+                    <option value="">— เลือกเดือน —</option>
+                    {% for m in month_choices %}
+                    <option value="{{ m.value }}" {% if selected_month == m.value %}selected{% endif %}>{{ m.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4 col-lg-2">
                 <label class="form-label">จากวันที่</label>
                 <input type="date" name="start_date" class="form-control" value="{{ start_date }}">
             </div>
-            <div class="col-md-3 col-lg-2">
+            <div class="col-md-4 col-lg-2">
                 <label class="form-label">ถึงวันที่</label>
                 <input type="date" name="end_date" class="form-control" value="{{ end_date }}">
             </div>
-            <div class="col-md-6 col-lg-4">
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">กรองรายการ</button>
-                    <a href="{% tenant_url 'accounting:journals' %}" class="btn btn-outline-secondary">ล้างตัวกรอง</a>
+            <div class="col-md-12 col-lg-1">
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary">กรอง</button>
+                    <a href="{% tenant_url 'accounting:journals' %}" class="btn btn-outline-secondary">ล้าง</a>
                 </div>
-                {% if filter_start or filter_end %}
-                <div class="small text-muted mt-2">
+            </div>
+            {% if filter_start or filter_end or hide_reversed %}
+            <div class="col-12">
+                <div class="small text-muted">
                     แสดงรายการ
                     {% if filter_start %}ตั้งแต่ {{ filter_start|date:'d/m/Y' }}{% endif %}
                     {% if filter_end %}ถึง {{ filter_end|date:'d/m/Y' }}{% endif %}
+                    {% if hide_reversed %} · เฉพาะรายการที่ยังไม่กลับรายการ{% endif %}
                 </div>
-                {% endif %}
             </div>
+            {% endif %}
         </div>
+        {% if sort_by %}<input type="hidden" name="sort_by" value="{{ sort_by }}">{% endif %}
+        {% if sort_dir %}<input type="hidden" name="sort_dir" value="{{ sort_dir }}">{% endif %}
+        {% if hide_reversed %}<input type="hidden" name="hide_reversed" value="1">{% endif %}
     </form>
     <form method="post" id="reverse-journal-form">
         {% csrf_token %}
@@ -135,33 +157,33 @@ tbody tr:hover:not(.journal-alt-row) {
             <thead><tr>
                 <th></th>
                 <th>
-                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by=entry_no&sort_dir={% if sort_by == 'entry_no' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}{% if hide_reversed %}&hide_reversed=1{% endif %}&sort_by=entry_no&sort_dir={% if sort_by == 'entry_no' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
                         เลขที่{% if sort_by == 'entry_no' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
                     </a>
                 </th>
                 <th>
-                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by=jdate&sort_dir={% if sort_by == 'jdate' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}{% if hide_reversed %}&hide_reversed=1{% endif %}&sort_by=jdate&sort_dir={% if sort_by == 'jdate' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
                         วันที่{% if sort_by == 'jdate' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
                     </a>
                 </th>
                 <th>
-                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by=description&sort_dir={% if sort_by == 'description' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}{% if hide_reversed %}&hide_reversed=1{% endif %}&sort_by=description&sort_dir={% if sort_by == 'description' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
                         รายละเอียด{% if sort_by == 'description' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
                     </a>
                 </th>
                 <th>ไฟล์แนบ</th>
                 <th>
-                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by=account&sort_dir={% if sort_by == 'account' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}{% if hide_reversed %}&hide_reversed=1{% endif %}&sort_by=account&sort_dir={% if sort_by == 'account' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
                         บัญชี{% if sort_by == 'account' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
                     </a>
                 </th>
                 <th>
-                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by=debit&sort_dir={% if sort_by == 'debit' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}{% if hide_reversed %}&hide_reversed=1{% endif %}&sort_by=debit&sort_dir={% if sort_by == 'debit' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
                         เดบิต{% if sort_by == 'debit' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
                     </a>
                 </th>
                 <th>
-                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&start_date={{ start_date }}&end_date={{ end_date }}&sort_by=credit&sort_dir={% if sort_by == 'credit' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                    <a class="text-white text-decoration-none" href="?date_filter={{ date_filter }}&month={{ selected_month }}&start_date={{ start_date }}&end_date={{ end_date }}{% if hide_reversed %}&hide_reversed=1{% endif %}&sort_by=credit&sort_dir={% if sort_by == 'credit' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
                         เครดิต{% if sort_by == 'credit' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
                     </a>
                 </th>
@@ -178,6 +200,14 @@ tbody tr:hover:not(.journal-alt-row) {
                                 <div>{{ group.journal.entry_no }}</div>
                                 {% if group.journal.ref_type == 'reverse_entry' %}
                                 <span class="badge text-bg-warning">Reverse Entry</span>
+                                {% if group.reverses_entry_no %}
+                                <div class="small text-muted mt-1">อ้างถึง {{ group.reverses_entry_no }}</div>
+                                {% endif %}
+                                {% elif group.already_reversed %}
+                                <span class="badge text-bg-success">กลับรายการแล้ว</span>
+                                {% if group.reverse_entry_nos %}
+                                <div class="small text-muted mt-1">→ {% for rev_no in group.reverse_entry_nos %}{{ rev_no }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+                                {% endif %}
                                 {% elif group.journal.ref_type and group.journal.ref_type != 'manual' %}
                                 <span class="badge text-bg-secondary">{{ group.journal.ref_type }}</span>
                                 {% endif %}
@@ -395,15 +425,36 @@ document.addEventListener('DOMContentLoaded', function () {
     if (filterForm) {
         const quickFilters = filterForm.querySelectorAll('input[name="date_filter"]');
         const customRadio = document.getElementById('filterCustom');
+        const pickMonthRadio = document.getElementById('filterPickMonth');
+        const monthSelect = document.getElementById('journalMonthSelect');
         const dateInputs = filterForm.querySelectorAll('input[type="date"]');
 
         quickFilters.forEach(function (input) {
             input.addEventListener('change', function () {
-                if (input.value !== 'custom') {
-                    filterForm.submit();
+                if (input.value === 'custom') {
+                    return;
                 }
+                if (input.value === 'pick_month') {
+                    if (monthSelect && !monthSelect.value) {
+                        // keep focus on month dropdown; don't submit empty
+                        monthSelect.focus();
+                        return;
+                    }
+                }
+                filterForm.submit();
             });
         });
+        if (monthSelect) {
+            monthSelect.addEventListener('change', function () {
+                if (!monthSelect.value) {
+                    return;
+                }
+                if (pickMonthRadio) {
+                    pickMonthRadio.checked = true;
+                }
+                filterForm.submit();
+            });
+        }
         dateInputs.forEach(function (input) {
             input.addEventListener('change', function () {
                 if (customRadio) {

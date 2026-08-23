@@ -7,7 +7,9 @@
         <h2 class="mb-1">⬇️ Download Document</h2>
         <div class="text-muted">เลือกเอกสารที่ต้องการดาวน์โหลด</div>
     </div>
+    {% if user.is_superuser %}
     <a href="{% tenant_url 'accounting:document_upload' %}" class="btn btn-outline-primary">⬆️ Upload Document</a>
+    {% endif %}
 </div>
 
 <div class="card panel">
@@ -45,7 +47,9 @@
             <div class="display-6 mb-2">📄</div>
             <div class="fw-semibold">ยังไม่มีเอกสารสำหรับดาวน์โหลด</div>
             <div class="mb-3">อัปโหลดเอกสารก่อน แล้วรายการจะปรากฏในหน้านี้</div>
+            {% if user.is_superuser %}
             <a href="{% tenant_url 'accounting:document_upload' %}" class="btn btn-primary">Upload Document</a>
+            {% endif %}
         </div>
         {% endif %}
     </div>

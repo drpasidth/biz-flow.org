@@ -1,0 +1,204 @@
+{% extends 'accounting/online_store_base_fresh.html' %}
+{% load accounting_extras %}
+
+{% block page_title %}{% if ecommerce_setting and ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}{% elif ecommerce_setting and ecommerce_setting.store_name %}{{ ecommerce_setting.store_name }}{% else %}E-Shop{% endif %}{% endblock %}
+
+{% block content %}
+<div id="heroCarousel" class="carousel slide" data-bs-ride="carousel"
+     data-bs-interval="{{ carousel_interval|default:3000 }}">
+    <div class="carousel-indicators">
+        {% for slide in carousel_slides %}
+        <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="{{ forloop.counter0 }}"
+                class="{% if forloop.first %}active{% endif %}"
+                aria-label="Slide {{ forloop.counter }}"></button>
+        {% endfor %}
+    </div>
+
+    <div class="carousel-inner">
+        {% for slide in carousel_slides %}
+        <div class="carousel-item {% if forloop.first %}active{% endif %}">
+            {% if slide.image_url %}
+            <img src="{{ slide.image_url }}" class="d-block w-100" alt="{{ slide.title }}">
+            {% else %}
+            <div class="default-slide">
+                <h2 class="display-4 fw-bold">{{ slide.title }}</h2>
+            </div>
+            {% endif %}
+            {% if slide.title or slide.subtitle %}
+            <div class="carousel-caption d-none d-md-block">
+                <h2 class="display-4 fw-bold">{{ slide.title }}</h2>
+                {% if slide.subtitle %}<p class="lead">{{ slide.subtitle }}</p>{% endif %}
+                {% if forloop.first and slide.cta_label %}
+                <a href="#shop" class="btn btn-success btn-lg mt-2">{{ slide.cta_label }}</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if carousel_slides|length > 1 %}
+    <button class="carousel-control-prev" type="button" data-bs-target="#heroCarousel" data-bs-slide="prev">
+        <span class="carousel-control-prev-icon"></span>
+        <span class="visually-hidden">Previous</span>
+    </button>
+    <button class="carousel-control-next" type="button" data-bs-target="#heroCarousel" data-bs-slide="next">
+        <span class="carousel-control-next-icon"></span>
+        <span class="visually-hidden">Next</span>
+    </button>
+    {% endif %}
+</div>
+
+{% for section in product_sections %}
+<div class="container mt-3 mb-4" {% if forloop.first %}id="shop"{% else %}id="cat-{{ section.id }}"{% endif %}>
+    <div class="row">
+        <div class="col-12 mb-3 d-flex justify-content-between align-items-end flex-wrap gap-2">
+            <div>
+                <h2 class="display-5 fw-bold text-success mb-1">
+                    {% if section.title %}{{ section.title }}{% else %}{% ui "eshop.products" %}{% endif %}
+                </h2>
+                {% if section.eyebrow %}<p class="lead text-muted mb-0">{{ section.eyebrow }}</p>{% endif %}
+            </div>
+            {% if section.page_url %}
+            <a href="{{ section.page_url }}" class="btn btn-outline-success">{% ui "eshop.view_all" %}</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        {% for product in section.products %}
+        <div class="col-lg-3 col-md-6">
+            <div class="card product-card border-0 shadow-sm h-100">
+                <div class="position-relative">
+                    {% if product.primary_image or product.image %}
+                    <a href="{{ product.click_href|default:'' }}"{% if product.click_external %} target="_blank" rel="noopener"{% endif %}>
+                        <img src="{% if product.primary_image %}{{ product.primary_image.url }}{% else %}{{ product.image.url }}{% endif %}"
+                             class="card-img-top" alt="{{ product.display_name|default:product.name }}"
+                             style="height: 200px; object-fit: cover;">
+                    </a>
+                    {% else %}
+                    <div class="bg-light d-flex align-items-center justify-content-center text-muted"
+                         style="height:200px;">{% ui "eshop.no_image" %}</div>
+                    {% endif %}
+                    {% if has_promo_price and product.promo_price and product.promo_price > 0 and product.promo_price < product.price %}
+                    <span class="position-absolute top-0 start-0 badge bg-warning m-2">
+                        <i class="fas fa-star"></i> Sale
+                    </span>
+                    {% endif %}
+                </div>
+
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title" style="font-size:1.05rem;">
+                        <a href="{{ product.click_href|default:'' }}" class="text-decoration-none text-dark"
+                           {% if product.click_external %}target="_blank" rel="noopener"{% endif %}>
+                            {{ product.display_name|default:product.name }}
+                        </a>
+                    </h5>
+                    {% if product.display_description or product.description %}
+                    <p class="card-text text-muted small flex-grow-1">
+                        {{ product.display_description|default:product.description|truncatechars:90 }}
+                    </p>
+                    {% endif %}
+
+                    <div class="mt-auto">
+                        {% if product.show_cart %}
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div>
+                                <span class="h5 text-success fw-bold">{{ product.online_display_price|currency }}</span>
+                                {% if has_promo_price and product.promo_price and product.promo_price > 0 and product.promo_price < product.price %}
+                                <small class="text-muted text-decoration-line-through ms-1">{{ product.normal_display_price|currency }}</small>
+                                {% endif %}
+                                <small class="text-muted">/ {{ product.unit }}</small>
+                            </div>
+                            <form method="post" action="{% tenant_url 'accounting:online_add_to_cart' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="product_id" value="{{ product.id }}">
+                                <input type="hidden" name="qty" value="1">
+                                <button class="btn btn-sm btn-primary" type="submit" title="{% ui "eshop.add_to_cart" %}">
+                                    <i class="fas fa-cart-plus"></i>
+                                </button>
+                            </form>
+                        </div>
+                        <div>
+                            <small class="text-muted">
+                                <i class="fas fa-warehouse"></i> {% ui "eshop.stock" %}: {{ product.qty }} {{ product.unit }}
+                            </small>
+                        </div>
+                        {% elif product.online_link_url %}
+                        <a class="btn btn-outline-success btn-sm w-100" href="{{ product.online_link_url }}"
+                           {% if product.online_link_url|slice:":4" == "http" %}target="_blank" rel="noopener"{% endif %}>
+                            {% if product.display_link_label %}{{ product.display_link_label }}{% elif product.online_link_label %}{{ product.online_link_label }}{% else %}{% ui "eshop.software_page" %}{% endif %}
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12">
+            <div class="alert alert-light border mb-0">{% ui "eshop.no_products_category" %}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% empty %}
+<div class="container mt-3 mb-4" id="shop">
+    <div class="alert alert-light border mb-0">{% ui "eshop.no_products_online" %}</div>
+</div>
+{% endfor %}
+
+{% if shop_categories %}
+<div class="container mt-4 mb-4">
+    <div class="row text-center">
+        <div class="col-12 mb-3">
+            <h2 class="display-5 fw-bold text-success">{% ui "eshop.collection" %}</h2>
+            {% if ecommerce_setting and ecommerce_setting.display_world_subtitle %}
+            <p class="lead text-muted">{{ ecommerce_setting.display_world_subtitle }}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="row g-4">
+        {% for cat in shop_categories %}
+        <div class="col-lg-4 col-md-6">
+            <div class="card category-card h-100 border-0 shadow-sm">
+                {% if cat.image_url %}
+                <img src="{{ cat.image_url }}" class="card-img-top" alt="{{ cat.title }}"
+                     style="height:180px;object-fit:cover;">
+                {% endif %}
+                <div class="card-body text-center p-4">
+                    {% if not cat.image_url %}
+                    <div class="mb-3"><i class="fas fa-seedling fa-3x text-success"></i></div>
+                    {% endif %}
+                    <h4 class="card-title">{{ cat.title }}</h4>
+                    {% if cat.eyebrow %}<p class="card-text text-muted">{{ cat.eyebrow }}</p>{% endif %}
+                    <a href="{{ cat.url }}" class="btn btn-outline-success">
+                        {% ui "eshop.view_all" %}
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if services %}
+<div class="bg-light py-4 mt-3">
+    <div class="container">
+        <div class="row text-center">
+            {% for service in services %}
+            <div class="col-lg-3 col-md-6 mb-4">
+                <div class="feature-item">
+                    <i class="fas fa-leaf fa-3x text-success mb-3"></i>
+                    <h4 style="font-size:1.25rem;">{{ service.title }}</h4>
+                    <p class="text-muted mb-0">{{ service.text }}</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -208,10 +208,11 @@
     {% endif %}
 </div>
 
-<div class="row pt-5 mt-5">
-    <div class="col-6 text-center">
-        <div class="mb-5">{{ invoice.customer.name }}</div><br>
-        <div class="d-flex justify-content-center gap-4">
+<div class="signature-row">
+    <div class="signature-block">
+        <div class="sig-party-name">{{ invoice.customer.name }}</div>
+        <div class="signature-spacer"></div>
+        <div class="signature-lines">
             <div class="signature-line">
                 {% if doc_type == 'delivery_note' %}
                 <span class="lang-th">ผู้รับสินค้า</span><span class="lang-en">Received By</span><span class="lang-both-only">ผู้รับสินค้า / Received By</span>
@@ -224,8 +225,13 @@
             </div>
         </div>
     </div>
-    <div class="col-6 text-center">
-        <div class="doc-sign-wrap">
+    <div class="signature-block">
+        <div class="sig-party-name">
+            <span class="lang-th">{{ company_settings.company_name|default:company_print.name_th }}</span>
+            <span class="lang-en">{{ company_print.name_en|default:company_settings.company_name }}</span>
+        </div>
+        <div class="signature-spacer">
+            {% if show_doc_signature or show_doc_stamp %}
             <div class="doc-sign-images">
                 {% if show_doc_signature %}
                 <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
@@ -234,23 +240,20 @@
                 <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
                 {% endif %}
             </div>
-            <div class="mb-2">
-                <span class="lang-th">{{ company_settings.company_name|default:company_print.name_th }}</span>
-                <span class="lang-en">{{ company_print.name_en|default:company_settings.company_name }}</span>
+            {% endif %}
+        </div>
+        <div class="signature-lines">
+            <div class="signature-line">
+                {% if doc_type == 'delivery_note' %}
+                <span class="lang-th">ผู้ส่งของ</span><span class="lang-en">Delivered By</span><span class="lang-both-only">ผู้ส่งของ / Delivered By</span>
+                {% elif doc_type == 'billing_note' %}
+                <span class="lang-th">ผู้วางบิล</span><span class="lang-en">Issued By</span><span class="lang-both-only">ผู้วางบิล / Issued By</span>
+                {% else %}
+                <span class="lang-th">ผู้ออกใบกำกับ</span><span class="lang-en">Issued By</span><span class="lang-both-only">ผู้ออกใบกำกับ / Issued By</span>
+                {% endif %}
             </div>
-            <div class="d-flex justify-content-center gap-4">
-                <div class="signature-line">
-                    {% if doc_type == 'delivery_note' %}
-                    <span class="lang-th">ผู้ส่งของ</span><span class="lang-en">Delivered By</span><span class="lang-both-only">ผู้ส่งของ / Delivered By</span>
-                    {% elif doc_type == 'billing_note' %}
-                    <span class="lang-th">ผู้วางบิล</span><span class="lang-en">Issued By</span><span class="lang-both-only">ผู้วางบิล / Issued By</span>
-                    {% else %}
-                    <span class="lang-th">ผู้ออกใบกำกับ</span><span class="lang-en">Issued By</span><span class="lang-both-only">ผู้ออกใบกำกับ / Issued By</span>
-                    {% endif %}
-                </div>
-                <div class="signature-line">
-                    <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
-                </div>
+            <div class="signature-line">
+                <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
             </div>
         </div>
     </div>

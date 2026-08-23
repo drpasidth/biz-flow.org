@@ -1,4 +1,4 @@
-{% extends 'accounting/online_store_base.html' %}
+{% extends storefront_base_template|default:'accounting/online_store_base.html' %}
 {% load accounting_extras %}
 
 {% block page_title %}{% ui "eshop.cart" %}{% endblock %}

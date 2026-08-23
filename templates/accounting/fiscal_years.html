@@ -117,6 +117,93 @@
     </div>
 </div>
 
+{% if month_close_sections %}
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card panel border-info">
+            <div class="card-header bg-info text-white fw-bold">📆 ปิดงบเดือน</div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    ปิดงบเดือนเพื่อ<strong>ล็อกไม่ให้บันทึก / Post รายการ</strong>ที่มีวันที่ในเดือนนั้น
+                    (ต่างจากปิดงวดภาษี VAT ในเมนูรายงานภาษี) —
+                    การ<strong>เปิดงบเดือน</strong>ต้องเป็น Tenant Admin
+                </p>
+                {% for section in month_close_sections %}
+                <h6 class="fw-bold mt-3 mb-2">
+                    ปีงบประมาณ {{ section.fiscal_year.year_label }}
+                    <span class="text-muted fw-normal small">
+                        ({{ section.fiscal_year.start_date|date:"d/m/Y" }} – {{ section.fiscal_year.end_date|date:"d/m/Y" }})
+                    </span>
+                </h6>
+                <div class="table-responsive mb-2">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>เดือน</th>
+                                <th>ช่วงวันที่</th>
+                                <th class="text-center">รายการ JV</th>
+                                <th>สถานะ</th>
+                                <th class="text-center">ดำเนินการ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for m in section.months %}
+                            <tr class="{% if m.is_closed %}table-secondary{% endif %}">
+                                <td class="fw-semibold">{{ m.label }}</td>
+                                <td class="small">{{ m.start|date:"d/m/Y" }} – {{ m.end|date:"d/m/Y" }}</td>
+                                <td class="text-center">{{ m.posted_count }}</td>
+                                <td>
+                                    {% if m.is_closed %}
+                                        <span class="badge bg-dark">🔒 ปิดงบแล้ว</span>
+                                        {% if m.closed_at %}
+                                        <div class="small text-muted mt-1">
+                                            {{ m.closed_at|date:"d/m/Y H:i" }}
+                                            {% if m.closed_by %} · {{ m.closed_by }}{% endif %}
+                                        </div>
+                                        {% endif %}
+                                        {% if m.note %}<div class="small text-muted">{{ m.note }}</div>{% endif %}
+                                    {% else %}
+                                        <span class="badge bg-success">เปิด</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    {% if m.is_closed %}
+                                        {% if is_tenant_admin %}
+                                        <form method="post" class="d-inline"
+                                              onsubmit="return confirm('เปิดงบเดือน {{ m.label }}? จะสามารถบันทึกรายการลงเดือนนี้ได้อีก');">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="reopen_month">
+                                            <input type="hidden" name="year" value="{{ m.year }}">
+                                            <input type="hidden" name="month" value="{{ m.month }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">เปิดงบ</button>
+                                        </form>
+                                        {% else %}
+                                        <span class="text-muted small">เฉพาะ Admin</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <form method="post" class="d-inline"
+                                              onsubmit="return confirm('ปิดงบเดือน {{ m.label }}? จะไม่สามารถบันทึกรายการลงวันที่ในเดือนนี้ได้จนกว่าจะเปิดงบ');">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="close_month">
+                                            <input type="hidden" name="fy_id" value="{{ section.fiscal_year.id }}">
+                                            <input type="hidden" name="year" value="{{ m.year }}">
+                                            <input type="hidden" name="month" value="{{ m.month }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">ปิดงบเดือน</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <div class="row mt-4">
     <div class="col-12">
         <div class="card panel border-warning">

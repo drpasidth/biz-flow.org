@@ -364,6 +364,52 @@ IMMEDIATE_JOURNAL_REF_TYPES = frozenset({
 })
 
 
+def is_fiscal_month_closed(tenant, jdate):
+    """True when the calendar month of jdate is locked via FiscalMonthClose."""
+    if not tenant or not jdate:
+        return False
+    from .models import FiscalMonthClose
+    return FiscalMonthClose.objects.filter(
+        tenant=tenant, year=jdate.year, month=jdate.month,
+    ).exists()
+
+
+def assert_fiscal_month_open(tenant, jdate):
+    """Raise ValueError if jdate falls in a closed accounting month."""
+    if not tenant or not jdate:
+        return
+    if is_fiscal_month_closed(tenant, jdate):
+        thai_months = (
+            '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+            'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+        )
+        label = f'{thai_months[jdate.month]} {jdate.year + 543}'
+        raise ValueError(
+            f'เดือน {label} ถูกปิดงบแล้ว — ไม่สามารถบันทึกหรือ Post รายการลงวันที่นี้ได้ '
+            f'(เปิดงบเดือนก่อนที่หน้าปีงบประมาณ หรือใช้วันที่ในเดือนที่ยังเปิดอยู่)'
+        )
+
+
+def iter_fiscal_year_months(fiscal_year):
+    """Yield (year, month, start, end) for each calendar month overlapping the FY."""
+    from calendar import monthrange
+    from datetime import date
+
+    cursor = fiscal_year.start_date.replace(day=1)
+    end = fiscal_year.end_date
+    guard = 0
+    while cursor <= end and guard < 36:
+        last_day = monthrange(cursor.year, cursor.month)[1]
+        month_start = max(cursor, fiscal_year.start_date)
+        month_end = min(date(cursor.year, cursor.month, last_day), end)
+        yield cursor.year, cursor.month, month_start, month_end
+        if cursor.month == 12:
+            cursor = date(cursor.year + 1, 1, 1)
+        else:
+            cursor = date(cursor.year, cursor.month + 1, 1)
+        guard += 1
+
+
 # จำนวนวัน (นับจาก jdate) ที่รายการค้างในสมุดเสมือนแล้วถือว่าเกินกำหนด Post
 VIRTUAL_JOURNAL_STALE_DAYS = 10
 
@@ -567,6 +613,9 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
         fy = FiscalYear.objects.filter(is_active=True, tenant=tenant).first() if tenant else FiscalYear.objects.filter(is_active=True).first()
     if fy is not None and (fy.is_closed or fy.year_end_status == 'posted'):
         raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถบันทึกรายการเพิ่มได้')
+    # year-end / reverse ยังทำได้แม้เดือนถูกปิด (เพื่อปิดบัญชีสิ้นปี / กลับรายการ)
+    if ref_type not in IMMEDIATE_JOURNAL_REF_TYPES:
+        assert_fiscal_month_open(tenant, jdate)
 
     immediate = force_posted or (ref_type in IMMEDIATE_JOURNAL_REF_TYPES)
     if force_virtual and not force_posted and ref_type not in IMMEDIATE_JOURNAL_REF_TYPES:
@@ -636,6 +685,7 @@ def commit_virtual_journal(journal, *, user=None):
         fy = FiscalYear.objects.filter(is_active=True, tenant=journal.tenant).first()
     if fy is not None and (fy.is_closed or fy.year_end_status == 'posted'):
         raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถ Post รายการได้')
+    assert_fiscal_month_open(journal.tenant, journal.jdate)
 
     lines = list(journal.lines.select_related('account'))
     if not lines:
@@ -812,6 +862,13 @@ def is_tenant_admin_user(user, tenant=None):
         return False
     if user.is_superuser:
         return True
+    return is_tenant_admin_member(user, tenant)
+
+
+def is_tenant_admin_member(user, tenant=None):
+    """True only when user has tenant_admin role on the tenant (not superuser bypass)."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
     from .models import UserProfile
     qs = UserProfile.objects.filter(user=user, role='tenant_admin')
     if tenant is not None:

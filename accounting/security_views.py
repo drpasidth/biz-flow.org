@@ -1,4 +1,4 @@
-"""Security incident list / acknowledge / configure (tenant admin + superuser)."""
+"""Security incident list / acknowledge / configure (superuser)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .models import SecurityIncident
-from .permission_middleware import tenant_admin_required
 from .security_monitor import (
     PDPC_COMPLAINT_URL,
     PDPC_HOME_URL,
@@ -48,11 +47,15 @@ def _pending_like(status: str) -> bool:
     )
 
 
-@tenant_admin_required
+@login_required
 @require_http_methods(['GET', 'POST'])
 def security_incidents_view(request):
-    """Tenant-scoped incident timeline for IR / DPO review."""
-    tenant = request.tenant
+    """Tenant-scoped incident timeline — superuser only."""
+    if not request.user.is_superuser:
+        return HttpResponseForbidden('เฉพาะ Superuser')
+    tenant = getattr(request, 'tenant', None)
+    if not tenant:
+        return HttpResponseForbidden('Tenant not found')
     if request.method == 'POST':
         action = (request.POST.get('action') or '').strip()
         incident = get_object_or_404(

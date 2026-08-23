@@ -74,6 +74,8 @@ urlpatterns = [
     path('sales/', views.sales_view, name='sales'),
     # Short public storefront URLs: /{tenant}/online/...
     path('online/', views.online_products_view, name='online_products'),
+    path('online/about/', views.online_about_view, name='online_about'),
+    path('online/contact-us/', views.online_contact_page_view, name='online_contact_page'),
     path('online/contact/', views.online_contact_submit_view, name='online_contact_submit'),
     path('online/category/<int:category_id>/', views.online_category_view, name='online_category'),
     path('online/product/<int:product_id>/', views.online_product_detail_view, name='online_product_detail'),
@@ -83,6 +85,8 @@ urlpatterns = [
     path('online/payment/<int:order_id>/', views.online_payment_view, name='online_payment'),
     # Legacy aliases (same views; old bookmarks keep working)
     path('sales/online/', views.online_products_view),
+    path('sales/online/about/', views.online_about_view),
+    path('sales/online/contact-us/', views.online_contact_page_view),
     path('sales/online/contact/', views.online_contact_submit_view),
     path('sales/online/category/<int:category_id>/', views.online_category_view),
     path('sales/online/product/<int:product_id>/', views.online_product_detail_view),

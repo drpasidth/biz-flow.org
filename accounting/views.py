@@ -681,7 +681,7 @@ from .wht_exports import (
 )
 from .activity_log import CAT_DOCUMENT, CAT_USER, log_activity, log_document_tax_audit
 from .forms import AccountForm, AppSettingForm, ApplyCustomerDepositForm, ApplyVendorDepositForm, CancelCustomerDepositForm, CancelVendorDepositForm, CompanySettingForm, CustomerDepositForm, CustomerForm, EcommerceSettingForm, FixedAssetForm, JournalHeaderForm, PaymentForm, ProductForm, QuickCashEntryForm, ReceiptForm, RefundCustomerDepositForm, RefundVendorDepositForm, StockAdjustmentForm, SupplierForm, VendorDepositForm, WithholdingTaxCertificateForm
-from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, PAYMENT_METHODS, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WITHHOLDING_FORM_TYPES, WithholdingTaxCertificate
+from .models import Account, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FiscalMonthClose, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, PAYMENT_METHODS, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WITHHOLDING_FORM_TYPES, WithholdingTaxCertificate
 from .promptpay import promptpay_qr_data_uri
 from .services import (
     _fy_filter, account_balance, dashboard_metrics, get_balances, next_no,
@@ -803,6 +803,19 @@ def _online_storefront_context(request, tenant, **extra):
         'ui_language': lang,
         'store_lang': lang,
     }
+    style = getattr(setting, 'storefront_style', 'editorial') or 'editorial'
+    ctx['storefront_style'] = style
+    ctx['storefront_base_template'] = (
+        'accounting/online_store_base_fresh.html'
+        if style == 'fresh_market'
+        else 'accounting/online_store_base.html'
+    )
+    if style == 'fresh_market':
+        drawer_rows, drawer_total = _build_cart_rows(
+            tenant, _load_online_cart(request), request=request,
+        )
+        ctx['drawer_cart_rows'] = drawer_rows
+        ctx['drawer_cart_total'] = drawer_total
     ctx.update(extra)
     return ctx
 
@@ -960,7 +973,8 @@ def _annotate_storefront_product(request, product):
 
 def get_ecommerce_setting_safe(tenant):
     try:
-        return EcommerceSetting.objects.filter(tenant=tenant).first()
+        settings_qs = EcommerceSetting.objects.filter(tenant=tenant)
+        return settings_qs.filter(is_active_style=True).first() or settings_qs.first()
     except ProgrammingError:
         return None
 
@@ -2136,10 +2150,12 @@ def parse_monthly_vat_period_range(month_from=None, month_to=None):
 
 def _vat_report_voided_doc_journal_ids(tenant, start_date, end_date):
     """
-    Journal IDs for voided purchases/invoices still dated in this VAT period.
+    Journal IDs for voided purchases/invoices/payment vouchers still dated in this VAT period.
 
-    Cancel clears the document→journal FK, so those posted lines would otherwise
-    reappear in the orphan-journal fallback of build_monthly_vat_report.
+    Cancel clears the document→journal FK (or marks settlements void), so those posted
+    lines would otherwise reappear in the orphan-journal fallback of build_monthly_vat_report.
+    Reverse entries of those journals are suppressed too (orphan path already skips
+    ref_type=reverse_entry, but keep them out of linked sets consistently).
     """
     ids = set()
     period_journals = Journal.objects.filter(
@@ -2183,6 +2199,30 @@ def _vat_report_voided_doc_journal_ids(tenant, start_date, end_date):
         )
         ids |= set(
             period_journals.filter(ref_type='cogs', ref_id__in=inv_ref_ids).values_list('id', flat=True)
+        )
+
+    # ใบสำคัญจ่ายที่ยกเลิก / การจ่ายที่ void แล้ว — journal ต้องไม่กลับมาใน orphan VAT
+    from .models import PaymentVoucherPayment
+    void_pv_settle_qs = PaymentVoucherPayment.objects.filter(
+        tenant=tenant,
+        is_void=True,
+        journal_id__isnull=False,
+        journal__is_posted=True,
+        journal__jdate__gte=start_date,
+        journal__jdate__lt=end_date,
+    )
+    ids |= set(void_pv_settle_qs.values_list('journal_id', flat=True))
+    void_pvp_nos = list(
+        PaymentVoucherPayment.objects.filter(tenant=tenant, is_void=True)
+        .exclude(pay_no='')
+        .values_list('pay_no', flat=True)
+    )
+    if void_pvp_nos:
+        ids |= set(
+            period_journals.filter(
+                ref_type='payment_voucher',
+                ref_id__in=[str(n) for n in void_pvp_nos],
+            ).values_list('id', flat=True)
         )
 
     if ids:
@@ -2282,6 +2322,7 @@ def build_monthly_vat_report(tenant, month_value=None):
             tenant=tenant,
             kind='expense',
             vat__gt=0,
+            claim_vat=True,
             vdate__gte=start_date,
             vdate__lt=end_date,
         )
@@ -2318,6 +2359,20 @@ def build_monthly_vat_report(tenant, month_value=None):
     # already excluded above, but their original VAT lines would reappear via the
     # orphan journal fallback — suppress those journals (and their reverses).
     linked_journal_ids |= _vat_report_voided_doc_journal_ids(tenant, start_date, end_date)
+    # PV ที่ไม่เครดิตภาษีซื้อ — อย่าให้ journal (ที่อาจยัง Dr ภาษีซื้ออยู่) โผล่ทาง orphan
+    non_claim_pv_journal_ids = set(
+        PaymentVoucherPayment.objects.filter(
+            tenant=tenant,
+            is_void=False,
+            voucher__kind='expense',
+            voucher__claim_vat=False,
+            voucher__vat__gt=0,
+        )
+        .exclude(journal__isnull=True)
+        .exclude(voucher__status='void')
+        .values_list('journal_id', flat=True)
+    )
+    linked_journal_ids |= non_claim_pv_journal_ids
     tax_lines_qs = (
         JournalLine.objects
         .filter(
@@ -3049,6 +3104,8 @@ def _available_document_files():
 def document_download_view(request):
     if not request.user.is_authenticated:
         return HttpResponse('Authentication required', status=403)
+    if not request.user.is_superuser:
+        return HttpResponse('Forbidden — superuser only', status=403)
 
     try:
         documents = _available_document_files()
@@ -3064,6 +3121,8 @@ def document_download_view(request):
 def document_file_download_view(request, filename):
     if not request.user.is_authenticated:
         return HttpResponse('Authentication required', status=403)
+    if not request.user.is_superuser:
+        return HttpResponse('Forbidden — superuser only', status=403)
 
     document_path = _document_storage_dir() / Path(filename).name
     if not document_path.exists() or not document_path.is_file():
@@ -3347,6 +3406,8 @@ def _message_mentions_account_code(message, account_code):
 
 
 def ai_chat_view(request):
+    from .ai_chat_config import ai_chat_webhook_headers, resolve_ai_chat_config
+
     if request.method != 'POST':
         return JsonResponse({'error': 'POST required'}, status=405)
     if not request.user.is_authenticated:
@@ -3361,9 +3422,9 @@ def ai_chat_view(request):
     if not message:
         return JsonResponse({'error': 'กรุณาพิมพ์ข้อความก่อนส่ง'}, status=400)
 
-    setting = AIChatSetting.objects.filter(is_enabled=True).exclude(webhook_url='').first()
-    if not setting:
-        return JsonResponse({'error': 'ยังไม่ได้ตั้งค่า n8n webhook URL สำหรับ AI Chat'}, status=400)
+    setting = resolve_ai_chat_config()
+    if not setting.is_configured:
+        return JsonResponse({'error': 'ยังไม่ได้ตั้งค่า AI Chat webhook URL — กรอกใน ตั้งค่าบริษัท (Super Admin) → AI Chat'}, status=400)
 
     tenant = getattr(request, 'tenant', None)
     chart_context = _active_chart_of_accounts_context(tenant)
@@ -3425,10 +3486,10 @@ def ai_chat_view(request):
         webhook_request = urllib.request.Request(
             setting.webhook_url,
             data=json.dumps(payload).encode('utf-8'),
-            headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
+            headers=ai_chat_webhook_headers(tenant=tenant, username=request.user.username),
             method='POST',
         )
-        timeout_seconds = max(30, min(setting.timeout_seconds or 120, 300))
+        timeout_seconds = setting.timeout_seconds
         with urllib.request.urlopen(webhook_request, timeout=timeout_seconds) as response:
             response_text = response.read().decode('utf-8', errors='replace')
     except urllib.error.HTTPError as exc:
@@ -4823,6 +4884,65 @@ def fiscal_years_view(request):
                         )
                     except Exception as exc:
                         messages.error(request, f'อนุมัติปิดบัญชีไม่สำเร็จ: {exc}')
+        elif action == 'close_month':
+            fy = get_object_or_404(FiscalYear, pk=request.POST.get('fy_id'), tenant=tenant)
+            if fy.is_closed or fy.year_end_status == 'posted':
+                messages.error(request, 'ปีงบประมาณนี้ปิดบัญชีแล้ว ไม่ต้องปิดงบเดือนเพิ่ม')
+            else:
+                try:
+                    year_i = int(request.POST.get('year'))
+                    month_i = int(request.POST.get('month'))
+                    if not (1 <= month_i <= 12):
+                        raise ValueError('เดือนไม่ถูกต้อง')
+                    # month must overlap FY
+                    from calendar import monthrange
+                    month_start = date(year_i, month_i, 1)
+                    month_end = date(year_i, month_i, monthrange(year_i, month_i)[1])
+                    if month_end < fy.start_date or month_start > fy.end_date:
+                        raise ValueError('เดือนนี้อยู่นอกช่วงปีงบประมาณ')
+                    note = (request.POST.get('note') or '').strip()[:255]
+                    obj, created = FiscalMonthClose.objects.get_or_create(
+                        tenant=tenant,
+                        year=year_i,
+                        month=month_i,
+                        defaults={
+                            'fiscal_year': fy,
+                            'note': note,
+                            'closed_by': request.user if request.user.is_authenticated else None,
+                        },
+                    )
+                    if not created:
+                        messages.warning(request, f'เดือน {obj.period_label} ถูกปิดงบไว้แล้ว')
+                    else:
+                        messages.success(
+                            request,
+                            f'ปิดงบเดือน {obj.period_label} แล้ว — ไม่สามารถบันทึกรายการลงเดือนนี้ได้จนกว่าจะเปิดงบ',
+                        )
+                except (TypeError, ValueError) as exc:
+                    messages.error(request, f'ปิดงบเดือนไม่สำเร็จ: {exc}')
+        elif action == 'reopen_month':
+            if not is_admin:
+                messages.error(request, 'เฉพาะ Tenant Admin เท่านั้นที่เปิดงบเดือนได้')
+            else:
+                try:
+                    year_i = int(request.POST.get('year'))
+                    month_i = int(request.POST.get('month'))
+                    deleted, _ = FiscalMonthClose.objects.filter(
+                        tenant=tenant, year=year_i, month=month_i,
+                    ).delete()
+                    if deleted:
+                        thai_months = (
+                            '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+                            'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+                        )
+                        messages.success(
+                            request,
+                            f'เปิดงบเดือน {thai_months[month_i]} {year_i + 543} แล้ว สามารถบันทึกรายการได้ตามปกติ',
+                        )
+                    else:
+                        messages.warning(request, 'ไม่พบการปิดงบเดือนนี้')
+                except (TypeError, ValueError) as exc:
+                    messages.error(request, f'เปิดงบเดือนไม่สำเร็จ: {exc}')
         return tenant_redirect(request, 'accounting:fiscal_years')
 
     fiscal_years = list(
@@ -4869,6 +4989,41 @@ def fiscal_years_view(request):
             year_end_previews[fy.id] = {'error': str(exc), 'can_close': False}
             year_end_preview_json[str(fy.id)] = {'error': str(exc)}
 
+    from .services import iter_fiscal_year_months
+    thai_months = (
+        '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+        'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+    )
+    closed_months = {
+        (c.year, c.month): c
+        for c in FiscalMonthClose.objects.filter(tenant=tenant).select_related('closed_by', 'fiscal_year')
+    }
+    month_close_sections = []
+    for fy in fiscal_years:
+        if fy.is_closed or fy.year_end_status == 'posted':
+            continue
+        rows = []
+        for year_i, month_i, month_start, month_end in iter_fiscal_year_months(fy):
+            close_obj = closed_months.get((year_i, month_i))
+            posted_count = Journal.objects.filter(
+                tenant=tenant, is_posted=True,
+                jdate__gte=month_start, jdate__lte=month_end,
+            ).count()
+            rows.append({
+                'year': year_i,
+                'month': month_i,
+                'label': f'{thai_months[month_i]} {year_i + 543}',
+                'start': month_start,
+                'end': month_end,
+                'is_closed': close_obj is not None,
+                'closed_at': getattr(close_obj, 'closed_at', None),
+                'closed_by': getattr(close_obj, 'closed_by', None),
+                'note': getattr(close_obj, 'note', '') if close_obj else '',
+                'posted_count': posted_count,
+            })
+        if rows:
+            month_close_sections.append({'fiscal_year': fy, 'months': rows})
+
     return render(request, 'accounting/fiscal_years.html', {
         'section': 'fiscal_years',
         'fiscal_years': fiscal_years,
@@ -4876,6 +5031,7 @@ def fiscal_years_view(request):
         'year_end_previews': year_end_previews,
         'year_end_preview_json': year_end_preview_json,
         'open_next_years': [fy for fy in fiscal_years if not fy.is_closed and fy.year_end_status != 'posted'],
+        'month_close_sections': month_close_sections,
         'thb': thb,
     })
 
@@ -7318,9 +7474,10 @@ def accounts_view(request):
     for row in account_rows:
         row['budget'] = budget_map.get(row['account'].id, Decimal('0.00'))
     from .coa_ai_sync import coa_ai_sync_status
+    from .ai_chat_config import resolve_ai_chat_config
 
     coa_sync = coa_ai_sync_status(request.tenant)
-    has_coa_ingest = AIChatSetting.objects.filter(is_enabled=True).exclude(ingest_webhook_url='').exists()
+    has_coa_ingest = resolve_ai_chat_config().ingest_webhook_url != ''
     context = {
         'section': 'accounts',
         'form': form,
@@ -8334,12 +8491,50 @@ def journals_view(request):
         if len(selected_journal_ids) > 1:
             messages.error(request, 'Reverse Entry เลือกได้ครั้งละ 1 รายการเท่านั้น')
         elif selected_journal_id:
-            reverse_preview = build_reverse_journal_preview(selected_journal_id, tenant)
+            source = Journal.objects.filter(pk=selected_journal_id, tenant=tenant).first()
+            if not source:
+                messages.error(request, 'ไม่พบรายการที่เลือก')
+            elif Journal.objects.filter(
+                tenant=tenant, ref_type='reverse_entry', ref_id=str(source.id),
+            ).exists():
+                existing = (
+                    Journal.objects.filter(
+                        tenant=tenant, ref_type='reverse_entry', ref_id=str(source.id),
+                    )
+                    .order_by('id')
+                    .values_list('entry_no', flat=True)
+                )
+                messages.error(
+                    request,
+                    f'{source.entry_no} มี Reverse Entry แล้ว ({", ".join(existing)}) '
+                    '— ไม่สามารถ reverse ซ้ำได้ หากต้องการยกเลิก reverse ให้เลือกใบ Reverse นั้นแล้วทำ Reverse Entry อีกครั้ง',
+                )
+            else:
+                reverse_preview = build_reverse_journal_preview(selected_journal_id, tenant)
         else:
             messages.error(request, 'กรุณาเลือกเลขที่รายการที่ต้องการ reverse')
     if request.method == 'POST' and action == 'reverse_journal_confirm':
         selected_journal_id = request.POST.get('selected_journal_id')
         if selected_journal_id:
+            source = Journal.objects.filter(pk=selected_journal_id, tenant=tenant).first()
+            if not source:
+                messages.error(request, 'ไม่พบรายการที่เลือก')
+                return tenant_redirect(request, 'accounting:journals')
+            if Journal.objects.filter(
+                tenant=tenant, ref_type='reverse_entry', ref_id=str(source.id),
+            ).exists():
+                existing = (
+                    Journal.objects.filter(
+                        tenant=tenant, ref_type='reverse_entry', ref_id=str(source.id),
+                    )
+                    .order_by('id')
+                    .values_list('entry_no', flat=True)
+                )
+                messages.error(
+                    request,
+                    f'{source.entry_no} มี Reverse Entry แล้ว ({", ".join(existing)}) — ไม่สร้างซ้ำ',
+                )
+                return tenant_redirect(request, 'accounting:journals')
             reverse_preview = build_reverse_journal_preview(selected_journal_id, tenant)
             reverse_lines = [
                 (line['account'].code, line['description'], line['debit'], line['credit'])
@@ -8370,7 +8565,7 @@ def journals_view(request):
                 )
             except Exception:
                 pass
-            messages.success(request, f"สร้าง Reverse Entry สำหรับ {reverse_preview['journal'].entry_no} แล้ว")
+            messages.success(request, f"สร้าง Reverse Entry สำหรับ {reverse_preview['journal'].entry_no} แล้ว ({rev_journal.entry_no})")
             return tenant_redirect(request, 'accounting:journals')
         messages.error(request, 'กรุณาเลือกเลขที่รายการที่ต้องการ reverse')
 
@@ -8386,6 +8581,7 @@ def journals_view(request):
     today = date.today()
     start_date = request.GET.get('start_date', '')
     end_date = request.GET.get('end_date', '')
+    selected_month = (request.GET.get('month') or '').strip()
     filter_start = None
     filter_end = None
 
@@ -8398,6 +8594,24 @@ def journals_view(request):
     elif date_filter == 'month':
         filter_start = today.replace(day=1)
         filter_end = today
+        selected_month = today.strftime('%Y-%m')
+    elif date_filter == 'pick_month':
+        if not selected_month:
+            selected_month = today.strftime('%Y-%m')
+        try:
+            year_text, month_text = selected_month.split('-', 1)
+            year_i, month_i = int(year_text), int(month_text)
+            if not (1 <= month_i <= 12):
+                raise ValueError('invalid month')
+            filter_start = date(year_i, month_i, 1)
+            filter_end = date(year_i, month_i, calendar.monthrange(year_i, month_i)[1])
+            selected_month = f'{year_i:04d}-{month_i:02d}'
+        except (TypeError, ValueError):
+            messages.error(request, 'รูปแบบเดือนสำหรับตัวกรองไม่ถูกต้อง')
+            date_filter = 'all'
+            selected_month = ''
+            filter_start = None
+            filter_end = None
     elif date_filter == 'custom':
         try:
             filter_start = date.fromisoformat(start_date) if start_date else None
@@ -8409,8 +8623,53 @@ def journals_view(request):
     else:
         date_filter = 'all'
 
+    # Dropdown เดือน: จากเดือนแรกที่มีรายการ → เดือนปัจจุบัน (+เผื่ออนาคตเล็กน้อย)
+    thai_months = (
+        '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+        'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+    )
+    month_choices = []
+    earliest = (
+        Journal.objects.filter(tenant=tenant, is_posted=True)
+        .order_by('jdate')
+        .values_list('jdate', flat=True)
+        .first()
+    )
+    cursor = (earliest.replace(day=1) if earliest else today.replace(day=1))
+    end_cursor = today.replace(day=1)
+    # include a couple future months for entries dated ahead
+    for _ in range(2):
+        if end_cursor.month == 12:
+            end_cursor = date(end_cursor.year + 1, 1, 1)
+        else:
+            end_cursor = date(end_cursor.year, end_cursor.month + 1, 1)
+    # walk forward but list newest-first for the select
+    months_asc = []
+    guard = 0
+    while cursor <= end_cursor and guard < 240:
+        months_asc.append(cursor)
+        if cursor.month == 12:
+            cursor = date(cursor.year + 1, 1, 1)
+        else:
+            cursor = date(cursor.year, cursor.month + 1, 1)
+        guard += 1
+    for mdate in reversed(months_asc):
+        value = mdate.strftime('%Y-%m')
+        label = f'{thai_months[mdate.month]} {mdate.year + 543}'
+        month_choices.append({'value': value, 'label': label})
+    if selected_month and not any(c['value'] == selected_month for c in month_choices):
+        try:
+            y, m = [int(x) for x in selected_month.split('-')[:2]]
+            month_choices.insert(0, {
+                'value': selected_month,
+                'label': f'{thai_months[m]} {y + 543}',
+            })
+        except (TypeError, ValueError, IndexError):
+            pass
+
     sort_by = request.GET.get('sort_by', 'jdate')
     sort_dir = request.GET.get('sort_dir', 'desc')
+    hide_reversed = request.GET.get('hide_reversed') == '1'
     sort_map = {
         'entry_no': 'journal__entry_no',
         'jdate': 'journal__jdate',
@@ -8429,6 +8688,18 @@ def journals_view(request):
         journal_qs = journal_qs.filter(journal__jdate__gte=filter_start)
     if filter_end:
         journal_qs = journal_qs.filter(journal__jdate__lte=filter_end)
+    if hide_reversed:
+        reversed_source_ids_all = {
+            int(ref_id)
+            for ref_id in Journal.objects.filter(
+                tenant=tenant, is_posted=True, ref_type='reverse_entry',
+            ).values_list('ref_id', flat=True)
+            if str(ref_id).isdigit()
+        }
+        journal_qs = journal_qs.exclude(
+            Q(journal_id__in=reversed_source_ids_all) |
+            Q(journal__ref_type='reverse_entry')
+        )
     journals = journal_qs.order_by(f'{sort_prefix}{sort_field}', f'{sort_prefix}journal_id', f'{sort_prefix}id')[:200]
     journal_groups = []
     grouped = {}
@@ -8441,6 +8712,44 @@ def journals_view(request):
     if journal_ids:
         for attachment in JournalAttachment.objects.filter(journal_id__in=journal_ids):
             attachments_by_journal.setdefault(attachment.journal_id, []).append(attachment)
+    reversed_source_ids = set()
+    if journal_ids:
+        reversed_source_ids = {
+            int(ref_id)
+            for ref_id in Journal.objects.filter(
+                tenant=tenant,
+                ref_type='reverse_entry',
+                ref_id__in=[str(i) for i in journal_ids],
+            ).values_list('ref_id', flat=True)
+            if str(ref_id).isdigit()
+        }
+    reverse_source_ids = {
+        int(entry['journal'].ref_id)
+        for entry in journal_groups
+        if (entry['journal'].ref_type or '') == 'reverse_entry' and str(entry['journal'].ref_id or '').isdigit()
+    }
+    reverse_source_entry_nos = {}
+    if reverse_source_ids:
+        reverse_source_entry_nos = dict(
+            Journal.objects.filter(tenant=tenant, id__in=reverse_source_ids).values_list('id', 'entry_no')
+        )
+    for entry in journal_groups:
+        entry['already_reversed'] = entry['journal'].id in reversed_source_ids
+        if entry['already_reversed']:
+            entry['reverse_entry_nos'] = list(
+                Journal.objects.filter(
+                    tenant=tenant,
+                    ref_type='reverse_entry',
+                    ref_id=str(entry['journal'].id),
+                ).order_by('id').values_list('entry_no', flat=True)
+            )
+        else:
+            entry['reverse_entry_nos'] = []
+        src_id = None
+        if (entry['journal'].ref_type or '') == 'reverse_entry' and str(entry['journal'].ref_id or '').isdigit():
+            src_id = int(entry['journal'].ref_id)
+        entry['reverses_journal_id'] = src_id
+        entry['reverses_entry_no'] = reverse_source_entry_nos.get(src_id, '') if src_id else ''
     context = {
         'section': 'journals',
         'form': header_form,
@@ -8452,12 +8761,15 @@ def journals_view(request):
         'delete_preview': delete_preview,
         'is_superuser': bool(getattr(request.user, 'is_superuser', False)),
         'date_filter': date_filter,
+        'selected_month': selected_month,
+        'month_choices': month_choices,
         'start_date': start_date or (filter_start.isoformat() if filter_start and date_filter == 'custom' else ''),
         'end_date': end_date or (filter_end.isoformat() if filter_end and date_filter == 'custom' else ''),
         'filter_start': filter_start,
         'filter_end': filter_end,
         'sort_by': sort_by,
         'sort_dir': sort_dir,
+        'hide_reversed': hide_reversed,
         'thb': thb,
         'line_count': range(4),
         'mobile_base_url': (
@@ -14402,6 +14714,14 @@ def sales_view(request):
     return render(request, 'accounting/sales.html', context)
 
 
+def _online_contact_redirect(request, tenant):
+    """Fresh Market has a dedicated contact page; Editorial uses the home anchor."""
+    setting = get_ecommerce_setting_safe(tenant)
+    if getattr(setting, 'storefront_style', '') == 'fresh_market':
+        return tenant_redirect(request, 'accounting:online_contact_page')
+    return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+
+
 def online_contact_submit_view(request):
     """Public E-Shop contact form → save + email tenant admins."""
     if request.method != 'POST':
@@ -14413,7 +14733,7 @@ def online_contact_submit_view(request):
     # Honeypot — obscure name so browsers do not autofill (do not use "website"/"company")
     if (request.POST.get('hp_leave_blank') or '').strip():
         messages.success(request, 'ส่งข้อความเรียบร้อยแล้ว ขอบคุณที่ติดต่อเรา')
-        return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+        return _online_contact_redirect(request, tenant)
 
     name = (request.POST.get('name') or '').strip()[:120]
     email = (request.POST.get('email') or '').strip()[:254]
@@ -14432,7 +14752,7 @@ def online_contact_submit_view(request):
     if errors:
         for err in errors:
             messages.error(request, err)
-        return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+        return _online_contact_redirect(request, tenant)
 
     from .mail_notify import save_ecommerce_contact_message
     save_ecommerce_contact_message(
@@ -14447,7 +14767,110 @@ def online_contact_submit_view(request):
         request,
         'ส่งข้อความเรียบร้อยแล้ว — ทีมงานได้รับข้อความในระบบแล้วและจะติดต่อกลับ',
     )
-    return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+    return _online_contact_redirect(request, tenant)
+
+
+def online_about_view(request):
+    """Standalone About page (Fresh Market style only)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    setting = get_ecommerce_setting_safe(tenant)
+    if getattr(setting, 'storefront_style', '') != 'fresh_market':
+        return redirect(tenant_path(request, 'accounting:online_products') + '#about')
+    lang = _storefront_lang(request)
+    services = []
+    if setting and hasattr(setting, 'get_services'):
+        services = setting.get_services(lang)
+    flags = _online_feature_flags()
+    product_count = _online_products_queryset(tenant).count()
+    category_count = 0
+    if flags['has_ecommerce_category']:
+        category_count = EcommerceProductCategory.objects.filter(
+            tenant=tenant, is_active=True,
+        ).count()
+    return render(request, 'accounting/online_about_fresh.html', _online_storefront_context(
+        request,
+        tenant,
+        section='online_products',
+        services=services,
+        product_count=product_count,
+        category_count=category_count,
+    ))
+
+
+def online_contact_page_view(request):
+    """Standalone Contact page (Fresh Market style only)."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    setting = get_ecommerce_setting_safe(tenant)
+    if getattr(setting, 'storefront_style', '') != 'fresh_market':
+        return redirect(tenant_path(request, 'accounting:online_products') + '#contact')
+    return render(request, 'accounting/online_contact_fresh.html', _online_storefront_context(
+        request,
+        tenant,
+        section='online_products',
+    ))
+
+
+def _image_url_or_blank(image):
+    try:
+        return image.url if image else ''
+    except Exception:
+        return ''
+
+
+def _fresh_carousel_slides(setting, lang='th'):
+    """Fresh Market carousel slides from its dedicated slide fields.
+
+    Falls back to a single branded slide so the carousel is never an empty box.
+    """
+    slides = []
+    if setting and hasattr(setting, 'get_carousel_slides'):
+        for slide in setting.get_carousel_slides(lang):
+            slides.append({
+                'image_url': slide['image_url'],
+                'title': slide['title'],
+                'subtitle': slide['subtitle'],
+                'cta_label': '',
+            })
+    if slides:
+        slides[0]['cta_label'] = getattr(setting, 'display_hero_cta', '') or ''
+        return slides
+    return [{
+        'image_url': '',
+        'title': (
+            getattr(setting, 'display_store_name', '')
+            or getattr(setting, 'store_name', '')
+            or 'E-Shop'
+        ),
+        'subtitle': getattr(setting, 'display_announcement', '') or '',
+        'cta_label': getattr(setting, 'display_hero_cta', '') or '',
+    }]
+
+
+def _fresh_shop_categories(product_sections, category_banners):
+    """Category cards, pairing each linked section with its banner image when available."""
+    banner_images = {}
+    for banner in category_banners:
+        title = (banner.get('title') or '').strip().lower()
+        image_url = _image_url_or_blank(banner.get('image'))
+        if title and image_url:
+            banner_images.setdefault(title, image_url)
+
+    cards = []
+    for section in product_sections:
+        if not section.get('page_url'):
+            continue
+        title = (section.get('title') or '').strip()
+        cards.append({
+            'title': title or 'Shop',
+            'eyebrow': section.get('eyebrow') or '',
+            'url': section['page_url'],
+            'image_url': banner_images.get(title.lower(), ''),
+        })
+    return cards
 
 
 def online_products_view(request):
@@ -14546,7 +14969,21 @@ def online_products_view(request):
     if ecommerce_setting and hasattr(ecommerce_setting, 'get_services'):
         services = ecommerce_setting.get_services(lang)
 
-    return render(request, 'accounting/online_products.html', _online_storefront_context(
+    style = getattr(ecommerce_setting, 'storefront_style', 'editorial') or 'editorial'
+    template_name = (
+        'accounting/online_products_fresh.html'
+        if style == 'fresh_market'
+        else 'accounting/online_products.html'
+    )
+    carousel_slides = []
+    shop_categories = []
+    carousel_interval = 3000
+    if style == 'fresh_market':
+        carousel_slides = _fresh_carousel_slides(ecommerce_setting, lang)
+        shop_categories = _fresh_shop_categories(product_sections, category_banners)
+        carousel_interval = getattr(ecommerce_setting, 'carousel_interval_ms', 3000) or 3000
+
+    return render(request, template_name, _online_storefront_context(
         request,
         tenant,
         section='online_products',
@@ -14557,6 +14994,9 @@ def online_products_view(request):
         category_banners=category_banners,
         world_image_url=world_image_url,
         services=services,
+        carousel_slides=carousel_slides,
+        carousel_interval=carousel_interval,
+        shop_categories=shop_categories,
         has_promo_price=has_promo_price,
         ecommerce_vat_mode=vat_mode,
         ecommerce_vat_rate_percent=(vat_rate * Decimal('100')).quantize(Decimal('0.01')),
@@ -15350,17 +15790,57 @@ def ecommerce_inbox_view(request):
     })
 
 
+def _ecommerce_style_setting(tenant, style, *, create=False):
+    """Return one tenant/style configuration, optionally cloning the current style."""
+    setting = EcommerceSetting.objects.filter(
+        tenant=tenant,
+        storefront_style=style,
+    ).first()
+    if setting or not create:
+        return setting
+
+    source = get_ecommerce_setting_safe(tenant)
+    setting = EcommerceSetting(tenant=tenant, storefront_style=style)
+    if source:
+        excluded = {'id', 'tenant', 'tenant_id', 'storefront_style', 'is_active_style', 'updated_at'}
+        for field in EcommerceSetting._meta.concrete_fields:
+            if field.name not in excluded:
+                setattr(setting, field.name, getattr(source, field.name))
+    setting.save()
+    return setting
+
+
 def ecommerce_settings_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
-    setting = EcommerceSetting.objects.filter(tenant=tenant).first()
+    valid_styles = {value for value, _label in EcommerceSetting.STOREFRONT_STYLE_CHOICES}
+    active_setting = get_ecommerce_setting_safe(tenant)
+    edit_style = (
+        request.POST.get('edit_style')
+        or request.GET.get('style')
+        or (active_setting.storefront_style if active_setting else 'editorial')
+    ).strip()
+    if edit_style not in valid_styles:
+        edit_style = 'editorial'
+    setting = _ecommerce_style_setting(tenant, edit_style)
     if setting is None:
-        setting = EcommerceSetting(tenant=tenant)
+        setting = EcommerceSetting(tenant=tenant, storefront_style=edit_style)
     flags = _online_feature_flags()
 
     if request.method == 'POST':
         action = (request.POST.get('action') or '').strip()
+        if action == 'activate_style':
+            target = _ecommerce_style_setting(tenant, edit_style, create=True)
+            EcommerceSetting.objects.filter(tenant=tenant).update(is_active_style=False)
+            target.is_active_style = True
+            target.save(update_fields=['is_active_style'])
+            messages.success(request, f'เปิดใช้งานรูปแบบ {target.get_storefront_style_display()} แล้ว')
+            return tenant_redirect_with_query(
+                request,
+                'accounting:ecommerce_settings',
+                {'style': edit_style},
+            )
         if action == 'mark_contact_read':
             from .models import EcommerceContactMessage
             msg_row = EcommerceContactMessage.objects.filter(
@@ -15406,16 +15886,25 @@ def ecommerce_settings_view(request):
             messages.success(request, 'ลบหมวดสินค้าแล้ว')
             return tenant_redirect(request, 'accounting:ecommerce_settings')
 
-        form = EcommerceSettingForm(request.POST, request.FILES, instance=setting)
+        form = EcommerceSettingForm(
+            request.POST, request.FILES, instance=setting, storefront_style=edit_style,
+        )
         if form.is_valid():
             obj = form.save(commit=False)
             obj.tenant = tenant
+            obj.storefront_style = edit_style
+            if not EcommerceSetting.objects.filter(tenant=tenant, is_active_style=True).exists():
+                obj.is_active_style = True
             obj.save()
-            messages.success(request, 'บันทึกตั้งค่า Ecommerce แล้ว')
-            return tenant_redirect(request, 'accounting:ecommerce_settings')
+            messages.success(request, f'บันทึกตั้งค่า {obj.get_storefront_style_display()} แล้ว')
+            return tenant_redirect_with_query(
+                request,
+                'accounting:ecommerce_settings',
+                {'style': edit_style},
+            )
         messages.error(request, 'บันทึกไม่สำเร็จ กรุณาตรวจสอบข้อมูล')
     else:
-        form = EcommerceSettingForm(instance=setting)
+        form = EcommerceSettingForm(instance=setting, storefront_style=edit_style)
 
     category_groups = []
     if flags['has_ecommerce_category']:
@@ -15459,9 +15948,28 @@ def ecommerce_settings_view(request):
         contact_messages = []
         contact_unread = 0
 
+    carousel_slide_fields = []
+    if edit_style == 'fresh_market':
+        for idx in range(1, 4):
+            carousel_slide_fields.append({
+                'number': idx,
+                'order': form[f'carousel_{idx}_order'],
+                'image': form[f'carousel_{idx}_image'],
+                'title': form[f'carousel_{idx}_title'],
+                'title_en': form[f'carousel_{idx}_title_en'],
+                'subtitle': form[f'carousel_{idx}_subtitle'],
+                'subtitle_en': form[f'carousel_{idx}_subtitle_en'],
+                'current_image': getattr(setting, f'carousel_{idx}_image', None),
+            })
+
     return render(request, 'accounting/ecommerce_settings.html', {
         'section': 'ecommerce_settings',
         'form': form,
+        'edit_style': edit_style,
+        'carousel_slide_fields': carousel_slide_fields,
+        'active_style': (
+            active_setting.storefront_style if active_setting else 'editorial'
+        ),
         'category_groups': category_groups,
         'has_ecommerce_category': flags['has_ecommerce_category'],
         'contact_messages': contact_messages,

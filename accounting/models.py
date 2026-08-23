@@ -351,6 +351,25 @@ class AppSetting(models.Model):
         verbose_name='AI-OCR Webhook URL',
         help_text='n8n webhook สำหรับอ่านใบเสร็จ/ใบกำกับ → แนะนำการลงบัญชี (HTTPS เท่านั้น)',
     )
+    ai_chat_webhook_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name='AI Chat Webhook URL',
+        help_text='n8n webhook สำหรับ AI Accounting Advisor (HTTPS) — แยกจาก AI-OCR',
+    )
+    ai_chat_coa_ingest_webhook_url = models.URLField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name='AI Chat CoA Ingest Webhook URL',
+        help_text='n8n webhook อัปโหลดผังบัญชีเข้า Qdrant (HTTPS) — แยกจาก AI Chat',
+    )
+    ai_chat_timeout_seconds = models.PositiveIntegerField(
+        default=120,
+        verbose_name='AI Chat timeout (วินาที)',
+        help_text='เวลารอ n8n ตอบกลับ (30–300 วินาที)',
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -806,6 +825,10 @@ class OnlineOrderItem(models.Model):
 
 
 class EcommerceSetting(models.Model):
+    STOREFRONT_STYLE_CHOICES = [
+        ('editorial', 'Editorial / Luxury (รูปแบบเดิม)'),
+        ('fresh_market', 'Fresh Market (ตามแบบ 137.184.86.182:8001)'),
+    ]
     HERO_FONT_CHOICES = [
         ('Cormorant Garamond', 'Cormorant Garamond'),
         ('Playfair Display', 'Playfair Display'),
@@ -833,7 +856,14 @@ class EcommerceSetting(models.Model):
         ('exclusive', 'VAT Exclusive (บวก VAT เพิ่ม)'),
     ]
 
-    tenant = models.OneToOneField('Tenant', on_delete=models.CASCADE, related_name='ecommerce_setting')
+    tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='ecommerce_settings')
+    storefront_style = models.CharField(
+        max_length=30,
+        choices=STOREFRONT_STYLE_CHOICES,
+        default='editorial',
+        verbose_name='รูปแบบหน้าร้าน',
+    )
+    is_active_style = models.BooleanField(default=False, verbose_name='รูปแบบที่ใช้งานอยู่')
     store_name = models.CharField(max_length=255, blank=True, default='')
     store_name_en = models.CharField(max_length=255, blank=True, default='')
     logo = models.ImageField(upload_to='ecommerce/', null=True, blank=True)
@@ -960,6 +990,31 @@ class EcommerceSetting(models.Model):
     promo_2_title = models.CharField(max_length=255, blank=True, default='')
     promo_2_image = models.ImageField(upload_to='ecommerce/', null=True, blank=True)
 
+    # Fresh Market carousel slides (Editorial style ignores these)
+    carousel_1_order = models.PositiveIntegerField(default=1, verbose_name='ลำดับสไลด์ 1')
+    carousel_1_image = models.ImageField(upload_to='ecommerce/carousel/', null=True, blank=True)
+    carousel_1_title = models.CharField(max_length=160, blank=True, default='')
+    carousel_1_title_en = models.CharField(max_length=160, blank=True, default='')
+    carousel_1_subtitle = models.CharField(max_length=255, blank=True, default='')
+    carousel_1_subtitle_en = models.CharField(max_length=255, blank=True, default='')
+    carousel_2_order = models.PositiveIntegerField(default=2, verbose_name='ลำดับสไลด์ 2')
+    carousel_2_image = models.ImageField(upload_to='ecommerce/carousel/', null=True, blank=True)
+    carousel_2_title = models.CharField(max_length=160, blank=True, default='')
+    carousel_2_title_en = models.CharField(max_length=160, blank=True, default='')
+    carousel_2_subtitle = models.CharField(max_length=255, blank=True, default='')
+    carousel_2_subtitle_en = models.CharField(max_length=255, blank=True, default='')
+    carousel_3_order = models.PositiveIntegerField(default=3, verbose_name='ลำดับสไลด์ 3')
+    carousel_3_image = models.ImageField(upload_to='ecommerce/carousel/', null=True, blank=True)
+    carousel_3_title = models.CharField(max_length=160, blank=True, default='')
+    carousel_3_title_en = models.CharField(max_length=160, blank=True, default='')
+    carousel_3_subtitle = models.CharField(max_length=255, blank=True, default='')
+    carousel_3_subtitle_en = models.CharField(max_length=255, blank=True, default='')
+    carousel_interval_ms = models.PositiveIntegerField(
+        default=3000,
+        verbose_name='ความเร็วเลื่อนสไลด์ (ms)',
+        help_text='เวลาแสดงต่อสไลด์ เช่น 3000 = 3 วินาที',
+    )
+
     world_title = models.CharField(max_length=255, blank=True, default='โลกของเรา')
     world_title_en = models.CharField(max_length=255, blank=True, default='Our World')
     world_subtitle = models.TextField(blank=True, default='')
@@ -1013,6 +1068,12 @@ class EcommerceSetting(models.Model):
     class Meta:
         verbose_name = 'ตั้งค่า Ecommerce'
         verbose_name_plural = 'ตั้งค่า Ecommerce'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tenant', 'storefront_style'],
+                name='uniq_ecommerce_setting_tenant_style',
+            ),
+        ]
 
     def __str__(self):
         return self.store_name or f'Ecommerce ({self.tenant.slug})'
@@ -1057,6 +1118,32 @@ class EcommerceSetting(models.Model):
             })
         banners.sort(key=lambda item: (item['order'], item['slot']))
         return banners
+
+    def get_carousel_slides(self, lang='th'):
+        """Fresh Market hero carousel slides, ordered; only configured slots appear."""
+        slides = []
+        for idx in range(1, 4):
+            image = getattr(self, f'carousel_{idx}_image', None)
+            title = self.localized(f'carousel_{idx}_title', lang)
+            subtitle = self.localized(f'carousel_{idx}_subtitle', lang)
+            if not image and not title:
+                continue
+            order = getattr(self, f'carousel_{idx}_order', idx) or idx
+            image_url = ''
+            try:
+                if image:
+                    image_url = image.url
+            except Exception:
+                image_url = ''
+            slides.append({
+                'order': int(order),
+                'slot': idx,
+                'image_url': image_url,
+                'title': title,
+                'subtitle': subtitle,
+            })
+        slides.sort(key=lambda item: (item['order'], item['slot']))
+        return slides
 
     def get_services(self, lang='th'):
         services = []
@@ -2159,6 +2246,48 @@ class FiscalYear(models.Model):
 
     def __str__(self):
         return f'{self.year_label}  ({self.start_date} — {self.end_date})'
+
+
+class FiscalMonthClose(models.Model):
+    """ปิดงบรายเดือนในปีงบประมาณ — ล็อกไม่ให้บันทึก/แก้รายการในเดือนนั้น"""
+
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='fiscal_month_closes',
+        verbose_name='Tenant',
+    )
+    fiscal_year = models.ForeignKey(
+        FiscalYear, on_delete=models.CASCADE, related_name='month_closes',
+        verbose_name='ปีงบประมาณ',
+    )
+    year = models.PositiveIntegerField(db_index=True, verbose_name='ปี (ค.ศ.)')
+    month = models.PositiveSmallIntegerField(db_index=True, verbose_name='เดือน')
+    note = models.CharField(max_length=255, blank=True, default='')
+    closed_at = models.DateTimeField(auto_now_add=True, verbose_name='วันเวลาปิดงบ')
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='fiscal_months_closed', verbose_name='ผู้ปิดงบ',
+    )
+
+    class Meta:
+        ordering = ['-year', '-month', '-id']
+        verbose_name = 'ปิดงบเดือน'
+        verbose_name_plural = 'ปิดงบเดือน'
+        unique_together = [['tenant', 'year', 'month']]
+
+    def __str__(self):
+        return f'{self.tenant_id} {self.year}-{self.month:02d}'
+
+    @property
+    def period_label(self):
+        thai_months = (
+            '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+            'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+        )
+        return f'{thai_months[self.month]} {self.year + 543}'
+
+    @property
+    def month_value(self):
+        return f'{self.year:04d}-{self.month:02d}'
 
 
 class CompanySetting(models.Model):
@@ -3990,6 +4119,11 @@ class PaymentVoucher(models.Model):
     tax_invoice_no = models.CharField(max_length=50, blank=True, default='', verbose_name='เลขที่ใบกำกับภาษี')
     tax_invoice_date = models.DateField(null=True, blank=True, verbose_name='วันที่ใบกำกับภาษี')
     has_receipt = models.BooleanField(default=True, verbose_name='มีใบเสร็จ/ใบกำกับ')
+    claim_vat = models.BooleanField(
+        default=True,
+        verbose_name='นำไปคำนวณภาษีซื้อ',
+        help_text='ปิดสำหรับค่าอาหาร/บันเทิงที่สรรพากรไม่อนุญาตให้หักภาษีซื้อ — VAT จะรวมในค่าใช้จ่าย',
+    )
     note = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(

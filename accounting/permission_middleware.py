@@ -11,6 +11,8 @@ from .services import is_tenant_admin_user
 # Tenant routes that stay reachable without login (public storefront / language / signed mobile attach).
 PUBLIC_TENANT_URL_NAMES = frozenset({
     'accounting:online_products',
+    'accounting:online_about',
+    'accounting:online_contact_page',
     'accounting:online_contact_submit',
     'accounting:online_category',
     'accounting:online_product_detail',

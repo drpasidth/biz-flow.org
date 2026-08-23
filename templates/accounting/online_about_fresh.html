@@ -1,0 +1,88 @@
+{% extends 'accounting/online_store_base_fresh.html' %}
+{% load accounting_extras %}
+
+{% block page_title %}{% ui "eshop.about" %} - {% if ecommerce_setting and ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}{% else %}E-Shop{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row align-items-center mb-5">
+        <div class="col-lg-6">
+            <h1 class="display-4 fw-bold text-success">
+                {% if ecommerce_setting and ecommerce_setting.display_about_title %}
+                    {{ ecommerce_setting.display_about_title }}
+                {% else %}
+                    {% ui "eshop.about" %} {% if ecommerce_setting %}{{ ecommerce_setting.display_store_name }}{% endif %}
+                {% endif %}
+            </h1>
+            {% if ecommerce_setting and ecommerce_setting.display_about_text %}
+            <p class="lead">{{ ecommerce_setting.display_about_text|linebreaksbr }}</p>
+            {% endif %}
+        </div>
+        <div class="col-lg-6">
+            <div class="bg-light p-5 rounded text-center">
+                <i class="fas fa-leaf fa-5x text-success mb-3"></i>
+                {% if services %}
+                <h4>{{ services.0.title }}</h4>
+                <p class="text-muted mb-0">{{ services.0.text }}</p>
+                {% else %}
+                <h4>{% if ecommerce_setting %}{{ ecommerce_setting.display_store_name }}{% else %}E-Shop{% endif %}</h4>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if services %}
+    <div class="row mb-5">
+        <div class="col-12 text-center mb-4">
+            <h2 class="fw-bold">{% if ui_language == 'th' %}สิ่งที่เรายึดถือ{% else %}Our Values{% endif %}</h2>
+            <p class="text-muted">{% if ui_language == 'th' %}สิ่งที่ขับเคลื่อนเราทุกวัน{% else %}What drives us every day{% endif %}</p>
+        </div>
+        {% for service in services %}
+        <div class="col-md-4 mb-4">
+            <div class="card h-100 border-0 shadow-sm text-center">
+                <div class="card-body p-4">
+                    <i class="fas {% cycle 'fa-heart text-danger' 'fa-users text-primary' 'fa-leaf text-success' 'fa-shield-alt text-info' %} fa-3x mb-3"></i>
+                    <h5>{{ service.title }}</h5>
+                    <p class="text-muted mb-0">{{ service.text }}</p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="bg-success text-white py-5 rounded">
+        <div class="row text-center mx-0">
+            <div class="col-md-4 mb-3">
+                <h2 class="fw-bold">{{ product_count }}</h2>
+                <p class="mb-0">{% if ui_language == 'th' %}สินค้าในร้าน{% else %}Fresh Products{% endif %}</p>
+            </div>
+            <div class="col-md-4 mb-3">
+                <h2 class="fw-bold">{% if category_count %}{{ category_count }}{% else %}1{% endif %}</h2>
+                <p class="mb-0">{% if ui_language == 'th' %}หมวดหมู่สินค้า{% else %}Categories{% endif %}</p>
+            </div>
+            <div class="col-md-4 mb-3">
+                <h2 class="fw-bold">24/7</h2>
+                <p class="mb-0">{% if ui_language == 'th' %}สั่งซื้อออนไลน์ได้ตลอดเวลา{% else %}Online Ordering{% endif %}</p>
+            </div>
+        </div>
+    </div>
+
+    {% if ecommerce_setting and ecommerce_setting.display_world_subtitle %}
+    <div class="row mt-5">
+        <div class="col-12 text-center">
+            <h2 class="fw-bold mb-4">
+                {% if ecommerce_setting.display_world_title %}{{ ecommerce_setting.display_world_title }}{% elif ui_language == 'th' %}วิสัยทัศน์ของเรา{% else %}Our Vision{% endif %}
+            </h2>
+            <p class="lead text-muted">{{ ecommerce_setting.display_world_subtitle }}</p>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="text-center mt-5">
+        <a href="{% tenant_url 'accounting:online_products' %}#shop" class="btn btn-success btn-lg">
+            {% ui "eshop.shop" %}
+        </a>
+    </div>
+</div>
+{% endblock %}

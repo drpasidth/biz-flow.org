@@ -70,7 +70,7 @@
     </div>
 </div>
 
-{% if user.is_superuser or is_tenant_admin %}
+{% if is_tenant_admin_member %}
 <div class="card panel mb-4 border-info">
     <div class="card-header d-flex align-items-center gap-2">
         <span style="font-size:1.2rem;">🛡️</span>
@@ -94,7 +94,7 @@
 </div>
 {% endif %}
 
-{% if user.is_superuser or is_tenant_admin %}
+{% if is_tenant_admin_member %}
 <div class="card panel mb-4 border-warning">
     <div class="card-header d-flex align-items-center gap-2">
         <span style="font-size:1.2rem;">🗄️</span>
@@ -1016,8 +1016,31 @@
                     <div class="form-text">
                         n8n webhook สำหรับส่งเอกสาร OCR → แนะนำการลงบัญชี · ต้องเป็น <code>https://</code>
                         · ว่าง = ใช้ค่า <code>N8N_INVOICE_OCR_WEBHOOK_URL</code> จาก <code>.env</code> (ถ้ามี)
-                        · ตั้งค่า AI Chat แยกที่ Django Admin → AI chat settings
                     </div>
+                </div>
+            </div>
+            <hr class="my-4">
+            <h3 class="h6 fw-bold mb-3">AI Chat (ที่ปรึกษาบัญชี / ถาม AI)</h3>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label fw-semibold" for="{{ app_form.ai_chat_webhook_url.id_for_label }}">AI Chat Webhook URL</label>
+                    {{ app_form.ai_chat_webhook_url }}
+                    <div class="form-text">
+                        n8n Production webhook สำหรับ AI Accounting Advisor (แยกจาก OCR)
+                        · ตัวอย่าง <code>.../webhook/accounting-ai-chat</code>
+                        · ว่าง = ใช้ <code>N8N_AI_CHAT_WEBHOOK_URL</code> จาก <code>.env</code> หรือ Django Admin → AI chat settings
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold" for="{{ app_form.ai_chat_coa_ingest_webhook_url.id_for_label }}">CoA Ingest Webhook URL</label>
+                    {{ app_form.ai_chat_coa_ingest_webhook_url }}
+                    <div class="form-text">
+                        อัปโหลดผังบัญชีเข้า Qdrant · ตัวอย่าง <code>.../webhook/accounting-coa-ingest</code>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold" for="{{ app_form.ai_chat_timeout_seconds.id_for_label }}">Timeout (วินาที)</label>
+                    {{ app_form.ai_chat_timeout_seconds }}
                 </div>
             </div>
             <hr class="my-4">

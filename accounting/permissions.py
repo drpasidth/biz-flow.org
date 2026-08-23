@@ -247,6 +247,8 @@ EXEMPT_URL_NAMES = {
     'accounting:package_quotation_print',
     # Public E-Shop storefront (guests + logged-in staff must always access)
     'accounting:online_products',
+    'accounting:online_about',
+    'accounting:online_contact_page',
     'accounting:online_contact_submit',
     'accounting:online_category',
     'accounting:online_product_detail',

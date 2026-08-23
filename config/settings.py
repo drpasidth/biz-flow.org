@@ -200,6 +200,14 @@ ALLOW_INSECURE_OCR_WEBHOOK = os.environ.get('ALLOW_INSECURE_OCR_WEBHOOK', 'false
     '1', 'true', 'yes',
 )
 
+# n8n AI Accounting Advisor chat (separate from OCR)
+N8N_AI_CHAT_WEBHOOK_URL = os.environ.get('N8N_AI_CHAT_WEBHOOK_URL', '').strip()
+N8N_AI_CHAT_COA_INGEST_WEBHOOK_URL = os.environ.get('N8N_AI_CHAT_COA_INGEST_WEBHOOK_URL', '').strip()
+N8N_AI_CHAT_TIMEOUT = int(os.environ.get('N8N_AI_CHAT_TIMEOUT', '120') or 120)
+ALLOW_INSECURE_AI_CHAT_WEBHOOK = os.environ.get('ALLOW_INSECURE_AI_CHAT_WEBHOOK', 'false').lower() in (
+    '1', 'true', 'yes',
+)
+
 # Optional override for package-signup admin notify (in addition to AppSetting + superusers)
 PACKAGE_SIGNUP_NOTIFY_EMAIL = os.environ.get('PACKAGE_SIGNUP_NOTIFY_EMAIL', '').strip()
 

@@ -790,8 +790,22 @@ def build_pv_prefill_from_action(tenant, action):
             if amt > 0:
                 subtotal = amt
                 break
-    payment_terms = str(action.get('payment_terms') or '').lower()
-    pay_now = payment_terms in {'cash', 'เงินสด'}
+    payment_terms = str(action.get('payment_terms') or '').strip().lower()
+    credit_markers = (
+        'credit', 'เครดิต', 'เช็ค', 'cheque', 'check',
+        '30 วัน', '60 วัน', '90 วัน', 'net 30', 'net 60', 'net 90',
+    )
+    cash_markers = ('cash', 'เงินสด', 'cod', 'จ่ายสด')
+    method = 'โอนเงิน'
+    if any(m in payment_terms for m in cash_markers):
+        pay_now = True
+        method = 'เงินสด'
+    elif payment_terms and any(m in payment_terms for m in credit_markers):
+        # Credit / deferred — leave voucher open until payment is recorded.
+        pay_now = False
+    else:
+        # Blank or unclear terms: settle on create so cash-like expenses hit VJ.
+        pay_now = True
     line_note = []
     for item in action.get('line_items') or []:
         if isinstance(item, dict) and item.get('description'):
@@ -814,6 +828,7 @@ def build_pv_prefill_from_action(tenant, action):
         'tax_invoice_no': action.get('invoice_number') or '',
         'tax_invoice_date': action.get('date') or '',
         'pay_now': pay_now,
+        'method': method,
         'has_receipt': True,
         'note': ' · '.join(note_parts),
         'supplier_created': created,
