@@ -335,6 +335,8 @@
                 <span>Audit Trail</span>
                 <span>XBRL (DBD)</span>
                 <span>AI-OCR ใบเสร็จ</span>
+                <span>AI Chat ที่ปรึกษา</span>
+                <span>ปิดเดือนบัญชี</span>
                 <span>กรองวันที่รายการ</span>
             </div>
         </div>
@@ -342,7 +344,7 @@
             <b>จุดขายภาษีไทย</b>
             <ul>
                 <li>ไฟล์ RD Prep สำหรับ ภ.พ. และ ภ.ง.ด.</li>
-                <li>ปิดงวดภาษีลงบัญชีแยกประเภท (ไม่ใช่ล็อกงวดบัญชี)</li>
+                <li>ปิดงวดภาษีลง GL + ปิดเดือนบัญชีล็อกงวด</li>
                 <li>Auditor Pack ส่งผู้สอบบัญชี</li>
                 <li>ยกเลิกเอกสาร + Reverse แทนการลบ</li>
                 <li>ซื้อต่างชาติปิด VAT ได้แม้จด VAT</li>
@@ -360,7 +362,7 @@
                 <ul>
                     <li>บริษัท · จด VAT · อัตรา VAT</li>
                     <li>หน่วยสินค้า · หมวดสินค้า · คลัง</li>
-                    <li>ปีงบประมาณ · ปิดบัญชีปี</li>
+                    <li>ปีงบประมาณ · ปิดเดือนบัญชี · ปิดบัญชีปี</li>
                     <li>ผังบัญชี · ยอดยกมา</li>
                     <li>เลขเอกสาร: Prefix · Format · Running 4–5 หลัก</li>
                     <li>ผู้ใช้ · สิทธิ์ CRUD รายฟีเจอร์</li>
@@ -386,7 +388,7 @@
                     <li>ใบสั่งซื้อ / ใบสั่งจ้าง / ใบสั่งค่าบริการ</li>
                     <li>ประวัติการซื้อ · กรองตามวันที่</li>
                     <li>รับสินค้า + ใบกำกับซื้อ</li>
-                    <li>จ่ายชำระ · ใบสำคัญจ่าย · กรองประวัติ</li>
+                    <li>จ่ายชำระ · ใบสำคัญจ่าย · VAT ไม่ขอเครดิต</li>
                     <li>จ่ายเงินมัดจำ · ตัดเข้าใบซื้อ</li>
                     <li>เงินสดย่อย (Imprest)</li>
                     <li>ปิด VAT เมื่อซื้อต่างชาติ</li>
@@ -411,7 +413,8 @@
                     <li>เตือนค้าง Post เกิน 10 วัน</li>
                     <li>บันทึกอัตโนมัติ + VAT/WHT + แนบ</li>
                     <li>AI-OCR → VJ / PV / PO</li>
-                    <li>Reverse Entry (RD89)</li>
+                    <li>AI Chat ที่ปรึกษาบัญชี</li>
+                    <li>Reverse Entry · กรองรายการกลับ</li>
                     <li>สินทรัพย์ถาวร · ค่าเสื่อม</li>
                     <li>เงินเดือน · กรองรายการคำนวณแล้ว</li>
                 </ul>
@@ -419,7 +422,8 @@
             <article class="card out">
                 <h3>รายงาน / DBD</h3>
                 <ul>
-                    <li>งบทดลอง · P&amp;L · งบดุล · CF</li>
+                    <li>งบทดลอง (ยอดยกมาต้นงวด/งวดนี้)</li>
+                    <li>P&amp;L · งบดุล · CF</li>
                     <li>งบเปรียบเทียบปี (% DBD)</li>
                     <li>XBRL ยื่นงบออนไลน์</li>
                     <li>Auditor Pack ส่งผู้สอบบัญชี</li>
@@ -430,16 +434,15 @@
         </div>
 
         <div class="ocr-band">
-            <div class="ocr-band-label">AI-OCR<br>ใหม่</div>
+            <div class="ocr-band-label">AI<br>คู่กัน</div>
             <div class="ocr-band-body">
-                <h2>🤖 อ่านใบเสร็จ/ใบกำกับ → ร่างบัญชีอัตโนมัติ (Enterprise+)</h2>
+                <h2>🤖 AI-OCR อ่านเอกสาร + AI Chat ที่ปรึกษาบัญชี (ตั้งค่า webhook แยกกัน)</h2>
                 <div class="ocr-pills">
-                    <span>อัปโหลดรูป / PDF</span>
+                    <span>AI-OCR: อัปโหลดรูป / PDF</span>
                     <span>QR ถ่ายจากมือถือ</span>
-                    <span>n8n OCR อ่าน VAT</span>
-                    <span>→ สมุดเสมือน VJ</span>
-                    <span>→ ใบสำคัญจ่าย + แนบไฟล์</span>
-                    <span>→ ใบสั่งซื้อ PO</span>
+                    <span>→ VJ / ใบสำคัญจ่าย / PO</span>
+                    <span>AI Chat: ถามบัญชี · ร่าง Journal</span>
+                    <span>ตั้งค่าบริษัท → AI-OCR / AI Chat</span>
                     <span>ดูอินโฟกราฟิก AI-OCR แยก</span>
                 </div>
             </div>
@@ -483,6 +486,7 @@
                     <span>ลำดับที่ในใบแนบ (ใส่/เว้นว่างได้)</span>
                     <span>RD Prep .txt / ZIP</span>
                     <span>ปิดงวดภาษีรายเดือน</span>
+                    <span>ปิดเดือนบัญชี (ล็อกงวด)</span>
                     <span>Audit Trail ลบไม่ได้</span>
                     <span>รายงานสินค้าตามประกาศฯ 89</span>
                 </div>
@@ -499,7 +503,7 @@
         </div>
 
         <div class="footer">
-            <span>Biz-Flow · อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · สิงหาคม 2026 (กรองวันที่ · หมวดสินค้า · CN/DN · มัดจำ · CRUD · AI-OCR · QR แนบมือถือ)</span>
+            <span>Biz-Flow · อินโฟกราฟิกผลิตภัณฑ์ · biz-flow.org · ส.ค. 2026 (AI Chat · ปิดเดือนบัญชี · VAT ไม่ขอเครดิต · งบทดลองยอดยกมา · AI-OCR · QR)</span>
             <span>1 / 2</span>
         </div>
     </div>
@@ -622,12 +626,22 @@
             <article class="new-card">
                 <div class="tag">การเงิน</div>
                 <h3>ใบสำคัญจ่าย</h3>
-                <p>จ่ายค่าใช้จ่าย (VAT/WHT) หรือจ่ายเจ้าหนี้ทีละงวด · แก้/ยกเลิก · พิมพ์ใบหัก · เรียงคอลัมน์</p>
+                <p>จ่ายค่าใช้จ่าย (VAT/WHT) · เลือกขอเครดิตภาษีซื้อหรือไม่ · จ่ายเจ้าหนี้ทีละงวด · ค่าเริ่มต้นวิธีจ่าย = เงินสด</p>
             </article>
             <article class="new-card">
-                <div class="tag">ต้นทุน</div>
-                <h3>PV → ใบสั่งงาน</h3>
-                <p>เชื่อมใบสำคัญจ่ายเข้า Job Order เป็นต้นทุนค่าใช้จ่าย เหมือนผูกใบสั่งซื้อ</p>
+                <div class="tag">ภาษี</div>
+                <h3>VAT ไม่ขอเครดิต</h3>
+                <p>อาหาร · น้ำมัน · บันเทิง — รวม VAT เข้าค่าใช้จ่าย ไม่ขึ้นรายงานภาษีซื้อ · แก้หลังจ่ายได้</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">บัญชี</div>
+                <h3>ปิดเดือนบัญชี</h3>
+                <p>ที่หน้าปีงบประมาณ — ล็อกเดือนห้าม Post / ยืนยันสมุดเสมือน · เปิดเดือนชั่วคราวเมื่อต้องแก้ย้อนหลัง</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">บัญชี · AI</div>
+                <h3>AI Chat ที่ปรึกษา</h3>
+                <p>ถามบัญชี / ร่าง Journal จากข้อความ · webhook แยกจาก AI-OCR · ตั้งในตั้งค่าบริษัท → AI Chat</p>
             </article>
             <article class="new-card">
                 <div class="tag">บัญชี · AI</div>
@@ -635,9 +649,24 @@
                 <p>ถ่ายใบเสร็จ/ใบกำกับ → OCR อ่านยอด VAT → ร่างสมุดเสมือน · ใบสำคัญจ่าย · PO · แนบไฟล์อัตโนมัติ</p>
             </article>
             <article class="new-card">
+                <div class="tag">รายงาน</div>
+                <h3>งบทดลองยอดยกมา</h3>
+                <p>คอลัมน์ยอดยกมาต้นงวด + ยอดยกมางวดนี้ (ยกมา + เคลื่อนไหวปี) · Export Excel/PDF</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">บัญชี</div>
+                <h3>กรองสมุดรายวัน</h3>
+                <p>กรองเดือน · เฉพาะที่ยังไม่กลับรายการ · แสดงเลข JV อ้างอิงคู่ Reverse</p>
+            </article>
+            <article class="new-card">
                 <div class="tag">เอกสาร</div>
                 <h3>QR แนบจากมือถือ</h3>
                 <p>สแกน QR ในสมุดรายวัน / ใบสำคัญจ่าย / เงินสดย่อย เพื่อถ่ายใบเสร็จจากมือถือ · ไฟล์ตามเข้าสมุดรายวัน</p>
+            </article>
+            <article class="new-card">
+                <div class="tag">ต้นทุน</div>
+                <h3>PV → ใบสั่งงาน</h3>
+                <p>เชื่อมใบสำคัญจ่ายเข้า Job Order เป็นต้นทุนค่าใช้จ่าย เหมือนผูกใบสั่งซื้อ</p>
             </article>
             <article class="new-card">
                 <div class="tag">บัญชี</div>

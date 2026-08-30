@@ -1030,12 +1030,14 @@ def build_auditor_pack_zip(
                 f'{folder}/02_trial_balance.xlsx',
                 export_trial_balance_excel(
                     report['balances'], report['total_dr'], report['total_cr'],
+                    report.get('total_opening'), report.get('total_ending'),
                 ),
             )
             archive.writestr(
                 f'{folder}/02_trial_balance.pdf',
                 export_trial_balance_pdf(
                     report['balances'], report['total_dr'], report['total_cr'],
+                    report.get('total_opening'), report.get('total_ending'),
                 ),
             )
             archive.writestr(

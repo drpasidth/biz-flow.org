@@ -1056,6 +1056,11 @@ def _ai_ocr_page_context(request, **extra):
         )
         saved_docs = list(qs.filter(status=AiOcrSavedDocument.STATUS_SAVED)[:50])
         processed_docs = list(qs.filter(status=AiOcrSavedDocument.STATUS_PROCESSED)[:20])
+    preferred_dest = (request.GET.get('dest') or request.session.get('ai_ocr_preferred_dest') or '').strip()
+    if preferred_dest not in ('journal', 'payment_voucher', 'purchase_order'):
+        preferred_dest = 'journal'
+    if request.GET.get('dest') in ('journal', 'payment_voucher', 'purchase_order'):
+        request.session['ai_ocr_preferred_dest'] = preferred_dest
     ctx = {
         'section': 'ai_ocr_journal',
         'webhook_url': _ocr_webhook_url(),
@@ -1072,6 +1077,7 @@ def _ai_ocr_page_context(request, **extra):
         'saved_docs': saved_docs,
         'processed_docs': processed_docs,
         'saved_docs_count': len(saved_docs),
+        'preferred_destination': preferred_dest,
     }
     ctx.update(extra)
     return ctx

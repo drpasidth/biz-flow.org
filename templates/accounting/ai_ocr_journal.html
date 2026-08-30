@@ -408,7 +408,7 @@
             <div class="list-group">
                 <label class="list-group-item list-group-item-action">
                     <div class="form-check">
-                        <input class="form-check-input" type="radio" name="destination" id="destJournal" value="journal" checked>
+                        <input class="form-check-input" type="radio" name="destination" id="destJournal" value="journal" {% if preferred_destination != 'payment_voucher' and preferred_destination != 'purchase_order' %}checked{% endif %}>
                         <label class="form-check-label w-100" for="destJournal">
                             <strong>1. ลงสมุดบัญชี</strong>
                             <div class="small text-muted">สร้าง Journal Draft ในสมุดรายวันเสมือน — แก้บัญชี / รายละเอียด / จำนวนเงินได้ก่อนบันทึก</div>
@@ -417,7 +417,7 @@
                 </label>
                 <label class="list-group-item list-group-item-action">
                     <div class="form-check">
-                        <input class="form-check-input" type="radio" name="destination" id="destPv" value="payment_voucher">
+                        <input class="form-check-input" type="radio" name="destination" id="destPv" value="payment_voucher" {% if preferred_destination == 'payment_voucher' %}checked{% endif %}>
                         <label class="form-check-label w-100" for="destPv">
                             <strong>2. สร้างใบสำคัญจ่าย</strong>
                             <div class="small text-muted">เปิดฟอร์มใบสำคัญจ่ายค่าใช้จ่าย พร้อมเติมข้อมูลจาก OCR แล้วบันทึกตามปกติ</div>
@@ -426,7 +426,7 @@
                 </label>
                 <label class="list-group-item list-group-item-action">
                     <div class="form-check">
-                        <input class="form-check-input" type="radio" name="destination" id="destPo" value="purchase_order">
+                        <input class="form-check-input" type="radio" name="destination" id="destPo" value="purchase_order" {% if preferred_destination == 'purchase_order' %}checked{% endif %}>
                         <label class="form-check-label w-100" for="destPo">
                             <strong>3. สร้างใบสั่งซื้อ / สั่งจ้าง</strong>
                             <div class="small text-muted">เปิดฟอร์มใบสั่งซื้อ พร้อมบรรทัดรายการจาก OCR แล้วบันทึกตามปกติ</div>

@@ -1,8 +1,12 @@
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent if (_Path(__file__).resolve().parent / '_ssh_env.py').exists() else _Path(__file__).resolve().parent / 'scripts'))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
 import paramiko
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect('178.128.92.242', username='root', password='pS@0922648640Sp', timeout=30)
+ssh.connect('178.128.92.242', username='root', password=_ssh_password(), timeout=30)
 cmd = r'''
 cd /var/www/accounting_3
 /var/www/accounting_3/venv/bin/python <<'PY'

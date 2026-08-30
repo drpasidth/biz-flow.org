@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 
 from django import template
@@ -11,6 +12,14 @@ from accounting.permissions import user_has_feature_permission, NAV_FEATURE_MAP
 from accounting.ui_i18n import get_current_language, nav_icon_class, nav_label, translate, translate_phrase
 
 register = template.Library()
+
+
+@register.filter
+def as_json_attr(value):
+    """Serialize value to JSON for an HTML attribute (let template autoescape once)."""
+    if value is None:
+        return ''
+    return json.dumps(value, ensure_ascii=False, default=str)
 
 
 @register.simple_tag(takes_context=True)

@@ -125,18 +125,10 @@
                             <td class="text-center">{{ c.credit_days }}</td>
                             <td class="text-center">
                                 <div class="d-flex gap-1 justify-content-center">
-                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                    <button type="button" class="btn btn-sm btn-outline-primary js-edit-contact"
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
-                                            data-type="customer" data-id="{{ c.id }}" data-name="{{ c.name }}"
-                                            data-contact-name="{{ c.contact_name }}"
-                                            data-tax-id="{{ c.tax_id }}" data-phone="{{ c.phone }}"
-                                            data-address="{{ c.address }}" data-credit-days="{{ c.credit_days }}"
-                                            data-email="{{ c.email }}" data-line-id="{{ c.line_id }}"
-                                            data-branch-code="{{ c.branch_code }}"
-                                            data-bank-name="{{ c.bank_name }}"
-                                            data-bank-account-name="{{ c.bank_account_name }}"
-                                            data-bank-account-number="{{ c.bank_account_number }}"
-                                            data-bank-account-type="{{ c.bank_account_type }}">
+                                            data-type="customer" data-id="{{ c.id }}"
+                                            data-payload="{{ contacts_edit_json.customer|dict_get:c.id|as_json_attr }}">
                                         แก้ไข
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-danger"
@@ -240,18 +232,10 @@
                             <td class="text-center">{{ s.credit_days }}</td>
                             <td class="text-center">
                                 <div class="d-flex gap-1 justify-content-center">
-                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                    <button type="button" class="btn btn-sm btn-outline-primary js-edit-contact"
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
-                                            data-type="supplier" data-id="{{ s.id }}" data-name="{{ s.name }}"
-                                            data-contact-name="{{ s.contact_name }}"
-                                            data-tax-id="{{ s.tax_id }}" data-phone="{{ s.phone }}"
-                                            data-address="{{ s.address }}" data-credit-days="{{ s.credit_days }}"
-                                            data-email="{{ s.email }}" data-line-id="{{ s.line_id }}"
-                                            data-branch-code="{{ s.branch_code }}"
-                                            data-bank-name="{{ s.bank_name }}"
-                                            data-bank-account-name="{{ s.bank_account_name }}"
-                                            data-bank-account-number="{{ s.bank_account_number }}"
-                                            data-bank-account-type="{{ s.bank_account_type }}">
+                                            data-type="supplier" data-id="{{ s.id }}"
+                                            data-payload="{{ contacts_edit_json.supplier|dict_get:s.id|as_json_attr }}">
                                         แก้ไข
                                     </button>
                                     <button type="button" class="btn btn-sm btn-outline-danger"
@@ -412,6 +396,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
+{{ contacts_edit_json|json_script:"contacts-edit-data" }}
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
@@ -593,16 +578,20 @@ $(document).ready(function () {
         });
     }
 
-    {% if customers %}
-    tableRefs.customer = $('#customerTable').DataTable(dtOpts);
-    bindTableFilters('customer', tableRefs.customer);
-    setupBulkSelection('customer', tableRefs.customer);
-    {% endif %}
-    {% if suppliers %}
-    tableRefs.supplier = $('#supplierTable').DataTable(dtOpts);
-    bindTableFilters('supplier', tableRefs.supplier);
-    setupBulkSelection('supplier', tableRefs.supplier);
-    {% endif %}
+    try {
+        {% if customers %}
+        tableRefs.customer = $('#customerTable').DataTable(dtOpts);
+        bindTableFilters('customer', tableRefs.customer);
+        setupBulkSelection('customer', tableRefs.customer);
+        {% endif %}
+        {% if suppliers %}
+        tableRefs.supplier = $('#supplierTable').DataTable(dtOpts);
+        bindTableFilters('supplier', tableRefs.supplier);
+        setupBulkSelection('supplier', tableRefs.supplier);
+        {% endif %}
+    } catch (err) {
+        console.error('contacts DataTable init failed', err);
+    }
 
     $('#confirmBulkDeleteBtn').on('click', function () {
         if (!pendingBulkDeleteType) return;
@@ -613,64 +602,141 @@ $(document).ready(function () {
     });
 
     // Sync global modal tab with page tab
-    document.getElementById('pgTabSupplier').addEventListener('shown.bs.tab', function () {
-        const addBtn = document.querySelector('[data-bs-target="#globalContactModal"]');
-        if (addBtn) addBtn.dataset.defaultTab = 'supplier';
-    });
-    document.getElementById('pgTabCustomer').addEventListener('shown.bs.tab', function () {
-        const addBtn = document.querySelector('[data-bs-target="#globalContactModal"]');
-        if (addBtn) addBtn.dataset.defaultTab = 'customer';
-    });
+    const pgTabSupplier = document.getElementById('pgTabSupplier');
+    const pgTabCustomer = document.getElementById('pgTabCustomer');
+    if (pgTabSupplier) {
+        pgTabSupplier.addEventListener('shown.bs.tab', function () {
+            const addBtn = document.querySelector('[data-bs-target="#globalContactModal"]');
+            if (addBtn) addBtn.dataset.defaultTab = 'supplier';
+        });
+    }
+    if (pgTabCustomer) {
+        pgTabCustomer.addEventListener('shown.bs.tab', function () {
+            const addBtn = document.querySelector('[data-bs-target="#globalContactModal"]');
+            if (addBtn) addBtn.dataset.defaultTab = 'customer';
+        });
+    }
 
-    document.getElementById('globalContactModal').addEventListener('show.bs.modal', function () {
-        const addBtn = document.querySelector('[data-bs-target="#globalContactModal"]');
-        const tab = addBtn && addBtn.dataset.defaultTab === 'supplier' ? 'supplier' : 'customer';
-        if (typeof switchContactTab === 'function') switchContactTab(tab);
-    });
+    const globalContactModal = document.getElementById('globalContactModal');
+    if (globalContactModal) {
+        globalContactModal.addEventListener('show.bs.modal', function () {
+            const addBtn = document.querySelector('[data-bs-target="#globalContactModal"]');
+            const tab = addBtn && addBtn.dataset.defaultTab === 'supplier' ? 'supplier' : 'customer';
+            if (typeof switchContactTab === 'function') switchContactTab(tab);
+        });
+    }
+});
+</script>
+<script>
+(function () {
+    var contactsEditMap = { customer: {}, supplier: {} };
+    var mapEl = document.getElementById('contacts-edit-data');
+    if (mapEl) {
+        try { contactsEditMap = JSON.parse(mapEl.textContent) || contactsEditMap; } catch (e) {}
+    }
+    var lastEditBtn = null;
 
-    document.getElementById('editContactModal').addEventListener('show.bs.modal', function (event) {
-        const button = event.relatedTarget;
-        const type = button.dataset.type;
-        document.getElementById('editContactTitle').textContent = type === 'supplier' ? 'แก้ไขซัพพลายเออร์ / คู่ค้า' : 'แก้ไขลูกค้า';
-        document.getElementById('editOriginalContactType').value = type;
-        document.getElementById('editContactType').value = type;
-        document.getElementById('editContactId').value = button.dataset.id;
-        document.getElementById('editContactName').value = button.dataset.name || '';
-        document.getElementById('editContactContactName').value = button.dataset.contactName || '';
-        document.getElementById('editContactTaxId').value = button.dataset.taxId || '';
-        document.getElementById('editContactPhone').value = button.dataset.phone || '';
-        document.getElementById('editContactAddress').value = button.dataset.address || '';
-        document.getElementById('editContactCreditDays').value = button.dataset.creditDays || 30;
-        document.getElementById('editContactEmail').value = button.dataset.email || '';
-        document.getElementById('editContactLineId').value = button.dataset.lineId || '';
-        document.getElementById('editContactBankName').value = button.dataset.bankName || '';
-        document.getElementById('editContactBankAccountName').value = button.dataset.bankAccountName || '';
-        document.getElementById('editContactBankAccountNumber').value = button.dataset.bankAccountNumber || '';
-        document.getElementById('editContactBankAccountType').value = button.dataset.bankAccountType || '';
-        const branchCode = (button.dataset.branchCode || '').trim();
-        let branchKind = 'none';
+    function setInputValue(id, value) {
+        var el = document.getElementById(id);
+        if (el) el.value = (value == null ? '' : value);
+    }
+
+    function parsePayload(button) {
+        if (!button) return null;
+        var raw = button.getAttribute('data-payload');
+        if (raw) {
+            try { return JSON.parse(raw); } catch (e) {}
+        }
+        var type = button.getAttribute('data-type') || 'customer';
+        var id = String(button.getAttribute('data-id') || '');
+        var data = ((contactsEditMap[type] || {})[id]) || null;
+        if (data) return data;
+        data = ((contactsEditMap.supplier || {})[id]) || ((contactsEditMap.customer || {})[id]) || null;
+        return data;
+    }
+
+    function fillEditContactModal(button) {
+        if (!button) return;
+        if (button.closest) button = button.closest('.js-edit-contact') || button;
+        var type = button.getAttribute('data-type') || 'customer';
+        var id = String(button.getAttribute('data-id') || '');
+        var data = parsePayload(button) || {};
+        if (data && data.id && !type) type = 'supplier';
+
+        var title = document.getElementById('editContactTitle');
+        if (title) title.textContent = type === 'supplier' ? 'แก้ไขซัพพลายเออร์ / คู่ค้า' : 'แก้ไขลูกค้า';
+        setInputValue('editOriginalContactType', type);
+        setInputValue('editContactType', type);
+        setInputValue('editContactId', id || String(data.id || ''));
+        setInputValue('editContactName', data.name || '');
+        setInputValue('editContactContactName', data.contact_name || '');
+        setInputValue('editContactTaxId', data.tax_id || '');
+        setInputValue('editContactPhone', data.phone || '');
+        setInputValue('editContactAddress', data.address || '');
+        setInputValue('editContactCreditDays', data.credit_days != null ? data.credit_days : 30);
+        setInputValue('editContactEmail', data.email || '');
+        setInputValue('editContactLineId', data.line_id || '');
+        setInputValue('editContactBankName', data.bank_name || '');
+        setInputValue('editContactBankAccountName', data.bank_account_name || '');
+        setInputValue('editContactBankAccountNumber', data.bank_account_number || '');
+        setInputValue('editContactBankAccountType', data.bank_account_type || '');
+
+        var branchCode = String(data.branch_code || '').trim();
+        var branchKind = 'none';
         if (branchCode === '00000') branchKind = 'head_office';
         else if (branchCode) branchKind = 'branch';
-        const hq = document.getElementById('editContactBranchKindHq');
-        const br = document.getElementById('editContactBranchKindBranch');
-        const none = document.getElementById('editContactBranchKindNone');
+        var hq = document.getElementById('editContactBranchKindHq');
+        var br = document.getElementById('editContactBranchKindBranch');
+        var none = document.getElementById('editContactBranchKindNone');
         if (hq && br && none) {
             hq.checked = branchKind === 'head_office';
             br.checked = branchKind === 'branch';
             none.checked = branchKind === 'none';
         }
-        const codeInput = document.getElementById('editContactBranchCode');
-        const codeWrap = document.querySelector('#editContactModal .contact-branch-code-wrap');
+        var codeInput = document.getElementById('editContactBranchCode');
+        var codeWrap = document.querySelector('#editContactModal .contact-branch-code-wrap');
         if (codeInput) codeInput.value = branchKind === 'branch' ? branchCode : '';
         if (codeWrap) codeWrap.style.display = branchKind === 'branch' ? '' : 'none';
-    });
+    }
 
-    document.getElementById('deleteContactModal').addEventListener('show.bs.modal', function (event) {
-        const button = event.relatedTarget;
-        document.getElementById('deleteContactType').value = button.dataset.type;
-        document.getElementById('deleteContactId').value = button.dataset.id;
-        document.getElementById('deleteContactName').textContent = button.dataset.name || '';
-    });
-});
+    document.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.js-edit-contact') : null;
+        if (!btn) return;
+        lastEditBtn = btn;
+        fillEditContactModal(btn);
+    }, true);
+
+    function bindModals() {
+        var modal = document.getElementById('editContactModal');
+        if (modal && !modal.dataset.contactFillBound) {
+            modal.dataset.contactFillBound = '1';
+            modal.addEventListener('show.bs.modal', function (event) {
+                var btn = event.relatedTarget;
+                if (btn && btn.closest) btn = btn.closest('.js-edit-contact') || btn;
+                fillEditContactModal(btn || lastEditBtn);
+            });
+        }
+        var delModal = document.getElementById('deleteContactModal');
+        if (delModal && !delModal.dataset.contactFillBound) {
+            delModal.dataset.contactFillBound = '1';
+            delModal.addEventListener('show.bs.modal', function (event) {
+                var button = event.relatedTarget;
+                if (!button) return;
+                var type = button.getAttribute('data-type') || 'customer';
+                var id = String(button.getAttribute('data-id') || '');
+                var data = parsePayload(button) || ((contactsEditMap[type] || {})[id]) || {};
+                setInputValue('deleteContactType', type);
+                setInputValue('deleteContactId', id);
+                var nameEl = document.getElementById('deleteContactName');
+                if (nameEl) nameEl.textContent = data.name || button.getAttribute('data-name') || '';
+            });
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindModals);
+    } else {
+        bindModals();
+    }
+})();
 </script>
 {% endblock %}

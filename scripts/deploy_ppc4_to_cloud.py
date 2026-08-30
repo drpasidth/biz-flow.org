@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-import sys as _sys
-from pathlib import Path as _Path
-_sys.path.insert(0, str(_Path(__file__).resolve().parent))
-from _ssh_env import ssh_password as _ssh_password  # noqa: E402
-"""Deploy e:\\ppc4 -> root@178.128.92.242:/var/www/ppc4/"""
+"""Deploy f:\\ppc4 -> root@178.128.92.242:/var/www/ppc4/"""
 from __future__ import annotations
 
 import io
+import sys as _sys
 import tarfile
 import time
 from pathlib import Path
@@ -14,11 +11,14 @@ from pathlib import Path
 import paramiko
 from scp import SCPClient
 
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
+
 HOST = '178.128.92.242'
 USER = 'root'
 PASSWORD = _ssh_password()
 REMOTE = '/var/www/ppc4'
-LOCAL = Path(r'e:\ppc4')
+LOCAL = Path(r'f:\ppc4')
 SERVICE = 'gunicorn-ppc4_1.service'
 
 SKIP_DIR_NAMES = {
@@ -57,7 +57,7 @@ def should_skip(path: Path, root: Path) -> bool:
 
 
 def build_tar(local_root: Path) -> Path:
-    out = Path(r'e:\accounting_2-pos\scripts\_ppc4_deploy.tar.gz')
+    out = Path(r'f:\accounting_2-pos\scripts\_ppc4_deploy.tar.gz')
     print(f'Creating archive {out} ...')
     count = 0
     with tarfile.open(out, 'w:gz') as tar:
@@ -125,6 +125,7 @@ def main():
         f'{REMOTE}/stock_management {REMOTE}/task_management {REMOTE}/tenancy {REMOTE}/templates '
         f'{REMOTE}/static {REMOTE}/templatetags {REMOTE}/manage.py 2>/dev/null || true',
         f'cd {REMOTE} && ./venv/bin/python manage.py migrate --noinput',
+        f'cd {REMOTE} && ./venv/bin/python manage.py migrate_all_tenants --app crm',
         f'cd {REMOTE} && ./venv/bin/python manage.py collectstatic --noinput',
         f'systemctl restart {SERVICE}',
         f'systemctl is-active {SERVICE}',

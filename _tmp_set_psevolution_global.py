@@ -1,3 +1,7 @@
+import sys as _sys
+from pathlib import Path as _Path
+_sys.path.insert(0, str(_Path(__file__).resolve().parent if (_Path(__file__).resolve().parent / '_ssh_env.py').exists() else _Path(__file__).resolve().parent / 'scripts'))
+from _ssh_env import ssh_password as _ssh_password  # noqa: E402
 import json
 from pathlib import Path
 
@@ -5,7 +9,7 @@ import paramiko
 
 HOST = '178.128.92.242'
 USER = 'root'
-PASSWORD = 'pS@0922648640Sp'
+PASSWORD = _ssh_password()
 REMOTE = '/var/www/accounting_3'
 GLOBAL_KEY = '_global'
 LOCAL = Path(r'E:/accounting_2/vat_form_layouts.json')

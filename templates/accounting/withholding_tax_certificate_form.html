@@ -314,6 +314,10 @@
             if (payeeBranch) payeeBranch.value = s.branch_code || '00000';
             if (formType && s.form_type) formType.value = s.form_type;
         });
+        // เมื่อเปิดฟอร์มแก้ไขและมีคู่ค้าถูกเลือกไว้แล้ว ให้เติมข้อมูลทันที
+        if (payeeSupplierSel.value) {
+            payeeSupplierSel.dispatchEvent(new Event('change'));
+        }
     }
 })();
 </script>

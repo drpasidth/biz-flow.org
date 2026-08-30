@@ -111,6 +111,7 @@ def fiscal_year(request):
     )
     virtual_journal_pending = 0
     virtual_journal_stale = 0
+    virtual_journal_badge_tone = ''
     from .services import VIRTUAL_JOURNAL_STALE_DAYS, is_virtual_journal_enabled
     if tenant and is_virtual_journal_enabled(tenant):
         try:
@@ -122,9 +123,17 @@ def fiscal_year(request):
             # เตือนเมื่อวันที่เอกสาร (jdate) ค้างในสมุดเสมือนเกินกำหนด
             stale_cutoff = timezone.localdate() - timedelta(days=VIRTUAL_JOURNAL_STALE_DAYS)
             virtual_journal_stale = pending_qs.filter(jdate__lte=stale_cutoff).count()
+            if virtual_journal_pending:
+                if virtual_journal_stale >= virtual_journal_pending:
+                    virtual_journal_badge_tone = 'danger'
+                elif virtual_journal_stale == 0:
+                    virtual_journal_badge_tone = 'warning'
+                else:
+                    virtual_journal_badge_tone = 'mixed'
         except (ProgrammingError, Exception):
             virtual_journal_pending = 0
             virtual_journal_stale = 0
+            virtual_journal_badge_tone = ''
     show_virtual_journals_nav = bool(nav_can.get('virtual_journals'))
     return {
         'current_tenant': tenant,
@@ -153,6 +162,7 @@ def fiscal_year(request):
         'virtual_journal_enabled': virtual_journal_enabled,
         'virtual_journal_pending': virtual_journal_pending,
         'virtual_journal_stale': virtual_journal_stale,
+        'virtual_journal_badge_tone': virtual_journal_badge_tone,
         'virtual_journal_stale_days': VIRTUAL_JOURNAL_STALE_DAYS,
         'show_virtual_journals_nav': show_virtual_journals_nav,
         'tenant_pending_payment': pending_payment,

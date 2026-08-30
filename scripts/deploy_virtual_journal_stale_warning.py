@@ -12,7 +12,6 @@ REMOTE = '/var/www/accounting_ecommerce'
 LOCAL = Path(r'E:\accounting_2-pos')
 SERVICE = 'gunicorn-accounting_ecommerce.service'
 FILES = [
-    'accounting/views.py',
     'accounting/context_processors.py',
     'templates/accounting/virtual_journals.html',
     'templates/accounting/base.html',

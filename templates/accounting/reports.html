@@ -121,28 +121,43 @@
             </div>
             <div class="table-responsive">
                 <table class="table table-striped table-hover align-middle">
-                    <thead><tr><th>รหัส</th><th>ชื่อบัญชี</th><th>ประเภท</th><th class="text-end">เดบิต</th><th class="text-end">เครดิต</th><th class="text-end">คงเหลือ</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>รหัส</th>
+                            <th>ชื่อบัญชี</th>
+                            <th>ประเภท</th>
+                            <th class="text-end">ยอดยกมาต้นงวด</th>
+                            <th class="text-end">เดบิต</th>
+                            <th class="text-end">เครดิต</th>
+                            <th class="text-end">ยอดยกมางวดนี้</th>
+                        </tr>
+                    </thead>
                     <tbody>
                     {% for row in balances %}
                         <tr>
                             <td>{{ row.code }}</td>
                             <td>{{ row.name }}</td>
                             <td>{{ row.type }}</td>
+                            <td class="text-end">{{ row.opening_balance|currency }}</td>
                             <td class="text-end">{{ row.debit|currency }}</td>
                             <td class="text-end">{{ row.credit|currency }}</td>
-                            <td class="text-end">{{ row.balance|currency }}</td>
+                            <td class="text-end">{{ row.ending_balance|currency }}</td>
                         </tr>
                     {% endfor %}
                     </tbody>
                     <tfoot>
                         <tr>
                             <th colspan="3" class="text-end">รวมทั้งสิ้น</th>
+                            <th class="text-end">{{ total_opening|currency }}</th>
                             <th class="text-end">{{ total_dr|currency }}</th>
                             <th class="text-end">{{ total_cr|currency }}</th>
-                            <th></th>
+                            <th class="text-end">{{ total_ending|currency }}</th>
                         </tr>
                     </tfoot>
                 </table>
+                <p class="small text-muted mb-0 mt-2">
+                    ยอดยกมาต้นงวด = ยอดที่ตั้งในผังบัญชี · เดบิต/เครดิต = เคลื่อนไหวในปีงบประมาณที่เลือก · ยอดยกมางวดนี้ = ยอดยกมาต้นงวด + เคลื่อนไหวงวด
+                </p>
             </div>
         </div>
     </div>

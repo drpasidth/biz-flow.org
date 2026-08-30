@@ -288,12 +288,38 @@
             background: #dc3545;
             color: #fff;
         }
+        .sidebar .nav-group-badge--mixed {
+            background: #fd7e14;
+            color: #fff;
+        }
+        .sidebar-vj-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.35rem;
+            padding: 0 .35rem;
+            border-radius: 999px;
+            border: 2px solid var(--app-sidebar);
+            color: #111827;
+            font-size: .72rem;
+            font-weight: 700;
+            line-height: 1.2rem;
+            text-decoration: none;
+        }
+        .sidebar-vj-count--warning { background: #ffc107; color: #111827; }
+        .sidebar-vj-count--danger { background: #dc3545; color: #fff; }
+        .sidebar-vj-count--mixed { background: #fd7e14; color: #fff; }
+        .sidebar-vj-count:hover { filter: brightness(.94); color: inherit; }
         .sidebar .nav-link .badge-vj-pending {
             background: #ffc107;
             color: #111827;
         }
         .sidebar .nav-link .badge-vj-stale {
             background: #dc3545;
+            color: #fff;
+        }
+        .sidebar .nav-link .badge-vj-mixed {
+            background: #fd7e14;
             color: #fff;
         }
         .sidebar .nav-group-caption {
@@ -507,6 +533,13 @@
                 <span class="sidebar-package-dot {% if tenant_package_entitled %}bg-success{% else %}bg-danger{% endif %}"
                       title="{{ tenant_package.name }}{% if not tenant_package_entitled %} (expired){% elif tenant_trial_ends_at %} trial → {{ tenant_trial_ends_at|date:'d/m/Y' }}{% endif %}"></span>
                 {% endif %}
+                {% if show_virtual_journals_nav and virtual_journal_pending %}
+                <a href="{% tenant_url 'accounting:virtual_journals' %}"
+                   class="sidebar-vj-count sidebar-vj-count--{{ virtual_journal_badge_tone }}"
+                   title="{% if virtual_journal_badge_tone == 'danger' %}สมุดเสมือน {{ virtual_journal_pending }} รายการ — ทั้งหมดเกิน {{ virtual_journal_stale_days }} วัน{% elif virtual_journal_badge_tone == 'mixed' %}สมุดเสมือน {{ virtual_journal_pending }} รายการ — {{ virtual_journal_stale }} รายการเกิน {{ virtual_journal_stale_days }} วัน{% else %}สมุดเสมือน {{ virtual_journal_pending }} รายการรอ Post{% endif %}">
+                    {{ virtual_journal_pending }}
+                </a>
+                {% endif %}
                 <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="{% ui "common.hide_menu" %}" aria-label="{% ui "common.hide_menu" %}">◀</button>
             </div>
 
@@ -605,15 +638,15 @@
                 </div>
 
                 <div class="nav-group" data-nav-group="journals">
-                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% if virtual_journal_stale and show_virtual_journals_nav %}{% ui "nav.group.journals" %} — มี {{ virtual_journal_stale }} รายการค้างในสมุดเสมือนเกิน {{ virtual_journal_stale_days }} วัน ควร Post{% elif virtual_journal_pending and show_virtual_journals_nav %}{% ui "nav.group.journals" %} — มี {{ virtual_journal_pending }} รายการรอ Post ในสมุดเสมือน{% else %}{% ui "nav.group.journals" %}{% endif %}" aria-label="{% ui "nav.group.journals" %}">
-                        <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-journal-text"></i>{% if show_virtual_journals_nav and virtual_journal_pending %}{% if virtual_journal_stale %}<span class="nav-group-badge nav-group-badge--danger">{{ virtual_journal_stale }}</span>{% else %}<span class="nav-group-badge nav-group-badge--warning">{{ virtual_journal_pending }}</span>{% endif %}{% endif %}</span>
-                        {% if virtual_journal_stale and show_virtual_journals_nav %}<span class="visually-hidden">มี {{ virtual_journal_stale }} รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ยังไม่ได้ Post</span>{% elif virtual_journal_pending and show_virtual_journals_nav %}<span class="visually-hidden">มี {{ virtual_journal_pending }} รายการรอ Post ในสมุดเสมือน</span>{% endif %}
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% if virtual_journal_pending and show_virtual_journals_nav %}{% if virtual_journal_badge_tone == 'danger' %}{% ui "nav.group.journals" %} — สมุดเสมือน {{ virtual_journal_pending }} รายการ ทั้งหมดเกิน {{ virtual_journal_stale_days }} วัน{% elif virtual_journal_badge_tone == 'mixed' %}{% ui "nav.group.journals" %} — สมุดเสมือน {{ virtual_journal_pending }} รายการ ({{ virtual_journal_stale }} เกิน {{ virtual_journal_stale_days }} วัน){% else %}{% ui "nav.group.journals" %} — สมุดเสมือน {{ virtual_journal_pending }} รายการรอ Post{% endif %}{% else %}{% ui "nav.group.journals" %}{% endif %}" aria-label="{% ui "nav.group.journals" %}">
+                        <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-journal-text"></i>{% if show_virtual_journals_nav and virtual_journal_pending %}<span class="nav-group-badge nav-group-badge--{{ virtual_journal_badge_tone }}">{{ virtual_journal_pending }}</span>{% endif %}</span>
+                        {% if virtual_journal_pending and show_virtual_journals_nav %}<span class="visually-hidden">สมุดเสมือน {{ virtual_journal_pending }} รายการรอ Post{% if virtual_journal_stale %} — {{ virtual_journal_stale }} รายการเกิน {{ virtual_journal_stale_days }} วัน{% endif %}</span>{% endif %}
                         <span class="nav-group-caption">{% ui "nav.caption.journals" %}</span>
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.journals" %}</div>
                         {% if nav_can.journals %}<a href="{% tenant_url 'accounting:journals' %}" class="nav-link {% if section == 'journals' %}active{% endif %}">{% ui_nav_item "nav.journals" %}</a>{% endif %}
-                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_stale %} <span class="badge badge-vj-stale" title="รายการค้างเกิน {{ virtual_journal_stale_days }} วัน ควร Post">{{ virtual_journal_stale }}</span>{% elif virtual_journal_pending %} <span class="badge badge-vj-pending" title="รายการรอ Post ในสมุดเสมือน">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
+                        {% if nav_can.virtual_journals %}<a href="{% tenant_url 'accounting:virtual_journals' %}" class="nav-link {% if section == 'virtual_journals' %}active{% endif %}">{% ui_nav_item "nav.virtual_journals" %}{% if virtual_journal_pending %} <span class="badge {% if virtual_journal_badge_tone == 'danger' %}badge-vj-stale{% elif virtual_journal_badge_tone == 'mixed' %}badge-vj-mixed{% else %}badge-vj-pending{% endif %}" title="{% if virtual_journal_badge_tone == 'danger' %}ทั้งหมด {{ virtual_journal_pending }} รายการเกิน {{ virtual_journal_stale_days }} วัน{% elif virtual_journal_badge_tone == 'mixed' %}{{ virtual_journal_stale }}/{{ virtual_journal_pending }} รายการเกิน {{ virtual_journal_stale_days }} วัน{% else %}{{ virtual_journal_pending }} รายการรอ Post{% endif %}">{{ virtual_journal_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.auto_journal %}<a href="{% tenant_url 'accounting:auto_journal' %}" class="nav-link {% if section == 'auto_journal' %}active{% endif %}">{% ui_nav_item "nav.auto_journal" %}</a>{% endif %}
                         {% if nav_can.ai_ocr_journal %}<a href="{% tenant_url 'accounting:ai_ocr_journal' %}" class="nav-link {% if section == 'ai_ocr_journal' %}active{% endif %}">{% ui_nav_item "nav.ai_ocr_journal" %}</a>{% endif %}
                     </div>
@@ -713,6 +746,7 @@
                         {% if nav_can.vendor_deposits %}<a href="{% tenant_url 'accounting:vendor_deposits' %}" class="nav-link {% if section == 'vendor_deposits' %}active{% endif %}">{% ui_nav_item "nav.vendor_deposits" %}</a>{% endif %}
                         {% if nav_can.petty_cash %}<a href="{% tenant_url 'accounting:petty_cash' %}" class="nav-link {% if section == 'petty_cash' %}active{% endif %}">{% ui_nav_item "nav.petty_cash" %}</a>{% endif %}
                         {% if nav_can.payment_vouchers %}<a href="{% tenant_url 'accounting:payment_vouchers' %}" class="nav-link {% if section == 'payment_vouchers' %}active{% endif %}">{% ui_nav_item "nav.payment_vouchers" %}</a>{% endif %}
+                        {% if nav_can.receipt_vouchers %}<a href="{% tenant_url 'accounting:receipt_vouchers' %}" class="nav-link {% if section == 'receipt_vouchers' %}active{% endif %}">{% ui_nav_item "nav.receipt_vouchers" %}</a>{% endif %}
                         {% if nav_can.payroll %}<a href="{% tenant_url 'accounting:payroll' %}" class="nav-link {% if section == 'payroll' %}active{% endif %}">{% ui_nav_item "nav.payroll" %}</a>{% endif %}
                         {% if nav_can.wht_reports %}<a href="{% tenant_url 'accounting:wht_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'wht_reports' %}active{% endif %}">{% ui_nav_item "nav.wht_reports" %}</a>{% endif %}
                         {% if is_tenant_admin_member or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}

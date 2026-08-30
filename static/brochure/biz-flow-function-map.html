@@ -275,8 +275,8 @@
             <div class="layer">
                 <div class="layer-label">1<br>ตั้งค่า<br>หลัก</div>
                 <div class="layer-body">
-                    <div class="node"><strong>ตั้งค่าบริษัท</strong><span>VAT · สาขา · เลขเอกสาร Prefix/Format/Running · SMTP · สวิตช์บัญชีเสมือน</span></div>
-                    <div class="node"><strong>ปีงบประมาณ</strong><span>เลือกงวด · ปิดบัญชีปี · ไม่ใช่ล็อกเดือน</span></div>
+                    <div class="node"><strong>ตั้งค่าบริษัท</strong><span>VAT · สาขา · เลขเอกสาร Prefix/Format/Running · SMTP · สวิตช์บัญชีเสมือน · AI-OCR / AI Chat</span></div>
+                    <div class="node"><strong>ปีงบประมาณ</strong><span>ปิดเดือนบัญชี · ปิดบัญชีปี</span></div>
                     <div class="node"><strong>ผังบัญชี</strong><span>COA · ยอดยกมา · Mapping งบ</span></div>
                     <div class="node"><strong>ลูกค้า / คู่ค้า</strong><span>เลขผู้เสียภาษี · สาขา · บัญชีโอน</span></div>
                     <div class="node stock"><strong>สินค้า / คลัง</strong><span>สินค้า · บริการ · หน่วย · คลัง</span></div>
@@ -295,7 +295,7 @@
                     <div class="node sales"><strong>Ecommerce</strong><span>ออเดอร์ → อนุมัติเป็นขาย</span></div>
                     <div class="node buy"><strong>ใบสั่งซื้อ / จ้าง / บริการ</strong><span>เอกสารสั่งของ</span></div>
                     <div class="node buy"><strong>รับสินค้า + ใบกำกับ</strong><span>เข้าคลัง · ลงบัญชีซื้อ</span></div>
-                    <div class="node buy"><strong>จ่ายชำระ / ใบสำคัญจ่าย</strong><span>ปิดเจ้าหนี้ · ค่าใช้จ่าย · WHT · QR แนบ</span></div>
+                    <div class="node buy"><strong>จ่ายชำระ / ใบสำคัญจ่าย</strong><span>ปิดเจ้าหนี้ · ค่าใช้จ่าย · VAT ไม่ขอเครดิต · WHT · QR</span></div>
                     <div class="node buy"><strong>เงินสดย่อย</strong><span>Imprest · เบิกชดเชย · QR แนบ</span></div>
                     <div class="node"><strong>เงินเดือน</strong><span>ค่าจ้าง · สปส. · ภ.ง.ด.1</span></div>
                     <div class="node"><strong>Job Costing</strong><span>ต้นทุนงาน · PV / PO</span></div>
@@ -307,9 +307,10 @@
                 <div class="layer-body">
                     <div class="node hub gl">
                         <strong>บัญชีเสมือน (VJ) → Post → สมุดจริง (JV)</strong>
-                        <span>บัญชีเสมือนเป็น staging ก่อนลงสมุดจริง · เตือนรายการค้างเกิน 10 วัน · รวมรายการจากเอกสารขาย ซื้อ รับจ่าย ใบสำคัญจ่าย เงินสดย่อย เงินเดือน ค่าไฟฟ้า และบันทึกมือ · บังคับเดบิต = เครดิต · รายการโพสต์แล้วใช้ Reverse Entry แทนการลบ</span>
+                        <span>บัญชีเสมือนเป็น staging ก่อนลงสมุดจริง · เตือนรายการค้างเกิน 10 วัน · รวมรายการจากเอกสารขาย ซื้อ รับจ่าย ใบสำคัญจ่าย เงินสดย่อย เงินเดือน ค่าไฟฟ้า AI-OCR และบันทึกมือ · บังคับเดบิต = เครดิต · รายการโพสต์แล้วใช้ Reverse Entry แทนการลบ · กรองเดือน/ซ่อนรายการกลับแล้ว</span>
                     </div>
                     <div class="node gl"><strong>บัญชีเสมือน</strong><span>ตรวจทานก่อน Post · แก้/ลบได้จนกว่าจะลงสมุดจริง</span></div>
+                    <div class="node gl"><strong>AI-OCR · AI Chat</strong><span>อ่านใบเสร็จ / ถามบัญชี · webhook แยก</span></div>
                     <div class="node gl"><strong>บัญชีแยกประเภท</strong><span>ยอดสะสมทุกบัญชีหลัง Post</span></div>
                     <div class="node gl"><strong>สินทรัพย์ถาวร</strong><span>ค่าเสื่อม · จดทะเบียน</span></div>
                     <div class="node stock"><strong>Stock Move</strong><span>รับเข้า / จ่ายออก / ปรับ</span></div>
@@ -320,11 +321,11 @@
                 <div class="layer-label">4<br>ผลลัพธ์<br>&amp; ตรวจ</div>
                 <div class="layer-body">
                     <div class="node out"><strong>Dashboard</strong><span>KPI · กราฟ · YTD</span></div>
-                    <div class="node out"><strong>งบการเงิน</strong><span>งบทดลอง · P&amp;L · งบดุล · CF · SCE</span></div>
+                    <div class="node out"><strong>งบการเงิน</strong><span>งบทดลองยอดยกมา · P&amp;L · งบดุล · CF · SCE</span></div>
                     <div class="node out"><strong>งบเปรียบเทียบ</strong><span>% ตามหลัก DBD</span></div>
                     <div class="node out"><strong>Auditor Pack</strong><span>ZIP ส่งผู้สอบบัญชี (PBC)</span></div>
                     <div class="node out"><strong>XBRL (DBD)</strong><span>เตรียมยื่นงบออนไลน์</span></div>
-                    <div class="node tax"><strong>ศูนย์การเงิน / RD Prep</strong><span>ภ.พ.30 · ภ.ง.ด. · ปิดงวดภาษีรายเดือน</span></div>
+                    <div class="node tax"><strong>ศูนย์การเงิน / RD Prep</strong><span>ภ.พ.30 · ภ.ง.ด. · ปิดงวดภาษี · ปิดเดือนบัญชี</span></div>
                     <div class="node tax"><strong>Audit Trail</strong><span>สร้าง/แก้/ยกเลิกเอกสารภาษี</span></div>
                     <div class="node out"><strong>Log Book</strong><span>กิจกรรมผู้ใช้ / ระบบ</span></div>
                     <div class="node stock"><strong>รายงานสต็อก</strong><span>รับ–จ่าย–คงเหลือ</span></div>
@@ -403,7 +404,7 @@
         </div>
 
         <div class="footer-row">
-            <span>เอกสารอ้างอิงภายใน · biz-flow.org</span>
+            <span>Biz-Flow · แผนผังฟังก์ชัน · biz-flow.org · ส.ค. 2026 (AI Chat · ปิดเดือน · VAT ไม่ขอเครดิต · งบทดลองยอดยกมา)</span>
             <span class="page-num">1 / 2</span>
         </div>
     </section>
@@ -491,14 +492,14 @@
                     <span class="chip core">RD Prep WHT</span><span class="arrow">→</span>
                     <span class="chip">ปิดงวดภาษีรายเดือน</span>
                 </div>
-                <p class="note">จด VAT แล้วระบบบังคับ VAT บนเอกสาร · ปิดงวดภาษีสรุป VAT/WHT ลง GL (ยังไม่ล็อกห้ามแก้เอกสารย้อนหลัง)</p>
+                <p class="note">จด VAT แล้วระบบบังคับ VAT บนเอกสาร · ปิดงวดภาษีสรุป VAT/WHT ลง GL · ปิดเดือนบัญชีล็อกห้าม Post ในเดือนที่ปิด</p>
             </div>
 
             <div class="flow-card">
                 <h3><span class="dot" style="background:var(--out)"></span>สายงานงบการเงิน &amp; DBD</h3>
                 <div class="chain">
                     <span class="chip core">JV โพสต์แล้ว</span><span class="arrow">→</span>
-                    <span class="chip">งบทดลอง</span><span class="arrow">→</span>
+                    <span class="chip">งบทดลอง (ยอดยกมา)</span><span class="arrow">→</span>
                     <span class="chip">P&amp;L / งบดุล / CF</span><span class="arrow">→</span>
                     <span class="chip">เปรียบเทียบปี (DBD %)</span>
                 </div>

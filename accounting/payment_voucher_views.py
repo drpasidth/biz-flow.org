@@ -792,7 +792,7 @@ def _action_create_voucher(request, tenant):
     note = (request.POST.get('note') or '').strip()
     has_receipt = request.POST.get('has_receipt') == 'on'
     pay_now = request.POST.get('pay_now') == 'on'
-    method = (request.POST.get('method') or 'โอนเงิน').strip()
+    method = (request.POST.get('method') or 'เงินสด').strip()
     # Cash is paid at create time — always settle so the entry hits virtual journal.
     if method == 'เงินสด':
         pay_now = True
@@ -974,7 +974,7 @@ def _record_settlement(request, tenant, voucher, *, amount, pdate, method, sourc
     if amount > balance:
         raise ValueError(f'จ่ายเกินยอดคงเหลือ {balance:,.2f} บาท')
     if method not in dict(PAYMENT_VOUCHER_METHODS):
-        method = 'โอนเงิน'
+        method = 'เงินสด'
     source = Account.objects.filter(tenant=tenant, code=source_code, is_active=True).first()
     if not source:
         raise ValueError('กรุณาเลือกบัญชีเงินสด/ธนาคารที่จ่าย')
@@ -1045,7 +1045,7 @@ def _action_record_payment(request, tenant):
     )
     amount = _dec(request.POST.get('amount') or request.POST.get('pay_amount'))
     pdate = _parse_date(request.POST.get('pdate'))
-    method = (request.POST.get('method') or 'โอนเงิน').strip()
+    method = (request.POST.get('method') or 'เงินสด').strip()
     source_code = (request.POST.get('source_account_code') or '').strip()
     note = (request.POST.get('note') or '').strip()
     proof = request.FILES.get('payment_proof') or request.FILES.get('attachment')

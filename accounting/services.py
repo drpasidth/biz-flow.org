@@ -756,15 +756,20 @@ def get_balances(fiscal_year=None, tenant=None):
         totals = qs.aggregate(debit=Sum('debit'), credit=Sum('credit'))
         debit = totals['debit'] or Decimal('0.00')
         credit = totals['credit'] or Decimal('0.00')
-        balance = debit - credit if account.normal == 'debit' else credit - debit
+        movement = debit - credit if account.normal == 'debit' else credit - debit
+        opening = account.opening_balance or Decimal('0.00')
+        # balance = period movement only (P&L / year-end close rely on this)
+        # ending_balance = opening + movement (trial balance / accounts page)
         balances.append({
             'code': account.code,
             'name': account.name,
             'type': account.type,
             'normal': account.normal,
+            'opening_balance': opening,
             'debit': debit,
             'credit': credit,
-            'balance': balance,
+            'balance': movement,
+            'ending_balance': opening + movement,
         })
     return balances
 

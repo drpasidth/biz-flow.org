@@ -13,6 +13,7 @@ from . import combined_docs_views
 from . import installment_views
 from . import petty_cash_views
 from . import payment_voucher_views
+from . import receipt_voucher_views
 from . import auditor_pack_views
 from . import ai_ocr_views
 from . import dsar_views
@@ -153,6 +154,18 @@ urlpatterns = [
         'payment-vouchers/<int:voucher_id>/withholding-tax/',
         payment_voucher_views.payment_voucher_withholding_tax_view,
         name='payment_voucher_withholding_tax',
+    ),
+    path('receipt-vouchers/', receipt_voucher_views.receipt_vouchers_view, name='receipt_vouchers'),
+    path('receipt-vouchers/<int:voucher_id>/print/', receipt_voucher_views.receipt_voucher_print_view, name='receipt_voucher_print'),
+    path(
+        'receipt-vouchers/<int:voucher_id>/edit-qr.png',
+        receipt_voucher_views.receipt_voucher_edit_qr_view,
+        name='receipt_voucher_edit_qr',
+    ),
+    path(
+        'receipt-vouchers/<int:voucher_id>/attach-qr.png',
+        receipt_voucher_views.receipt_voucher_attach_qr_view,
+        name='receipt_voucher_attach_qr',
     ),
     path('reports/', views.reports_view, name='reports'),
     path('reports/auditor-pack/', auditor_pack_views.auditor_pack_view, name='auditor_pack'),

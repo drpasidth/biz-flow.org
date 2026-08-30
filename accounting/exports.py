@@ -517,18 +517,32 @@ def export_vat_report_pdf(report, company_setting, report_type):
     return buf.getvalue()
 
 
-def export_trial_balance_excel(rows, total_dr, total_cr):
+def export_trial_balance_excel(rows, total_dr, total_cr, total_opening=None, total_ending=None):
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
     buf = io.BytesIO()
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Trial Balance'
-    headers = ['รหัส', 'ชื่อบัญชี', 'ประเภท', 'เดบิต', 'เครดิต']
+    headers = ['รหัส', 'ชื่อบัญชี', 'ประเภท', 'ยอดยกมาต้นงวด', 'เดบิต', 'เครดิต', 'ยอดยกมางวดนี้']
     ws.append(headers)
+    if total_opening is None:
+        total_opening = sum(Decimal(str(row.get('opening_balance') or 0)) for row in rows)
+    if total_ending is None:
+        total_ending = sum(
+            Decimal(str(row.get('ending_balance', row.get('balance') or 0))) for row in rows
+        )
     for row in rows:
-        ws.append([row['code'], row['name'], row['type'], float(row['debit']), float(row['credit'])])
-    ws.append(['', 'รวมทั้งสิ้น', '', float(total_dr), float(total_cr)])
+        opening = Decimal(str(row.get('opening_balance') or 0))
+        ending = Decimal(str(row.get('ending_balance', row.get('balance') or 0)))
+        ws.append([
+            row['code'], row['name'], row['type'],
+            float(opening), float(row['debit']), float(row['credit']), float(ending),
+        ])
+    ws.append([
+        '', 'รวมทั้งสิ้น', '',
+        float(total_opening), float(total_dr), float(total_cr), float(total_ending),
+    ])
     for cell in ws[1]:
         cell.fill = PatternFill('solid', fgColor='17385D')
         cell.font = Font(color='FFFFFF', bold=True)
@@ -537,7 +551,7 @@ def export_trial_balance_excel(rows, total_dr, total_cr):
         cell.fill = PatternFill('solid', fgColor='E7F1FF')
     for col in ws.columns:
         ws.column_dimensions[col[0].column_letter].width = min(max(len(str(c.value or '')) for c in col) + 3, 40)
-    for row in ws.iter_rows(min_row=2, min_col=4, max_col=5):
+    for row in ws.iter_rows(min_row=2, min_col=4, max_col=7):
         for cell in row:
             cell.number_format = '#,##0.00'
             cell.alignment = Alignment(horizontal='right')
@@ -1329,24 +1343,36 @@ def export_stock_moves_excel(moves):
     return buf.getvalue()
 
 
-def export_trial_balance_pdf(rows, total_dr, total_cr):
+def export_trial_balance_pdf(rows, total_dr, total_cr, total_opening=None, total_ending=None):
     buf = io.BytesIO()
     fn, fnb = _thai_font()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15*mm, rightMargin=15*mm, topMargin=15*mm, bottomMargin=15*mm)
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=12*mm, rightMargin=12*mm, topMargin=12*mm, bottomMargin=12*mm)
     story = [
         Paragraph('Trial Balance — งบทดลอง', ParagraphStyle('h', fontName=fnb, fontSize=14, textColor=colors.HexColor('#17385D'), spaceAfter=4)),
         Paragraph(f"ณ วันที่ {date.today().strftime('%d/%m/%Y')}", ParagraphStyle('s', fontName=fn, fontSize=9, textColor=colors.grey, spaceAfter=10)),
     ]
-    data = [['รหัส', 'ชื่อบัญชี', 'ประเภท', 'เดบิต', 'เครดิต']]
+    if total_opening is None:
+        total_opening = sum(Decimal(str(row.get('opening_balance') or 0)) for row in rows)
+    if total_ending is None:
+        total_ending = sum(Decimal(str(row.get('ending_balance', row.get('balance') or 0))) for row in rows)
+    data = [['รหัส', 'ชื่อบัญชี', 'ประเภท', 'ยอดยกมาต้นงวด', 'เดบิต', 'เครดิต', 'ยอดยกมางวดนี้']]
     for row in rows:
-        data.append([row['code'], row['name'], row['type'], f"{row['debit']:,.2f}", f"{row['credit']:,.2f}"])
-    data.append(['', 'รวมทั้งสิ้น', '', f"{total_dr:,.2f}", f"{total_cr:,.2f}"])
-    table = Table(data, colWidths=[20*mm, 65*mm, 30*mm, 30*mm, 30*mm], repeatRows=1)
+        opening = Decimal(str(row.get('opening_balance') or 0))
+        ending = Decimal(str(row.get('ending_balance', row.get('balance') or 0)))
+        data.append([
+            row['code'], row['name'], row['type'],
+            f"{opening:,.2f}", f"{row['debit']:,.2f}", f"{row['credit']:,.2f}", f"{ending:,.2f}",
+        ])
+    data.append([
+        '', 'รวมทั้งสิ้น', '',
+        f"{total_opening:,.2f}", f"{total_dr:,.2f}", f"{total_cr:,.2f}", f"{total_ending:,.2f}",
+    ])
+    table = Table(data, colWidths=[18*mm, 55*mm, 22*mm, 28*mm, 28*mm, 28*mm, 28*mm], repeatRows=1)
     table.setStyle(TableStyle([
         ('FONTNAME', (0, 0), (-1, -1), fn), ('FONTNAME', (0, 0), (-1, 0), fnb), ('FONTNAME', (0, -1), (-1, -1), fnb),
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17385D')), ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#E7F1FF')), ('ALIGN', (3, 0), (-1, -1), 'RIGHT'),
-        ('GRID', (0, 0), (-1, -1), 0.3, colors.grey), ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('GRID', (0, 0), (-1, -1), 0.3, colors.grey), ('FONTSIZE', (0, 0), (-1, -1), 8),
     ]))
     story.append(table)
     doc.build(story)
