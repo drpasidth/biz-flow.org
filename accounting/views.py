@@ -688,7 +688,7 @@ from .services import (
     get_numbering_mode, resolve_doc_no,
     next_wht_certificate_no, normalize_wht_certificate_no, wht_certificate_no_is_unique,
     open_invoices, open_purchases, post_journal, thb,
-    is_tenant_admin_user, prepare_year_end_close, post_year_end_close,
+    is_tenant_admin_user, prepare_year_end_close, post_year_end_close, build_year_end_checklist,
     VIRTUAL_JOURNAL_STALE_DAYS,
 )
 
@@ -4394,6 +4394,20 @@ def _hard_delete_journals(tenant, journal_ids, user=None):
     return deleted_labels
 
 
+def _journals_reversible_or_error(tenant, journals, reverse_date=None):
+    """Return error message if any journal cannot be reversed (closed month)."""
+    from .services import assert_can_reverse_journal
+    rev_date = reverse_date or date.today()
+    for journal in journals:
+        if not journal:
+            continue
+        try:
+            assert_can_reverse_journal(tenant, journal, rev_date)
+        except ValueError as exc:
+            return str(exc)
+    return None
+
+
 def _void_journal_with_reverse(tenant, journal, reverse_date=None):
     """ยกเลิก journal: ถ้ายังเสมือนให้ลบ (ห้ามลงสมุดจริง) ถ้าโพสต์แล้วให้ Reverse Entry"""
     if not journal:
@@ -4412,6 +4426,8 @@ def _void_journal_with_reverse(tenant, journal, reverse_date=None):
         (row['account'].code, row['description'], row['debit'], row['credit'])
         for row in preview['lines']
     ]
+    from .services import assert_can_reverse_journal
+    assert_can_reverse_journal(tenant, journal, reverse_date or date.today())
     return post_journal(
         reverse_date or date.today(),
         preview['description'],
@@ -4462,6 +4478,15 @@ def _cancel_purchase_document(tenant, purchase, *, user=None):
         return {'ok': False, 'error': f'{purchase.pur_no} ถูกยกเลิกแล้ว'}
     pur_no = purchase.pur_no
     before = snapshot_purchase(purchase)
+    journals_to_void = []
+    if purchase.journal_id:
+        journals_to_void.append(purchase.journal)
+    for pay in Payment.objects.filter(tenant=tenant, purchase=purchase).select_related('journal'):
+        if pay.journal_id:
+            journals_to_void.append(pay.journal)
+    block_msg = _journals_reversible_or_error(tenant, journals_to_void)
+    if block_msg:
+        return {'ok': False, 'error': block_msg}
     _reverse_ref_stock_moves(tenant, 'purchase', pur_no)
     purchase.stock_received = False
     purchase.received_at = None
@@ -4529,6 +4554,19 @@ def _void_invoice_document(tenant, invoice, *, user=None, reason=''):
     inv_no = invoice.inv_no
     before = snapshot_invoice(invoice)
     reason_text = (reason or '').strip() or f'ยกเลิกใบกำกับภาษี {inv_no} ตามมาตรฐานกรมสรรพากร (ห้ามลบ)'
+
+    journals_to_void = []
+    if invoice.journal_id:
+        journals_to_void.append(invoice.journal)
+    journals_to_void.extend(
+        list(Journal.objects.filter(tenant=tenant, ref_type='cogs', ref_id=inv_no))
+    )
+    for receipt in invoice.receipt_set.all().select_related('journal'):
+        if receipt.journal_id:
+            journals_to_void.append(receipt.journal)
+    block_msg = _journals_reversible_or_error(tenant, journals_to_void)
+    if block_msg:
+        return {'ok': False, 'error': block_msg}
 
     _reverse_ref_stock_moves(tenant, 'sale', inv_no)
     _reverse_ref_stock_moves(tenant, 'invoice', inv_no)
@@ -4868,6 +4906,15 @@ def fiscal_years_view(request):
                 next_fy_id = request.POST.get('next_fy_id')
                 if not next_fy_id:
                     messages.error(request, 'กรุณาเลือกปีงบประมาณถัดไปสำหรับยกยอด')
+                elif fy.is_closed or fy.year_end_status == 'posted':
+                    carried = (
+                        f' — ยกยอดไปปี {fy.next_fiscal_year.year_label} แล้ว'
+                        if fy.next_fiscal_year_id else ''
+                    )
+                    messages.info(
+                        request,
+                        f'ปีงบประมาณ {fy.year_label} ปิดบัญชีไปแล้ว{carried} ไม่ต้องอนุมัติซ้ำ',
+                    )
                 elif fy.year_end_status not in ('open', 'pending_approval'):
                     messages.error(request, 'ปีงบประมาณนี้ไม่พร้อมสำหรับอนุมัติปิดบัญชี')
                 else:
@@ -4916,7 +4963,8 @@ def fiscal_years_view(request):
                     else:
                         messages.success(
                             request,
-                            f'ปิดงบเดือน {obj.period_label} แล้ว — ไม่สามารถบันทึกรายการลงเดือนนี้ได้จนกว่าจะเปิดงบ',
+                            f'ปิดงบเดือน {obj.period_label} แล้ว — '
+                            f'ห้ามเพิ่ม / แก้ไข / Reverse Entry ในเดือนนี้จนกว่า Tenant Admin จะเปิดงบ',
                         )
                 except (TypeError, ValueError) as exc:
                     messages.error(request, f'ปิดงบเดือนไม่สำเร็จ: {exc}')
@@ -4998,6 +5046,17 @@ def fiscal_years_view(request):
         (c.year, c.month): c
         for c in FiscalMonthClose.objects.filter(tenant=tenant).select_related('closed_by', 'fiscal_year')
     }
+    closed_month_keys = set(closed_months.keys())
+    year_end_checklists = {}
+    year_end_checklist_json = {}
+    for fy in fiscal_years:
+        if fy.is_closed or fy.year_end_status == 'posted':
+            continue
+        checklist = build_year_end_checklist(
+            tenant, fy, all_fiscal_years=fiscal_years, closed_months=closed_month_keys,
+        )
+        year_end_checklists[fy.id] = checklist
+        year_end_checklist_json[str(fy.id)] = checklist
     month_close_sections = []
     for fy in fiscal_years:
         if fy.is_closed or fy.year_end_status == 'posted':
@@ -5030,6 +5089,8 @@ def fiscal_years_view(request):
         'is_tenant_admin': is_admin,
         'year_end_previews': year_end_previews,
         'year_end_preview_json': year_end_preview_json,
+        'year_end_checklists': year_end_checklists,
+        'year_end_checklist_json': year_end_checklist_json,
         'open_next_years': [fy for fy in fiscal_years if not fy.is_closed and fy.year_end_status != 'posted'],
         'month_close_sections': month_close_sections,
         'thb': thb,
@@ -6382,7 +6443,11 @@ def electricity_bill_view(request):
             bill_id = request.POST.get('bill_id')
             bill = get_object_or_404(ElectricityBill, pk=bill_id, tenant=tenant)
             if bill.journal_id:
-                _void_journal_with_reverse(tenant, bill.journal, reverse_date=date.today())
+                try:
+                    _void_journal_with_reverse(tenant, bill.journal, reverse_date=date.today())
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                    return tenant_redirect(request, 'accounting:electricity_bills')
                 bill.journal = None
                 bill.save(update_fields=['journal'])
                 try:
@@ -7030,6 +7095,9 @@ def company_settings_view(request):
                 settings_obj = CompanySetting.objects.create(**create_kwargs)
         form = CompanySettingForm(request.POST or None, request.FILES or None, instance=settings_obj)
         from .permissions import get_tenant_package_features
+        from .services import is_tenant_admin_user
+        if not is_tenant_admin_user(request.user, tenant):
+            form.fields.pop('date_display_format', None)
         if 'virtual_journals' not in get_tenant_package_features(tenant):
             form.fields.pop('virtual_journal_enabled', None)
         if request.user.is_superuser:
@@ -8381,13 +8449,17 @@ def journals_view(request):
                 total_dr += dr
                 total_cr += cr
         if lines and abs(total_dr - total_cr) < Decimal('0.01'):
-            journal = post_journal(
-                header_form.cleaned_data['jdate'],
-                header_form.cleaned_data['description'],
-                lines,
-                tenant=tenant,
-                user=request.user,
-            )
+            try:
+                journal = post_journal(
+                    header_form.cleaned_data['jdate'],
+                    header_form.cleaned_data['description'],
+                    lines,
+                    tenant=tenant,
+                    user=request.user,
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return tenant_redirect(request, 'accounting:journals')
             try:
                 from .audit_trail import snapshot_journal
                 log_document_tax_audit(
@@ -8510,7 +8582,13 @@ def journals_view(request):
                     '— ไม่สามารถ reverse ซ้ำได้ หากต้องการยกเลิก reverse ให้เลือกใบ Reverse นั้นแล้วทำ Reverse Entry อีกครั้ง',
                 )
             else:
-                reverse_preview = build_reverse_journal_preview(selected_journal_id, tenant)
+                from .services import assert_can_reverse_journal
+                try:
+                    assert_can_reverse_journal(tenant, source, date.today())
+                except ValueError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    reverse_preview = build_reverse_journal_preview(selected_journal_id, tenant)
         else:
             messages.error(request, 'กรุณาเลือกเลขที่รายการที่ต้องการ reverse')
     if request.method == 'POST' and action == 'reverse_journal_confirm':
@@ -8542,15 +8620,21 @@ def journals_view(request):
             ]
             from .audit_trail import snapshot_journal
             before = snapshot_journal(reverse_preview['journal'])
-            rev_journal = post_journal(
-                date.today(),
-                reverse_preview['description'],
-                reverse_lines,
-                'reverse_entry',
-                str(reverse_preview['journal'].id),
-                tenant=tenant,
-                user=request.user,
-            )
+            try:
+                from .services import assert_can_reverse_journal
+                assert_can_reverse_journal(tenant, source, date.today())
+                rev_journal = post_journal(
+                    date.today(),
+                    reverse_preview['description'],
+                    reverse_lines,
+                    'reverse_entry',
+                    str(reverse_preview['journal'].id),
+                    tenant=tenant,
+                    user=request.user,
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return tenant_redirect(request, 'accounting:journals')
             try:
                 log_document_tax_audit(
                     tenant=tenant,
@@ -8595,6 +8679,9 @@ def journals_view(request):
         filter_start = today.replace(day=1)
         filter_end = today
         selected_month = today.strftime('%Y-%m')
+    elif date_filter == 'year':
+        filter_start = date(today.year, 1, 1)
+        filter_end = today
     elif date_filter == 'pick_month':
         if not selected_month:
             selected_month = today.strftime('%Y-%m')
@@ -8916,6 +9003,12 @@ def virtual_journals_view(request):
 
         if action == 'delete_one':
             journal = get_object_or_404(Journal, pk=request.POST.get('journal_id'), tenant=tenant, is_posted=False)
+            from .services import assert_fiscal_month_open
+            try:
+                assert_fiscal_month_open(tenant, journal.jdate)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return tenant_redirect(request, 'accounting:virtual_journals')
             label = journal.entry_no
             journal.delete()
             messages.success(request, f'ลบรายการเสมือน {label} แล้ว')
@@ -8925,7 +9018,23 @@ def virtual_journals_view(request):
             if not selected_ids:
                 messages.error(request, 'กรุณาเลือกรายการที่ต้องการลบ')
                 return tenant_redirect(request, 'accounting:virtual_journals')
-            deleted, _ = Journal.objects.filter(tenant=tenant, is_posted=False, id__in=selected_ids).delete()
+            from .services import assert_fiscal_month_open
+            blocked = []
+            qs = Journal.objects.filter(tenant=tenant, is_posted=False, id__in=selected_ids)
+            for journal in qs:
+                try:
+                    assert_fiscal_month_open(tenant, journal.jdate)
+                except ValueError:
+                    blocked.append(journal.entry_no)
+            if blocked:
+                messages.error(
+                    request,
+                    f'ลบไม่ได้ — เดือนปิดงวดแล้ว: {", ".join(blocked[:5])}'
+                    f'{" …" if len(blocked) > 5 else ""} '
+                    f'(Tenant Admin ต้องเปิดงบที่หน้าปีงบประมาณก่อน)',
+                )
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            deleted, _ = qs.delete()
             messages.success(request, f'ลบรายการเสมือนแล้ว ({deleted} รายการที่เกี่ยวข้อง)')
             return tenant_redirect(request, 'accounting:virtual_journals')
 
@@ -8959,6 +9068,12 @@ def virtual_journals_view(request):
             missing = [c for c, *_ in lines if not AccModel.objects.filter(tenant=tenant, code=c).exists()]
             if missing:
                 messages.error(request, f'ไม่พบบัญชี: {", ".join(missing)}')
+                return tenant_redirect(request, 'accounting:virtual_journals')
+            from .services import assert_journal_editable
+            try:
+                assert_journal_editable(tenant, journal, new_jdate=jdate_val)
+            except ValueError as exc:
+                messages.error(request, str(exc))
                 return tenant_redirect(request, 'accounting:virtual_journals')
             journal.jdate = jdate_val
             journal.description = description or journal.description

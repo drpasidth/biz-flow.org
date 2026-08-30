@@ -16,6 +16,7 @@ from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 LOGIN_RATE_LIMIT = 8
 LOGIN_RATE_WINDOW = 15 * 60  # seconds
 MOBILE_ATTACH_MAX_AGE = 24 * 60 * 60  # 24 hours
+ACCEPT_LOGIN_IP_MAX_AGE = 7 * 24 * 60 * 60  # 7 days
 
 # Generic action rate limits (IP-based)
 ACTION_RATE_LIMITS = {
@@ -108,6 +109,22 @@ def verify_journal_mobile_attach_token(
     except (BadSignature, SignatureExpired, ValueError, TypeError):
         return False
     return value == f'{tenant_id}:{journal_id}'
+
+
+def make_accept_login_ip_token(*, incident_id: int) -> str:
+    signer = TimestampSigner(salt='security-accept-login-ip')
+    return signer.sign(str(int(incident_id)))
+
+
+def verify_accept_login_ip_token(token: str, *, max_age: int = ACCEPT_LOGIN_IP_MAX_AGE) -> int | None:
+    if not token:
+        return None
+    signer = TimestampSigner(salt='security-accept-login-ip')
+    try:
+        value = signer.unsign(token, max_age=max_age)
+        return int(value)
+    except (BadSignature, SignatureExpired, ValueError, TypeError):
+        return None
 
 
 # --- TOTP (RFC 6238) without extra dependency ---

@@ -177,6 +177,151 @@ def build_alert_text(incident, *, escalation: bool = False) -> str:
     return '\n'.join(lines)
 
 
+def build_accept_login_ip_url(incident) -> str:
+    from django.conf import settings as dj_settings
+    from .security_utils import make_accept_login_ip_token
+
+    token = make_accept_login_ip_token(incident_id=incident.pk)
+    base = (getattr(dj_settings, 'SITE_URL', '') or 'https://biz-flow.org').rstrip('/')
+    return f'{base}/security/incidents/accept-ip/{token}/'
+
+
+def incident_ip_accepted(incident) -> bool:
+    detail = incident.detail or {}
+    return bool(detail.get('ip_accepted_at'))
+
+
+def known_login_ip_fingerprints(user, *, since=None) -> set[str]:
+    """IPs/fingerprints treated as trusted for unusual-login detection."""
+    from .models import TenantActivityLog
+    from .security_utils import login_ip_fingerprint
+
+    if not user or not getattr(user, 'pk', None):
+        return set()
+    if since is None:
+        since = timezone.now() - timedelta(days=LOGIN_KNOWN_IP_LOOKBACK_DAYS)
+    known_fps: set[str] = set()
+    qs = TenantActivityLog.objects.filter(
+        user=user,
+        action__in=('user.login', 'security.ip_baseline'),
+        created_at__gte=since,
+    ).exclude(ip_address='')
+    for raw in qs.values_list('ip_address', flat=True).distinct()[:256]:
+        fp = login_ip_fingerprint(raw)
+        if fp:
+            known_fps.add(fp)
+    return known_fps
+
+
+def accept_login_ip_for_incident(incident, *, accepted_via: str = 'email', actor_label: str = ''):
+    """Mark incident IP as trusted baseline (TenantActivityLog security.ip_baseline)."""
+    from .models import SecurityIncident, TenantActivityLog
+    from .security_utils import login_ip_fingerprint
+
+    if incident.category != SecurityIncident.CAT_UNUSUAL_LOGIN:
+        raise ValueError('รองรับเฉพาะเหตุการณ์ Login จาก IP ใหม่')
+    if incident_ip_accepted(incident):
+        return {
+            'already': True,
+            'ip': (incident.detail or {}).get('accepted_ip') or incident.ip_address,
+        }
+
+    detail = dict(incident.detail or {})
+    ip = (detail.get('new_ip') or incident.ip_address or '').strip()[:64]
+    if not ip:
+        raise ValueError('ไม่พบ IP ในเหตุการณ์นี้')
+    fingerprint = detail.get('new_ip_fingerprint') or login_ip_fingerprint(ip)
+
+    tenant = incident.tenant
+    user = incident.actor_user
+    if not tenant and user:
+        from .services import get_user_profile
+        profile = get_user_profile(user, tenant=None)
+        tenant = profile.tenant if profile else None
+    if not tenant:
+        raise ValueError('ไม่พบ Tenant สำหรับบันทึก baseline')
+
+    TenantActivityLog.objects.create(
+        tenant=tenant,
+        user=user if getattr(user, 'pk', None) else None,
+        username=incident.actor_username or _username(user),
+        category=TenantActivityLog.CATEGORY_USER,
+        action='security.ip_baseline',
+        summary=f'ยอมรับ IP เข้า baseline: {ip}',
+        object_type='SecurityIncident',
+        object_id=str(incident.pk),
+        object_label=incident.title[:255],
+        detail=f'via={accepted_via}; fingerprint={fingerprint}; by={actor_label or "-"}',
+        ip_address=ip,
+    )
+
+    now = timezone.now()
+    detail['ip_accepted_at'] = now.isoformat()
+    detail['accepted_ip'] = ip
+    detail['accepted_ip_fingerprint'] = fingerprint
+    detail['accepted_via'] = accepted_via
+    if actor_label:
+        detail['accepted_by'] = actor_label[:255]
+    incident.detail = detail
+    if incident.status in (
+        SecurityIncident.STATUS_OPEN,
+        SecurityIncident.STATUS_PENDING_REVIEW,
+    ):
+        incident.status = SecurityIncident.STATUS_RESOLVED
+    incident.save(update_fields=['detail', 'status', 'updated_at'])
+    append_timeline(
+        incident,
+        event='ip_accepted',
+        detail=f'IP {ip} added to login baseline via {accepted_via}' + (f' by {actor_label}' if actor_label else ''),
+        at=now,
+    )
+    return {'already': False, 'ip': ip, 'fingerprint': fingerprint}
+
+
+def build_alert_html(incident, *, escalation: bool = False) -> str:
+    """HTML body for security alert emails (includes Accept IP button when applicable)."""
+    from .models import SecurityIncident
+    import html as html_module
+
+    text = build_alert_text(incident, escalation=escalation)
+    safe_text = html_module.escape(text).replace('\n', '<br>\n')
+    accept_block = ''
+    if (
+        incident.category == SecurityIncident.CAT_UNUSUAL_LOGIN
+        and not incident_ip_accepted(incident)
+        and not escalation
+    ):
+        accept_url = build_accept_login_ip_url(incident)
+        ip_show = html_module.escape(
+            (incident.detail or {}).get('new_ip') or incident.ip_address or '-'
+        )
+        accept_block = f'''
+        <div style="margin:24px 0;padding:16px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;">
+            <p style="margin:0 0 12px;font-size:15px;color:#065f46;">
+                หากการ login จาก IP <strong>{ip_show}</strong> เป็นของคุณหรือทีมที่ไว้ใจได้
+                กดปุ่มด้านล่างเพื่อ<strong>ยอมรับ IP</strong> และบันทึกเข้า baseline — จะไม่แจ้งเตือนซ้ำสำหรับ IP/เครือข่ายนี้
+            </p>
+            <p style="margin:0 0 16px;text-align:center;">
+                <a href="{html_module.escape(accept_url)}"
+                   style="display:inline-block;padding:12px 24px;background:#059669;color:#ffffff;
+                          text-decoration:none;border-radius:6px;font-weight:600;font-size:16px;">
+                    ✓ Accept IP address
+                </a>
+            </p>
+            <p style="margin:0;font-size:12px;color:#047857;word-break:break-all;">
+                ลิงก์หมดอายุใน 7 วัน · หากไม่ใช่คุณ อย่ากด — ให้เปลี่ยนรหัสผ่านและตรวจสอบบัญชี
+            </p>
+        </div>
+        '''
+    return f'''<!DOCTYPE html>
+<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1e293b;line-height:1.5;">
+{accept_block}
+<div style="padding:12px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">
+{safe_text}
+</div>
+</body></html>'''
+
+
 def dispatch_alerts(incident, *, escalation: bool = False) -> dict:
     """Send immediate alerts via Email / Telegram / Slack / Webhook."""
     app = _app()
@@ -184,6 +329,7 @@ def dispatch_alerts(incident, *, escalation: bool = False) -> dict:
     deadline = incident.pdpa_deadline_at()
     tenant_slug = getattr(incident.tenant, 'slug', '') or '-'
     text = build_alert_text(incident, escalation=escalation)
+    html_body = build_alert_html(incident, escalation=escalation)
     subject_prefix = 'ESCALATION' if escalation else f'Security/{incident.severity}'
 
     # Email
@@ -192,10 +338,19 @@ def dispatch_alerts(incident, *, escalation: bool = False) -> dict:
         emails = parse_alert_emails(getattr(app, 'notify_email', '') or '')
     if emails:
         try:
+            from .models import SecurityIncident
+            plain = text
+            if (
+                incident.category == SecurityIncident.CAT_UNUSUAL_LOGIN
+                and not incident_ip_accepted(incident)
+                and not escalation
+            ):
+                plain = text + '\n\nAccept IP (add to baseline):\n' + build_accept_login_ip_url(incident)
             from .mail_notify import send_platform_mail
             send_platform_mail(
                 subject=f'[{subject_prefix}] {incident.title}'[:200],
-                message=text,
+                message=plain,
+                html_message=html_body,
                 recipient_list=emails,
                 fail_silently=True,
             )
@@ -602,17 +757,7 @@ def note_unusual_login(*, request=None, user=None, tenant=None):
     from .models import TenantActivityLog
 
     since = timezone.now() - timedelta(days=LOGIN_KNOWN_IP_LOOKBACK_DAYS)
-    qs = TenantActivityLog.objects.filter(
-        user=user,
-        action='user.login',
-        created_at__gte=since,
-    ).exclude(ip_address='')
-
-    known_fps: set[str] = set()
-    for raw in qs.values_list('ip_address', flat=True).distinct()[:128]:
-        fp = login_ip_fingerprint(raw)
-        if fp:
-            known_fps.add(fp)
+    known_fps = known_login_ip_fingerprints(user, since=since)
 
     if len(known_fps) < LOGIN_MIN_KNOWN_IPS:
         return None

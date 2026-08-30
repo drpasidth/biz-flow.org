@@ -83,6 +83,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounting.security_headers.SecurityHeadersMiddleware',
     'accounting.middleware.TenantMiddleware',
+    'accounting.middleware.TenantDateFormatMiddleware',
     'accounting.middleware.IdleSessionMiddleware',
     'accounting.middleware.RequireElevated2FAMiddleware',
     'accounting.middleware.UILanguageMiddleware',

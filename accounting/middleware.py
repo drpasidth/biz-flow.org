@@ -226,3 +226,20 @@ class RequireElevated2FAMiddleware:
                     messages.warning(request, 'บัญชีสิทธิสูงต้องเปิดใช้งาน 2FA ก่อนใช้งานระบบ')
                     return redirect('two_factor_setup')
         return self.get_response(request)
+
+
+class TenantDateFormatMiddleware:
+    """Activate per-tenant date display format for templates and helpers."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from accounting.date_display import activate_tenant_date_format, deactivate_tenant_date_format
+
+        activate_tenant_date_format(getattr(request, 'tenant', None))
+        try:
+            return self.get_response(request)
+        finally:
+            deactivate_tenant_date_format()
+

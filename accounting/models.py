@@ -2431,6 +2431,18 @@ class CompanySetting(models.Model):
         verbose_name='เปิดใช้สมุดรายวันเสมือน',
         help_text='ถ้าเปิด รายการบัญชีจะลงสมุดเสมือนก่อน แล้ว Post ลง GL จริงทีหลัง — ถ้าปิด จะลงสมุดรายวันทั่วไปทันที',
     )
+    DATE_DISPLAY_FORMAT_CHOICES = [
+        ('dmy_slash', 'dd/mm/yyyy'),
+        ('mdy_slash', 'mm/dd/yyyy'),
+        ('ymd_dash', 'yyyy-mm-dd'),
+    ]
+    date_display_format = models.CharField(
+        max_length=20,
+        choices=DATE_DISPLAY_FORMAT_CHOICES,
+        default='dmy_slash',
+        verbose_name='รูปแบบแสดงวันที่',
+        help_text='ใช้แสดงวันที่ในรายการ ตาราง และรายงานของ Tenant นี้',
+    )
     NUMBERING_MODE_CHOICES = [('auto', 'อัตโนมัติ (Auto)'), ('manual', 'กำหนดเอง (Manual)')]
     NUMBER_DIGITS_CHOICES = [(4, '4 หลัก'), (5, '5 หลัก')]
     quotation_numbering_mode = models.CharField(

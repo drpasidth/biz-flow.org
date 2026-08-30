@@ -503,6 +503,31 @@
     </script>
 
     <!-- Journal / Job Costing options -->
+    {% if is_tenant_admin_member %}
+    <div class="card panel mb-4">
+        <div class="card-header d-flex align-items-center gap-2">
+            <span style="font-size:1.2rem;">🌐</span>
+            <strong>การแสดงผล &amp; รูปแบบวันที่</strong>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-6 col-lg-4">
+                    <label class="form-label fw-semibold" for="id_date_display_format">รูปแบบวันที่</label>
+                    {{ form.date_display_format }}
+                    <div class="form-text">ใช้แสดงวันที่ในตาราง รายการ และรายงานของ Tenant นี้</div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="border rounded p-3 bg-light h-100">
+                        <div class="small text-muted mb-1">ตัวอย่าง</div>
+                        <div class="fw-bold" id="dateFormatPreview">{{ tenant_date_format_example }}</div>
+                        <div class="small text-muted mt-1">ช่องกรอกวันที่ (HTML) ยังใช้ปฏิทิน yyyy-mm-dd ตามมาตรฐานเบราว์เซอร์</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="card panel mb-4">
         <div class="card-header d-flex align-items-center gap-2">
             <span style="font-size:1.2rem;">📒</span>
@@ -1526,6 +1551,22 @@
     }
     if (logoHeightRange) {
         logoHeightRange.addEventListener('input', function () { syncLogoHeight(this.value); });
+    }
+
+    const dateFormatExamples = {
+        dmy_slash: '30/08/2026',
+        mdy_slash: '08/30/2026',
+        ymd_dash: '2026-08-30',
+    };
+    const dateFormatSelect = document.getElementById('id_date_display_format');
+    const dateFormatPreview = document.getElementById('dateFormatPreview');
+    function refreshDateFormatPreview() {
+        if (!dateFormatSelect || !dateFormatPreview) return;
+        dateFormatPreview.textContent = dateFormatExamples[dateFormatSelect.value] || dateFormatExamples.dmy_slash;
+    }
+    if (dateFormatSelect) {
+        dateFormatSelect.addEventListener('change', refreshDateFormatPreview);
+        refreshDateFormatPreview();
     }
 </script>
 {% endif %}

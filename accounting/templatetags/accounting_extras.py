@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
+from accounting.date_display import get_format_meta, should_apply_tenant_date_format, get_active_django_date_format
 from accounting.amount_words import amount_to_english_words
 from accounting.ai_icons import get_ai_advisor_bootstrap_icon
 from accounting.permissions import user_has_feature_permission, NAV_FEATURE_MAP
@@ -202,3 +203,28 @@ def bahttext(value):
 @register.filter
 def amounttext_en(value):
     return amount_to_english_words(value)
+
+
+@register.filter(expects_localtime=True, is_safe=False)
+def date(value, arg=None):
+    """Tenant-aware override of Django's date filter for display formats."""
+    from django.template.defaultfilters import date as django_date
+
+    if should_apply_tenant_date_format(arg):
+        return django_date(value, get_active_django_date_format())
+    return django_date(value, arg)
+
+
+@register.simple_tag(takes_context=True)
+def tenant_date_example(context):
+    from datetime import date as date_cls
+    key = None
+    cs = context.get('current_company_setting')
+    if cs:
+        key = getattr(cs, 'date_display_format', None)
+    return get_format_meta(key)['example']
+
+
+@register.filter
+def tenant_date_label(value):
+    return get_format_meta(value).get('label', value)

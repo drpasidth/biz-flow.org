@@ -106,6 +106,9 @@ tbody tr:hover:not(.journal-alt-row) {
                     <input type="radio" class="btn-check" name="date_filter" id="filterMonth" value="month" {% if date_filter == 'month' %}checked{% endif %}>
                     <label class="btn btn-outline-secondary" for="filterMonth">เดือนนี้</label>
 
+                    <input type="radio" class="btn-check" name="date_filter" id="filterYear" value="year" {% if date_filter == 'year' %}checked{% endif %}>
+                    <label class="btn btn-outline-secondary" for="filterYear">ปีนี้</label>
+
                     <input type="radio" class="btn-check" name="date_filter" id="filterPickMonth" value="pick_month" {% if date_filter == 'pick_month' %}checked{% endif %}>
                     <label class="btn btn-outline-secondary" for="filterPickMonth">เลือกเดือน</label>
 

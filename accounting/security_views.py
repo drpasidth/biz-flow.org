@@ -15,8 +15,10 @@ from .models import SecurityIncident
 from .security_monitor import (
     PDPC_COMPLAINT_URL,
     PDPC_HOME_URL,
+    accept_login_ip_for_incident,
     append_timeline,
     dispatch_alerts,
+    incident_ip_accepted,
     list_pending_review_for_escalation,
     poll_pending_review_escalations,
 )
@@ -137,6 +139,24 @@ def security_incidents_platform_view(request):
         elif action == 'resend_alert':
             dispatch_alerts(incident)
             messages.success(request, 'ส่งแจ้งเตือนซ้ำแล้ว')
+        elif action == 'accept_ip':
+            if incident.category != SecurityIncident.CAT_UNUSUAL_LOGIN:
+                messages.error(request, 'รองรับเฉพาะเหตุการณ์ Login จาก IP ใหม่')
+            elif incident_ip_accepted(incident):
+                messages.info(request, 'IP นี้ถูกยอมรับแล้ว')
+            else:
+                try:
+                    result = accept_login_ip_for_incident(
+                        incident,
+                        accepted_via='platform',
+                        actor_label=request.user.username,
+                    )
+                    messages.success(
+                        request,
+                        f'ยอมรับ IP {result["ip"]} และบันทึกเข้า baseline แล้ว',
+                    )
+                except ValueError as exc:
+                    messages.error(request, str(exc))
         return redirect('security_incidents_platform')
 
     status = (request.GET.get('status') or '').strip()
@@ -200,3 +220,60 @@ def security_escalation_run_api(request):
     dry = (request.GET.get('dry_run') or request.POST.get('dry_run') or '') in ('1', 'true', 'yes')
     result = poll_pending_review_escalations(dry_run=dry)
     return JsonResponse(result)
+
+
+@require_GET
+def accept_login_ip_view(request, token: str):
+    """One-click Accept IP from security alert email (signed token, no login)."""
+    from .security_utils import verify_accept_login_ip_token
+
+    incident_id = verify_accept_login_ip_token(token)
+    if not incident_id:
+        return render(request, 'accounting/security_accept_login_ip.html', {
+            'ok': False,
+            'title': 'ลิงก์ไม่ถูกต้องหรือหมดอายุ',
+            'message': 'ลิงก์ Accept IP ไม่ถูกต้องหรือหมดอายุแล้ว (7 วัน) — ให้ใช้ปุ่มจากอีเมลล่าสุดหรือติดต่อผู้ดูแลระบบ',
+        })
+
+    incident = get_object_or_404(SecurityIncident, pk=incident_id)
+    if incident.category != SecurityIncident.CAT_UNUSUAL_LOGIN:
+        return render(request, 'accounting/security_accept_login_ip.html', {
+            'ok': False,
+            'title': 'ไม่รองรับเหตุการณ์นี้',
+            'message': 'ลิงก์นี้ใช้ได้เฉพาะการแจ้งเตือน Login จาก IP ใหม่',
+            'incident': incident,
+        })
+
+    if incident_ip_accepted(incident):
+        ip = (incident.detail or {}).get('accepted_ip') or incident.ip_address
+        return render(request, 'accounting/security_accept_login_ip.html', {
+            'ok': True,
+            'already': True,
+            'title': 'ยอมรับ IP แล้ว',
+            'message': f'IP {ip} ถูกบันทึกใน baseline แล้ว — จะไม่แจ้งเตือนซ้ำสำหรับเครือข่ายนี้',
+            'incident': incident,
+            'ip': ip,
+        })
+
+    try:
+        result = accept_login_ip_for_incident(
+            incident,
+            accepted_via='email',
+            actor_label='email-link',
+        )
+    except ValueError as exc:
+        return render(request, 'accounting/security_accept_login_ip.html', {
+            'ok': False,
+            'title': 'ไม่สามารถยอมรับ IP',
+            'message': str(exc),
+            'incident': incident,
+        })
+
+    return render(request, 'accounting/security_accept_login_ip.html', {
+        'ok': True,
+        'already': False,
+        'title': 'ยอมรับ IP สำเร็จ',
+        'message': f'บันทึก IP {result["ip"]} เข้า login baseline แล้ว — การ login จากเครือข่ายนี้จะไม่ถูกแจ้งเตือนซ้ำ',
+        'incident': incident,
+        'ip': result['ip'],
+    })

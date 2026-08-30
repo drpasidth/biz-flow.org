@@ -2,7 +2,10 @@
 {% load accounting_extras %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>📅 ปีงบประมาณ (Fiscal Years)</h2>
+    <h2 class="mb-0">📅 ปีงบประมาณ (Fiscal Years)</h2>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createFyModal">
+        ➕ สร้างปีงบประมาณใหม่
+    </button>
 </div>
 
 {% if messages %}
@@ -12,34 +15,7 @@
 {% endif %}
 
 <div class="row g-4">
-    <!-- Create New -->
-    <div class="col-md-4">
-        <div class="card panel">
-            <div class="card-header bg-primary text-white fw-bold">➕ สร้างปีงบประมาณใหม่</div>
-            <div class="card-body">
-                <form method="post">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="create">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">ชื่องวด (เช่น 2568)</label>
-                        <input type="text" name="year_label" class="form-control" placeholder="2568" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">วันเริ่มต้น</label>
-                        <input type="date" name="start_date" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">วันสิ้นสุด</label>
-                        <input type="date" name="end_date" class="form-control" required>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">✅ สร้างและเปิดใช้งาน</button>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- List -->
-    <div class="col-md-8">
+    <div class="col-12">
         <div class="card panel">
             <div class="card-header fw-bold">รายการปีงบประมาณทั้งหมด</div>
             <div class="card-body p-0">
@@ -124,9 +100,10 @@
             <div class="card-header bg-info text-white fw-bold">📆 ปิดงบเดือน</div>
             <div class="card-body">
                 <p class="text-muted small mb-3">
-                    ปิดงบเดือนเพื่อ<strong>ล็อกไม่ให้บันทึก / Post รายการ</strong>ที่มีวันที่ในเดือนนั้น
+                    ปิดงบเดือนเพื่อ<strong>ล็อกไม่ให้เพิ่ม / แก้ไข / Reverse Entry</strong>
+                    รายการที่มีวันที่ในเดือนนั้น
                     (ต่างจากปิดงวดภาษี VAT ในเมนูรายงานภาษี) —
-                    การ<strong>เปิดงบเดือน</strong>ต้องเป็น Tenant Admin
+                    การ<strong>เปิดงบเดือน</strong>ต้องเป็น Tenant Admin ที่หน้านี้
                 </p>
                 {% for section in month_close_sections %}
                 <h6 class="fw-bold mt-3 mb-2">
@@ -216,12 +193,57 @@
                     <br><span class="text-danger">บัญชีของคุณไม่ใช่ Tenant Admin จึงสามารถส่งคำขอได้เท่านั้น</span>
                     {% endif %}
                 </p>
+
+                <div class="accordion mb-3" id="yearEndHelpAccordion">
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#yearEndHelpLock">
+                                📋 สรุป: ปิดงบเดือน vs ปิดบัญชีสิ้นปี — อะไรทำได้ / ทำไม่ได้
+                            </button>
+                        </h2>
+                        <div id="yearEndHelpLock" class="accordion-collapse collapse" data-bs-parent="#yearEndHelpAccordion">
+                            <div class="accordion-body small">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <div class="border rounded p-2 h-100 bg-white">
+                                            <div class="fw-bold text-info mb-1">📆 ปิดงบเดือน</div>
+                                            <ul class="mb-2 ps-3">
+                                                <li>ล็อกตาม<strong>เดือนปฏิทิน</strong> (ไม่ใช่ปิดงวด VAT)</li>
+                                                <li><strong>ทำไม่ได้:</strong> เพิ่ม / แก้ไข / Reverse รายการที่วันที่อยู่ในเดือนนั้น</li>
+                                                <li><strong>ทำได้:</strong> บันทึกเดือนอื่นที่ยังเปิด, ดูรายงาน</li>
+                                                <li><strong>เปิดกลับ:</strong> Tenant Admin ที่หน้านี้</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="border rounded p-2 h-100 bg-white">
+                                            <div class="fw-bold text-danger mb-1">🔒 ปิดบัญชีสิ้นปี</div>
+                                            <ul class="mb-2 ps-3">
+                                                <li>ล็อก<strong>ทั้งปีงบประมาณ</strong> (ทุกวันในช่วงปีนั้น)</li>
+                                                <li><strong>ทำไม่ได้:</strong> บันทึกย้อนหลังในปีที่ปิดแล้ว (แม้งวด active เป็นปีใหม่)</li>
+                                                <li><strong>ระบบสร้าง:</strong> JV ปิด P&amp;L + JV ยกยอดงบดุล → ปีถัดไป</li>
+                                                <li><strong>เปิดกลับ:</strong> ไม่มี — ใช้ Reverse ก่อนปิด หรือทำงานในปีใหม่</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="alert alert-light border mb-0 mt-2 py-2">
+                                    <strong>หลังอนุมัติ Post สิ้นปี:</strong>
+                                    ปิดรายได้/ค่าใช้จ่ายเข้ากำไรสะสม → ยกยอดงบดุลไปปีถัดไป → สลับงวดปัจจุบัน →
+                                    ล็อกปีเก่าถาวร (เข้างวดใหม่เท่านั้น)
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="table-responsive">
                     <table class="table table-bordered align-middle mb-0">
                         <thead class="table-light">
                             <tr>
                                 <th>งวด</th>
                                 <th class="text-end">กำไร(ขาดทุน)สุทธิ</th>
+                                <th>Checklist</th>
                                 <th>สถานะ</th>
                                 <th class="text-center">ดำเนินการ</th>
                             </tr>
@@ -244,6 +266,28 @@
                                                 {{ p.net_profit|currency }}
                                             {% else %}
                                                 —
+                                            {% endif %}
+                                        {% endwith %}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if fy.is_closed or fy.year_end_status == 'posted' %}
+                                        <span class="text-muted">—</span>
+                                    {% else %}
+                                        {% with cl=year_end_checklists|dict_get:fy.id %}
+                                            {% if cl.ready %}
+                                                <span class="badge bg-success">พร้อมปิด</span>
+                                            {% else %}
+                                                <span class="badge bg-danger">ยังไม่พร้อม</span>
+                                            {% endif %}
+                                            {% if cl.items %}
+                                            <ul class="list-unstyled small mb-0 mt-1">
+                                                {% for item in cl.items %}
+                                                <li class="{% if item.ok %}text-success{% elif item.level == 'required' %}text-danger{% else %}text-warning{% endif %}">
+                                                    {% if item.ok %}✓{% else %}!{% endif %} {{ item.title }}
+                                                </li>
+                                                {% endfor %}
+                                            </ul>
                                             {% endif %}
                                         {% endwith %}
                                     {% endif %}
@@ -273,12 +317,46 @@
                                 </td>
                             </tr>
                         {% empty %}
-                            <tr><td colspan="4" class="text-center text-muted">ยังไม่มีปีงบประมาณ</td></tr>
+                            <tr><td colspan="5" class="text-center text-muted">ยังไม่มีปีงบประมาณ</td></tr>
                         {% endfor %}
                         </tbody>
                     </table>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createFyModal" tabindex="-1" aria-labelledby="createFyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="createFyModalLabel">➕ สร้างปีงบประมาณใหม่</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="createFyForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">ชื่องวด (เช่น 2568)</label>
+                        <input type="text" name="year_label" id="createFyLabel" class="form-control" placeholder="2568" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">วันเริ่มต้น</label>
+                        <input type="date" name="start_date" id="createFyStart" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">วันสิ้นสุด</label>
+                        <input type="date" name="end_date" id="createFyEnd" class="form-control" required>
+                    </div>
+                    <div class="form-text">ปีใหม่จะถูกสร้างและตั้งเป็นงวดปัจจุบันทันที</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary">✅ สร้างและเปิดใช้งาน</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -325,6 +403,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                <div id="yeChecklistBody" class="mb-3"></div>
                 <div id="yePreviewBody">
                     <div class="text-muted">กำลังโหลด...</div>
                 </div>
@@ -346,7 +425,7 @@
                     <div class="alert alert-warning small">
                         การอนุมัติจะ Lock ปีที่ปิด ไม่ให้ออก journal เพิ่ม และสร้างใบปิดบัญชี + ใบยกยอดต้นงวดอัตโนมัติ
                     </div>
-                    <button type="submit" class="btn btn-danger w-100">✅ อนุมัติ Post บัญชีสิ้นปี (Tenant Admin)</button>
+                    <button type="submit" class="btn btn-danger w-100" id="yeApproveBtn">✅ อนุมัติ Post บัญชีสิ้นปี (Tenant Admin)</button>
                 </form>
                 <form method="post" id="yeCancelForm" class="mt-2 d-none">
                     {% csrf_token %}
@@ -369,8 +448,14 @@
 </div>
 
 {{ year_end_preview_json|json_script:"yearEndPreviewData" }}
+{{ year_end_checklist_json|json_script:"yearEndChecklistData" }}
 
 <script>
+document.getElementById('createFyModal').addEventListener('show.bs.modal', function () {
+    const form = document.getElementById('createFyForm');
+    if (form) form.reset();
+});
+
 document.getElementById('editFyModal').addEventListener('show.bs.modal', function (event) {
     const button = event.relatedTarget;
     document.getElementById('editFyId').value = button.dataset.id || '';
@@ -385,6 +470,30 @@ function formatMoney(value) {
 }
 
 const yearEndPreviewData = JSON.parse(document.getElementById('yearEndPreviewData').textContent || '{}');
+const yearEndChecklistData = JSON.parse(document.getElementById('yearEndChecklistData').textContent || '{}');
+
+function renderYearEndChecklist(fyId) {
+    const box = document.getElementById('yeChecklistBody');
+    if (!box) return;
+    const checklist = yearEndChecklistData[String(fyId)];
+    if (!checklist || !checklist.items) {
+        box.innerHTML = '';
+        return;
+    }
+    let rows = '';
+    checklist.items.forEach((item) => {
+        const icon = item.ok ? '✅' : (item.level === 'required' ? '❌' : '⚠️');
+        const cls = item.ok ? 'list-group-item-success' : (item.level === 'required' ? 'list-group-item-danger' : 'list-group-item-warning');
+        rows += `<li class="list-group-item ${cls} py-2">
+            <div class="fw-semibold">${icon} ${item.title}</div>
+            <div class="small text-muted">${item.detail || ''}</div>
+        </li>`;
+    });
+    const banner = checklist.ready
+        ? '<div class="alert alert-success py-2 small mb-2">Checklist ผ่าน — พร้อมส่งคำขอ / อนุมัติ Post (ตรวจคำเตือน ⚠️ ด้วย)</div>'
+        : '<div class="alert alert-danger py-2 small mb-2">Checklist ยังไม่ครบ — แก้รายการ ❌ ก่อนปิดบัญชีสิ้นปี</div>';
+    box.innerHTML = `${banner}<ul class="list-group list-group-flush border rounded">${rows}</ul>`;
+}
 
 document.getElementById('yearEndCloseModal').addEventListener('show.bs.modal', function (event) {
     const button = event.relatedTarget;
@@ -392,6 +501,7 @@ document.getElementById('yearEndCloseModal').addEventListener('show.bs.modal', f
     const label = button.dataset.label || '';
     const status = button.dataset.status || 'open';
     document.getElementById('yeFyLabel').textContent = label;
+    renderYearEndChecklist(fyId);
 
     const approveFy = document.getElementById('yeApproveFyId');
     const cancelFy = document.getElementById('yeCancelFyId');
@@ -472,6 +582,18 @@ document.getElementById('yearEndCloseModal').addEventListener('show.bs.modal', f
             </table>
         </div>
     `;
+});
+
+['yeApproveForm', 'yeRequestForm'].forEach((formId) => {
+    const form = document.getElementById(formId);
+    if (!form) return;
+    form.addEventListener('submit', function () {
+        form.querySelectorAll('button[type="submit"]').forEach((btn) => {
+            btn.disabled = true;
+            btn.dataset.originalText = btn.textContent;
+            btn.textContent = 'กำลังดำเนินการ...';
+        });
+    });
 });
 </script>
 

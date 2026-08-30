@@ -56,6 +56,11 @@
                                 <input type="hidden" name="incident_id" value="{{ inc.pk }}">
                                 {% if inc.status == 'open' %}<button class="btn btn-sm btn-outline-primary" name="action" value="acknowledge">ACK</button>{% endif %}
                                 {% if inc.status != 'resolved' %}<button class="btn btn-sm btn-outline-secondary" name="action" value="resolve">ปิด</button>{% endif %}
+                                {% if inc.category == 'unusual_login' and not inc.detail.ip_accepted_at %}
+                                <button class="btn btn-sm btn-success" name="action" value="accept_ip" title="บันทึก IP เข้า baseline">Accept IP</button>
+                                {% elif inc.detail.ip_accepted_at %}
+                                <span class="badge text-bg-success">IP accepted</span>
+                                {% endif %}
                                 <button class="btn btn-sm btn-outline-danger" name="action" value="resend_alert">ส่งซ้ำ</button>
                             </form>
                         </td>

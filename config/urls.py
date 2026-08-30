@@ -30,6 +30,7 @@ from accounting.security_views import (
     security_incidents_platform_view,
     security_escalation_candidates_api,
     security_escalation_run_api,
+    accept_login_ip_view,
 )
 from accounting.package_payment_views import package_payments_admin_view
 from accounting.applicant_views import package_applicants_view, package_applicant_detail_view
@@ -104,6 +105,7 @@ urlpatterns = [
     path('manual-pdpa/download/', manual_pdpa_download, name='manual_pdpa_download'),
     path('manual-pdpa/download.html', manual_pdpa_html_download, name='manual_pdpa_html_download'),
     path('security/incidents/', security_incidents_platform_view, name='security_incidents_platform'),
+    path('security/incidents/accept-ip/<path:token>/', accept_login_ip_view, name='security_accept_login_ip'),
     path('security/incidents/poll.json', security_escalation_candidates_api, name='security_escalation_poll'),
     path('security/incidents/escalate-poll/', security_escalation_run_api, name='security_escalation_run'),
     path('login/', login_view, name='login'),

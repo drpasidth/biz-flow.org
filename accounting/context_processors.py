@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import ProgrammingError
 
 from .models import AppVersion, AppSetting, CompanySetting, FiscalYear, Tenant
+from .date_display import get_format_meta
 from .permissions import NAV_FEATURE_MAP, load_user_permissions, user_has_feature_permission
 from .services import is_tenant_admin_member as user_is_tenant_admin_member, is_tenant_admin_user
 
@@ -135,6 +136,9 @@ def fiscal_year(request):
             virtual_journal_stale = 0
             virtual_journal_badge_tone = ''
     show_virtual_journals_nav = bool(nav_can.get('virtual_journals'))
+    date_format_meta = get_format_meta(
+        getattr(company_setting, 'date_display_format', None) if company_setting else None
+    )
     return {
         'current_tenant': tenant,
         'current_fy': current_fy,
@@ -166,6 +170,9 @@ def fiscal_year(request):
         'virtual_journal_stale_days': VIRTUAL_JOURNAL_STALE_DAYS,
         'show_virtual_journals_nav': show_virtual_journals_nav,
         'tenant_pending_payment': pending_payment,
+        'tenant_date_format_label': date_format_meta['label'],
+        'tenant_date_format_example': date_format_meta['example'],
+        'tenant_date_input_placeholder': date_format_meta['placeholder'],
         'admin_url_path': getattr(settings, 'ADMIN_URL', 'admin/').lstrip('/'),
     }
 

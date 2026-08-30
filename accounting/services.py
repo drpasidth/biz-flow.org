@@ -5,7 +5,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Max, Q, Sum
 
-from .models import Account, Invoice, Journal, JournalAttachment, JournalLine, Payment, Product, Purchase, Receipt
+from .models import Account, FiscalYear, Invoice, Journal, JournalAttachment, JournalLine, Payment, Product, Purchase, Receipt
 
 
 def thb(value):
@@ -363,6 +363,23 @@ IMMEDIATE_JOURNAL_REF_TYPES = frozenset({
     'reverse_entry',
 })
 
+# ref_types that may post even when the calendar month is closed (year-end only)
+FISCAL_MONTH_CLOSE_BYPASS_REF_TYPES = frozenset({
+    'year_end_closing',
+    'year_end_opening',
+})
+
+
+def fiscal_month_period_label(jdate):
+    """Thai month label e.g. ม.ค. 2568."""
+    if not jdate:
+        return ''
+    thai_months = (
+        '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+        'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+    )
+    return f'{thai_months[jdate.month]} {jdate.year + 543}'
+
 
 def is_fiscal_month_closed(tenant, jdate):
     """True when the calendar month of jdate is locked via FiscalMonthClose."""
@@ -379,15 +396,77 @@ def assert_fiscal_month_open(tenant, jdate):
     if not tenant or not jdate:
         return
     if is_fiscal_month_closed(tenant, jdate):
-        thai_months = (
-            '', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
-            'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
-        )
-        label = f'{thai_months[jdate.month]} {jdate.year + 543}'
+        label = fiscal_month_period_label(jdate)
         raise ValueError(
-            f'เดือน {label} ถูกปิดงบแล้ว — ไม่สามารถบันทึกหรือ Post รายการลงวันที่นี้ได้ '
-            f'(เปิดงบเดือนก่อนที่หน้าปีงบประมาณ หรือใช้วันที่ในเดือนที่ยังเปิดอยู่)'
+            f'เดือน {label} ปิดงวดแล้ว แก้ไขไม่ได้ — '
+            f'Tenant Admin ต้องเปิดงบที่หน้าปีงบประมาณก่อน'
         )
+
+
+def resolve_fiscal_year_for_date(tenant, jdate):
+    """Return the fiscal year whose date range contains jdate."""
+    if not tenant or not jdate:
+        return None
+    from .models import FiscalYear
+    return (
+        FiscalYear.objects.filter(
+            tenant=tenant,
+            start_date__lte=jdate,
+            end_date__gte=jdate,
+        )
+        .order_by('-start_date')
+        .first()
+    )
+
+
+def assert_fiscal_year_open_for_journal(tenant, jdate, *, ref_type='manual'):
+    """Block posting when jdate falls in a year-end closed fiscal year."""
+    if ref_type in FISCAL_MONTH_CLOSE_BYPASS_REF_TYPES:
+        return
+    if not tenant or not jdate:
+        return
+    from accounting.date_display import format_tenant_date
+    fy = resolve_fiscal_year_for_date(tenant, jdate)
+    if fy is None:
+        raise ValueError(
+            f'วันที่ {format_tenant_date(jdate, tenant=tenant)} ไม่อยู่ในช่วงปีงบประมาณใด — '
+            f'กรุณาสร้างปีงบประมาณที่ครอบคลุมวันนี้ก่อน'
+        )
+    if fy.is_closed or fy.year_end_status == 'posted':
+        raise ValueError(
+            f'ปีงบประมาณ {fy.year_label} ปิดบัญชีแล้ว — '
+            f'ไม่สามารถบันทึกรายการวันที่ {format_tenant_date(jdate, tenant=tenant)} ได้'
+        )
+
+
+def assert_can_reverse_journal(tenant, source_journal, reverse_jdate=None):
+    """Block reverse when the source or reverse posting date is in a closed month."""
+    from datetime import date as date_cls
+
+    if not source_journal:
+        raise ValueError('ไม่พบรายการต้นทาง')
+    assert_fiscal_year_open_for_journal(
+        tenant, source_journal.jdate, ref_type=source_journal.ref_type or 'manual',
+    )
+    assert_fiscal_month_open(tenant, source_journal.jdate)
+    reverse_on = reverse_jdate or date_cls.today()
+    assert_fiscal_year_open_for_journal(tenant, reverse_on, ref_type='reverse_entry')
+    assert_fiscal_month_open(tenant, reverse_on)
+
+
+def assert_journal_editable(tenant, journal, *, new_jdate=None):
+    """Block edit when the journal date (current or new) is in a closed month."""
+    if not journal:
+        raise ValueError('ไม่พบรายการ')
+    assert_fiscal_year_open_for_journal(
+        tenant, journal.jdate, ref_type=journal.ref_type or 'manual',
+    )
+    assert_fiscal_month_open(tenant, journal.jdate)
+    if new_jdate and new_jdate != journal.jdate:
+        assert_fiscal_year_open_for_journal(
+            tenant, new_jdate, ref_type=journal.ref_type or 'manual',
+        )
+        assert_fiscal_month_open(tenant, new_jdate)
 
 
 def iter_fiscal_year_months(fiscal_year):
@@ -609,13 +688,25 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
     from django.utils import timezone
     from .models import Account, FiscalYear, JobOrder
     fy = fiscal_year
+    if jdate and tenant:
+        assert_fiscal_year_open_for_journal(tenant, jdate, ref_type=ref_type)
+        fy_for_date = resolve_fiscal_year_for_date(tenant, jdate)
+        if fy_for_date is not None:
+            fy = fy_for_date
     if fy is None:
         fy = FiscalYear.objects.filter(is_active=True, tenant=tenant).first() if tenant else FiscalYear.objects.filter(is_active=True).first()
     if fy is not None and (fy.is_closed or fy.year_end_status == 'posted'):
         raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถบันทึกรายการเพิ่มได้')
-    # year-end / reverse ยังทำได้แม้เดือนถูกปิด (เพื่อปิดบัญชีสิ้นปี / กลับรายการ)
-    if ref_type not in IMMEDIATE_JOURNAL_REF_TYPES:
+    if ref_type not in FISCAL_MONTH_CLOSE_BYPASS_REF_TYPES:
         assert_fiscal_month_open(tenant, jdate)
+        if ref_type == 'reverse_entry' and ref_id:
+            from .models import Journal as JournalModel
+            try:
+                source = JournalModel.objects.filter(pk=int(ref_id), tenant=tenant).first()
+            except (TypeError, ValueError):
+                source = None
+            if source:
+                assert_fiscal_month_open(tenant, source.jdate)
 
     immediate = force_posted or (ref_type in IMMEDIATE_JOURNAL_REF_TYPES)
     if force_virtual and not force_posted and ref_type not in IMMEDIATE_JOURNAL_REF_TYPES:
@@ -680,9 +771,12 @@ def commit_virtual_journal(journal, *, user=None):
 
     if journal.is_posted:
         return journal
-    fy = journal.fiscal_year
+    assert_fiscal_year_open_for_journal(
+        journal.tenant, journal.jdate, ref_type=journal.ref_type or 'manual',
+    )
+    fy = resolve_fiscal_year_for_date(journal.tenant, journal.jdate)
     if fy is None and journal.tenant_id:
-        fy = FiscalYear.objects.filter(is_active=True, tenant=journal.tenant).first()
+        fy = journal.fiscal_year or FiscalYear.objects.filter(is_active=True, tenant=journal.tenant).first()
     if fy is not None and (fy.is_closed or fy.year_end_status == 'posted'):
         raise ValueError(f'ปีงบประมาณ {fy.year_label} ถูกปิดบัญชีแล้ว ไม่สามารถ Post รายการได้')
     assert_fiscal_month_open(journal.tenant, journal.jdate)
@@ -703,7 +797,7 @@ def commit_virtual_journal(journal, *, user=None):
     journal.is_posted = True
     journal.posted_at = timezone.now()
     journal.posted_by = user
-    if fy and not journal.fiscal_year_id:
+    if fy:
         journal.fiscal_year = fy
     journal.save()
     copy_related_attachments_to_journal(journal)
@@ -888,6 +982,97 @@ def resolve_retained_earnings_account(tenant):
         keywords=['กำไรสะสม', 'retained earnings'],
         account_types=['equity'],
     )
+
+
+def build_year_end_checklist(tenant, fiscal_year, *, all_fiscal_years, closed_months):
+    """
+    Pre-close checklist for a fiscal year.
+    ``ready`` is True when all required items pass (warnings may remain).
+    """
+    items = []
+
+    next_fys = [
+        fy for fy in all_fiscal_years
+        if not fy.is_closed and fy.year_end_status != 'posted'
+        and fy.id != fiscal_year.id
+        and fy.start_date > fiscal_year.end_date
+    ]
+    items.append({
+        'level': 'required',
+        'ok': bool(next_fys),
+        'title': 'มีปีงบประมาณถัดไปสำหรับยกยอด',
+        'detail': (
+            'พร้อม: ' + ', '.join(fy.year_label for fy in next_fys)
+            if next_fys else
+            'ยังไม่มี — สร้างปีงบประมาณใหม่ที่เริ่มหลัง '
+            f'{fiscal_year.end_date.strftime("%d/%m/%Y")} ก่อนอนุมัติ'
+        ),
+    })
+
+    re_code = resolve_retained_earnings_account(tenant)
+    items.append({
+        'level': 'required',
+        'ok': bool(re_code),
+        'title': 'มีบัญชีกำไรสะสมในผังบัญชี',
+        'detail': f'ใช้รหัส {re_code}' if re_code else 'ไม่พบบัญชี 3002 / กำไรสะสม — เพิ่มในผังบัญชีก่อน',
+    })
+
+    preview_error = ''
+    try:
+        prepare_year_end_close(tenant, fiscal_year)
+        preview_ok = True
+    except Exception as exc:
+        preview_ok = False
+        preview_error = str(exc)
+    items.append({
+        'level': 'required',
+        'ok': preview_ok,
+        'title': 'คำนวณรายการปิดบัญชีสิ้นปีได้',
+        'detail': preview_error or 'พร้อมสร้างใบปิดปีและใบยกยอดต้นปีถัดไป',
+    })
+
+    open_months_with_jv = []
+    for year_i, month_i, month_start, month_end in iter_fiscal_year_months(fiscal_year):
+        if (year_i, month_i) in closed_months:
+            continue
+        jv_count = Journal.objects.filter(
+            tenant=tenant,
+            is_posted=True,
+            jdate__gte=month_start,
+            jdate__lte=month_end,
+        ).count()
+        if jv_count > 0:
+            open_months_with_jv.append(f'{fiscal_month_period_label(month_start)} ({jv_count} JV)')
+    items.append({
+        'level': 'warn',
+        'ok': not open_months_with_jv,
+        'title': 'ปิดงบเดือนที่มียอดแล้ว (แนะนำ)',
+        'detail': (
+            'ปิดงบเดือนครบสำหรับเดือนที่มีรายการแล้ว'
+            if not open_months_with_jv else
+            'เดือนที่ยังเปิดแต่มี JV: ' + ', '.join(open_months_with_jv)
+        ),
+    })
+
+    vj_pending = Journal.objects.filter(
+        tenant=tenant,
+        is_posted=False,
+        jdate__gte=fiscal_year.start_date,
+        jdate__lte=fiscal_year.end_date,
+    ).count()
+    items.append({
+        'level': 'warn',
+        'ok': vj_pending == 0,
+        'title': 'ไม่มีรายการสมุดเสมือนค้างในปีนี้ (แนะนำ)',
+        'detail': (
+            'ไม่มีรายการค้าง'
+            if vj_pending == 0 else
+            f'ค้าง {vj_pending} รายการ — Post หรือลบในสมุดเสมือนก่อนปิดปี'
+        ),
+    })
+
+    ready = all(item['ok'] for item in items if item['level'] == 'required')
+    return {'items': items, 'ready': ready}
 
 
 def _postable_accounts(tenant, account_types=None):
