@@ -243,8 +243,11 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">ค่าใช้จ่ายอื่น ๆ (บาท)</label>
-                            <input type="number" step="0.01" name="other_fees" class="form-control" id="other_fees_{{ invoice.id }}" value="{{ invoice.other_fees|default:'0.00' }}" oninput="calculateDeductions({{ invoice.id }})">
+                            <input type="number" step="0.01" name="other_fees" class="form-control js-fee-amount" id="other_fees_{{ invoice.id }}" value="{{ invoice.other_fees|default:'0.00' }}" oninput="calculateDeductions({{ invoice.id }})">
                         </div>
+                        {% with pfx='inv'|add:invoice.id %}
+                        {% include 'accounting/_receipt_transfer_fee_fields.html' with prefix=pfx fee_account_field=payment_account_fields.other_expense %}
+                        {% endwith %}
                         <div class="col-md-6">
                             <label class="form-label">ยอดสุทธิที่รับ</label>
                             <input type="number" step="0.01" class="form-control" id="net_amount_{{ invoice.id }}" value="{{ invoice.total }}" readonly>
@@ -333,7 +336,14 @@ function fillPaymentModal(invoiceId, totalAmount, withholdingTax, otherFees, sub
     if (feeTypeEl) feeTypeEl.value = fees > 0 ? 'ค่าธรรมเนียมธนาคาร' : '';
     document.getElementById('withholding_tax_percent_' + invoiceId).value =
         base > 0 && wht > 0 ? ((wht / base) * 100).toFixed(2) : '0';
-    document.getElementById('net_amount_' + invoiceId).value = (amount - wht - fees).toFixed(2);
+    const net = (amount - wht - fees).toFixed(2);
+    document.getElementById('net_amount_' + invoiceId).value = net;
+    const feeWrap = document.getElementById('inv' + invoiceId + 'FeeAccountWrap');
+    if (feeWrap) {
+        feeWrap.style.display = fees > 0 ? '' : 'none';
+        const sel = feeWrap.querySelector('select');
+        if (sel) sel.required = fees > 0;
+    }
 }
 
 function confirmDelete(invoiceId, invoiceNo) {
@@ -381,7 +391,14 @@ function calculateDeductions(invoiceId, source) {
         whtEl.value = wht.toFixed(2);
     }
 
-    document.getElementById('net_amount_' + invoiceId).value = (amount - wht - fees).toFixed(2);
+    const net = (amount - wht - fees).toFixed(2);
+    document.getElementById('net_amount_' + invoiceId).value = net;
+    const feeWrap = document.getElementById('inv' + invoiceId + 'FeeAccountWrap');
+    if (feeWrap) {
+        feeWrap.style.display = fees > 0 ? '' : 'none';
+        const sel = feeWrap.querySelector('select');
+        if (sel) sel.required = fees > 0;
+    }
 }
 </script>
 {% endblock %}

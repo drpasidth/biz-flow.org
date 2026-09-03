@@ -103,16 +103,7 @@
         <div class="row mt-5 pt-4">
             <div class="col-6 text-center">
                 <div class="doc-sign-wrap">
-                    {% if show_doc_signature or show_doc_stamp %}
-                    <div class="doc-sign-images">
-                        {% if show_doc_signature and company_settings.signature_image %}
-                        <img src="{{ company_settings.signature_image.url }}" class="doc-signature-img" alt="">
-                        {% endif %}
-                        {% if show_doc_stamp and company_settings.stamp_image %}
-                        <img src="{{ company_settings.stamp_image.url }}" class="doc-stamp-img" alt="">
-                        {% endif %}
-                    </div>
-                    {% endif %}
+                    {% include 'accounting/_print_doc_sign_images.html' %}
                 </div>
                 <div class="signature-line mx-auto">ผู้วางบิล / Issuer</div>
             </div>

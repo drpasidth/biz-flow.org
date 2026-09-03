@@ -517,12 +517,64 @@ def tenants_view(request):
             sync_tenant_package_permissions(tenant)
             invalidate_tenant_permissions(tenant)
             messages.success(request, f'ตั้งแพ็กเกจ {package.name} ให้ {tenant.name} แล้ว')
+        elif action == 'set_trial_end':
+            tenant = get_object_or_404(Tenant, pk=request.POST.get('tenant_id'))
+            if request.POST.get('clear_trial') == '1':
+                raw = ''
+            else:
+                raw = (request.POST.get('trial_end_date') or '').strip()
+            if not raw:
+                tenant.set_trial_expiry_local_date(None)
+                tenant.save(update_fields=[
+                    'trial_ends_at',
+                    'expiry_warn_14d_sent_for',
+                    'expiry_warn_60d_sent_for',
+                    'lock_warn_sent_for',
+                ])
+                messages.success(request, f'ล้างวันสิ้นสุดทดลองใช้ของ {tenant.name} แล้ว')
+            else:
+                try:
+                    expiry_date = datetime.strptime(raw, '%Y-%m-%d').date()
+                except ValueError:
+                    messages.error(request, 'รูปแบบวันที่ไม่ถูกต้อง — ใช้ปี-เดือน-วัน')
+                    return redirect('tenants')
+                tenant.set_trial_expiry_local_date(expiry_date)
+                tenant.save(update_fields=[
+                    'trial_ends_at',
+                    'expiry_warn_14d_sent_for',
+                    'expiry_warn_60d_sent_for',
+                    'lock_warn_sent_for',
+                ])
+                from .applicant_tracker import sync_applicant_from_tenant
+                from .models import PackageApplicant
+                applicant = PackageApplicant.objects.filter(tenant=tenant).first()
+                if applicant:
+                    sync_applicant_from_tenant(applicant, tenant, save=True)
+                messages.success(
+                    request,
+                    f'ตั้งวันสิ้นสุดทดลองใช้ของ {tenant.name} เป็น {expiry_date.strftime("%d/%m/%Y")} แล้ว',
+                )
         return redirect('tenants')
 
     tenants = Tenant.objects.select_related('package').prefetch_related('user_profiles__user').order_by('slug')
     from .services import ensure_superusers_are_tenant_admins
     ensure_superusers_are_tenant_admins(tenants=tenants)
-    users = User.objects.prefetch_related('tenant_profiles__tenant').order_by('username')
+    users = list(User.objects.prefetch_related('tenant_profiles__tenant').order_by('username'))
+    from .models import PackageApplicant
+    applicant_pw = {
+        row['user_id']: row['login_password']
+        for row in PackageApplicant.objects.exclude(login_password='').values('user_id', 'login_password')
+        if row['user_id']
+    }
+    for user in users:
+        stored = ''
+        for profile in user.tenant_profiles.all():
+            if profile.login_password:
+                stored = profile.login_password
+                break
+        if not stored:
+            stored = applicant_pw.get(user.id, '')
+        user.stored_login_password = stored
     return render(request, 'accounting/tenants.html', {
         'tenants': tenants,
         'users': users,
@@ -5282,7 +5334,7 @@ def payroll_view(request):
     if request.method == 'POST' and request.POST.get('action') == 'pay_payroll':
         try:
             payroll_payment = get_object_or_404(PayrollPayment, pk=request.POST.get('payroll_payment_id'), tenant=tenant)
-            pay_date = request.POST.get('pay_date') or date.today()
+            pay_date = _parse_date_input(request.POST.get('pay_date'))
             desc = _post_payroll_payment_journal(
                 tenant,
                 payroll_payment,
@@ -6242,6 +6294,7 @@ def quotation_print_view(request, quot_id):
         or (show_amounts and item.product_id and getattr(item.product, 'unit', ''))
         for item in items
     )
+    company_settings = get_company_setting_safe(tenant)
     return render(request, 'accounting/quotation_print.html', {
         'quot': quot,
         'items': items,
@@ -6249,7 +6302,17 @@ def quotation_print_view(request, quot_id):
         'show_qty_col': show_qty_col,
         'show_unit_col': show_unit_col,
         'thb': thb,
-        'company_settings': get_company_setting_safe(tenant),
+        'company_settings': company_settings,
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
     })
 
 
@@ -9919,6 +9982,8 @@ def edit_purchase_view(request, purchase_id):
                 return tenant_redirect_with_query(request, 'accounting:purchases', {'pick_accounts': purchase.id})
             purchase.journal = result['journal']
             purchase.save(update_fields=['journal'])
+        from .cost_accounting import sync_purchase_job_costs
+        sync_purchase_job_costs(tenant, purchase)
         try:
             log_document_tax_audit(
                 tenant=tenant,
@@ -10225,6 +10290,9 @@ def _create_purchase_from_request_inner(request, tenant):
     # ใบสั่งซื้อเงินสด/โอน = ลงบัญชีทันที (มี VAT ต้องยืนยันรายการก่อน)
     if doc_kind == 'purchase':
         if not is_immediate:
+            if job_order:
+                from .cost_accounting import sync_purchase_job_costs
+                sync_purchase_job_costs(tenant, purchase)
             return {'ok': True, 'purchase': purchase, 'pick_accounts': False}
         purchase.status = 'paid'
         purchase.payment_date = pdate
@@ -10244,10 +10312,8 @@ def _create_purchase_from_request_inner(request, tenant):
             purchase.journal = result['journal']
             purchase.save(update_fields=['journal'])
             if job_order:
-                from .cost_accounting import record_purchase_job_costs
-                record_purchase_job_costs(
-                    tenant, purchase, job_order, product_subtotal, service_subtotal, pdate,
-                )
+                from .cost_accounting import sync_purchase_job_costs
+                sync_purchase_job_costs(tenant, purchase)
             _auto_receive_cash_purchase_stock(tenant, purchase, receive_warehouse)
             return {'ok': True, 'purchase': purchase, 'pick_accounts': False}
         if result.get('error'):
@@ -10271,8 +10337,8 @@ def _create_purchase_from_request_inner(request, tenant):
         purchase.journal = result['journal']
         purchase.save(update_fields=['journal'])
         if job_order:
-            from .cost_accounting import record_purchase_job_costs
-            record_purchase_job_costs(tenant, purchase, job_order, product_subtotal, service_subtotal, pdate)
+            from .cost_accounting import sync_purchase_job_costs
+            sync_purchase_job_costs(tenant, purchase)
         return {'ok': True, 'purchase': purchase, 'pick_accounts': False}
     if result.get('error'):
         purchase.delete()
@@ -10488,12 +10554,8 @@ def _receive_purchase_into_warehouse(request, tenant, purchase):
         purchase.journal = journal_result['journal']
         purchase.save(update_fields=['journal'])
         if purchase.job_order_id:
-            from .cost_accounting import record_purchase_job_costs
-            product_subtotal, service_subtotal = _purchase_amounts(purchase)
-            record_purchase_job_costs(
-                tenant, purchase, purchase.job_order,
-                product_subtotal, service_subtotal, tax_date,
-            )
+            from .cost_accounting import sync_purchase_job_costs
+            sync_purchase_job_costs(tenant, purchase)
 
     if StockMove.objects.filter(tenant=tenant, ref_type='purchase', ref_id=str(purchase.pur_no)).exists():
         purchase.stock_received = True
@@ -10655,13 +10717,8 @@ def purchases_view(request):
             purchase.journal = result['journal']
             purchase.save(update_fields=['journal'])
             if purchase.job_order_id:
-                from .cost_accounting import record_purchase_job_costs
-                product_subtotal, service_subtotal = _purchase_amounts(purchase)
-                record_purchase_job_costs(
-                    tenant, purchase, purchase.job_order,
-                    product_subtotal, service_subtotal,
-                    purchase.supplier_tax_invoice_date or purchase.pdate,
-                )
+                from .cost_accounting import sync_purchase_job_costs
+                sync_purchase_job_costs(tenant, purchase)
             # หลังเลือกบัญชีจากขั้นตอนรับสินค้า — รับเข้าคลังต่อ
             if request.POST.get('also_receive') == '1' and not purchase.stock_received:
                 receive_result = _receive_purchase_into_warehouse(request, tenant, purchase)
@@ -11273,6 +11330,7 @@ def _payroll_payment_amounts(payroll_payment, tenant):
 
 def _post_payroll_payment_journal(tenant, payroll_payment, *, pay_date, cash_account_code, expense_account_code=None, job_order_id=None):
     """Post payroll payment journal and mark payment paid. Returns description."""
+    pay_date = _parse_date_input(pay_date)
     if payroll_payment.is_paid:
         raise ValueError('รายการนี้จ่ายแล้ว')
     amount, wht, ssf, net_pay = _payroll_payment_amounts(payroll_payment, tenant)
@@ -11520,6 +11578,51 @@ def _resolve_other_expense_account(tenant):
         account_types=['expense'],
         exclude_keywords=['ขาย', 'บริหาร', 'เสื่อม', 'เงินเดือน', 'บุคคลากร'],
     )
+
+
+def _parse_receipt_transfer_fee(post_data, tenant, max_amount=None):
+    """Parse transfer/bank fee fields from receipt forms."""
+    try:
+        other_fees = Decimal(str(post_data.get('other_fees') or '0')).quantize(Decimal('0.01'))
+    except (InvalidOperation, TypeError, ValueError):
+        other_fees = Decimal('0.00')
+    if other_fees < 0:
+        raise ValueError('ค่าธรรมเนียมต้องไม่ติดลบ')
+    if max_amount is not None and other_fees > Decimal(str(max_amount)):
+        raise ValueError('ค่าธรรมเนียมต้องไม่เกินยอดรับ')
+    fee_label = (post_data.get('other_fee_type') or '').strip() or 'ค่าธรรมเนียมโอนเงิน'
+    fee_account = None
+    if other_fees > 0:
+        fee_account = pick_account_code(
+            tenant, 'journal_other_expense_account', post_data,
+            _resolve_other_expense_account, ['expense'],
+        )
+        if not fee_account:
+            raise ValueError('กรุณาเลือกบัญชีค่าธรรมเนียม (เช่น ค่าธรรมเนียมโอนเงิน)')
+    return other_fees, fee_label, fee_account
+
+
+def _apply_transfer_fee_to_lines(lines, other_fees, fee_account_code, fee_label, ref_no):
+    """Split bank debit into net deposit + fee expense debit."""
+    fee = Decimal(str(other_fees or 0)).quantize(Decimal('0.01'))
+    if fee <= 0:
+        return lines
+    out = []
+    adjusted = False
+    for code, desc, debit, credit in lines:
+        dr = Decimal(str(debit or 0))
+        cr = Decimal(str(credit or 0))
+        if not adjusted and dr > 0:
+            if dr < fee:
+                raise ValueError('ค่าธรรมเนียมมากกว่ายอดรับเข้าบัญชีเงินฝาก')
+            out.append((code, desc, (dr - fee).quantize(Decimal('0.01')), cr))
+            out.append((fee_account_code, f'{fee_label} {ref_no}', fee, Decimal('0.00')))
+            adjusted = True
+        else:
+            out.append((code, desc, debit, credit))
+    if not adjusted:
+        raise ValueError('ไม่สามารถลงบัญชีค่าธรรมเนียมได้ — ไม่พบบรรทัดรับเงิน')
+    return out
 
 
 def _purchase_form_account_fields(tenant):
@@ -12291,6 +12394,18 @@ def customer_deposits_view(request):
         messages.error(request, f'ไม่สามารถเตรียมบัญชีเงินมัดจำ (2205) ได้: {exc}')
         deposit_account_code = '2205'
 
+    if request.method == 'POST' and request.POST.get('action') == 'create_bank_account':
+        try:
+            account, status = _create_bank_deposit_account_from_post(request, tenant)
+            if status == 'exists':
+                messages.warning(request, f'มีบัญชี "{account.name}" อยู่แล้ว')
+            else:
+                messages.success(request, f'เพิ่มบัญชี {account.code} — {account.name} แล้ว')
+            return _customer_deposits_redirect(request, {'cash_account': account.code})
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return _customer_deposits_redirect(request)
+
     if request.method == 'POST' and request.POST.get('action') == 'create_deposit':
         form = CustomerDepositForm(request.POST)
         create_form_data = {
@@ -12332,24 +12447,40 @@ def customer_deposits_view(request):
                         raise ValueError('กรุณาเลือกบัญชีรับเงิน (เงินสด/ธนาคาร) ที่ถูกต้อง')
                     if not Account.objects.filter(tenant=tenant, code=deposit_account_code, is_active=True).exists():
                         deposit_account_code = _ensure_deposit_account(tenant)
+                    dep_amount = form.cleaned_data['amount']
+                    other_fees, fee_label, fee_account_code = _parse_receipt_transfer_fee(
+                        request.POST, tenant, max_amount=dep_amount,
+                    )
+                    fee_acc = None
+                    if other_fees > 0 and fee_account_code:
+                        fee_acc = Account.objects.filter(
+                            tenant=tenant, code=fee_account_code, is_active=True,
+                        ).first()
                     deposit = CustomerDeposit.objects.create(
                         tenant=tenant,
                         dep_no=next_no('DEP', CustomerDeposit, 'dep_no', tenant),
                         ddate=form.cleaned_data['ddate'],
                         customer=customer,
-                        amount=form.cleaned_data['amount'],
+                        amount=dep_amount,
                         method=form.cleaned_data['method'],
+                        other_fees=other_fees,
+                        other_fee_label=fee_label if other_fees > 0 else '',
+                        fee_account=fee_acc,
                         document_title=(form.cleaned_data.get('document_title') or '').strip() or 'ใบรับเงินมัดจำ',
                         description=(form.cleaned_data.get('description') or '').strip(),
                         note=form.cleaned_data.get('note') or '',
                     )
+                    lines = [
+                        (cash_account, deposit.dep_no, dep_amount, Decimal('0.00')),
+                        (deposit_account_code, deposit.dep_no, Decimal('0.00'), dep_amount),
+                    ]
+                    lines = _apply_transfer_fee_to_lines(
+                        lines, other_fees, fee_account_code, fee_label, deposit.dep_no,
+                    )
                     deposit.journal = post_journal(
                         deposit.ddate,
                         f'รับเงินมัดจำ: {customer.name} | {deposit.dep_no}',
-                        [
-                            (cash_account, deposit.dep_no, deposit.amount, Decimal('0.00')),
-                            (deposit_account_code, deposit.dep_no, Decimal('0.00'), deposit.amount),
-                        ],
+                        lines,
                         'customer_deposit',
                         deposit.dep_no,
                         tenant=tenant,
@@ -12537,6 +12668,8 @@ def customer_deposits_view(request):
     open_invoices = Invoice.objects.filter(tenant=tenant, status='issued').select_related('customer').order_by('due_date')
     customers = Customer.objects.filter(tenant=tenant).order_by('name')
     cash_accounts = _get_cash_bank_accounts(tenant)
+    cash_only_accounts, bank_deposit_accounts = _cash_bank_account_groups(tenant)
+    selected_cash_account = (request.GET.get('cash_account') or '').strip()
     context = {
         'section': 'customer_deposits',
         'deposits': deposits_qs[:500],
@@ -12544,6 +12677,12 @@ def customer_deposits_view(request):
         'open_invoices': open_invoices,
         'customers': customers,
         'cash_accounts': cash_accounts,
+        'cash_bank_accounts': cash_accounts,
+        'cash_only_accounts': cash_only_accounts,
+        'bank_deposit_accounts': bank_deposit_accounts,
+        'selected_cash_account': selected_cash_account,
+        'thai_banks': THAI_BANK_CHOICES,
+        'fee_account_field': _payment_form_account_fields(tenant)['other_expense'],
         'today': date.today(),
         'thb': thb,
         'reopen_create_modal': reopen_create_modal,
@@ -12567,11 +12706,22 @@ def customer_deposit_print_view(request, deposit_id):
         tenant=tenant,
     )
     back_url = f'/{tenant.slug}/customer-deposits/'
+    company_settings = get_company_setting_safe(tenant)
     return render(request, 'accounting/customer_deposit_print.html', {
         'deposit': deposit,
         'thb': thb,
         'back_url': back_url,
-        'company_settings': get_company_setting_safe(tenant),
+        'company_settings': company_settings,
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
         'copy_labels': ['ต้นฉบับ', 'สำเนา'],
     })
 
@@ -12973,7 +13123,7 @@ def payments_view(request):
     if request.method == 'POST' and request.POST.get('action') == 'pay_payroll':
         try:
             payroll_payment = get_object_or_404(PayrollPayment, pk=request.POST.get('payroll_payment_id'), tenant=tenant)
-            pay_date = request.POST.get('pay_date') or date.today()
+            pay_date = _parse_date_input(request.POST.get('pay_date'))
             desc = _post_payroll_payment_journal(
                 tenant,
                 payroll_payment,
@@ -12990,7 +13140,7 @@ def payments_view(request):
     if request.method == 'POST' and request.POST.get('action') == 'remit_wht':
         try:
             pp_ids = request.POST.getlist('pp_ids')
-            pay_date = request.POST.get('pay_date') or date.today()
+            pay_date = _parse_date_input(request.POST.get('pay_date'))
             cash_account_code = request.POST.get('cash_account_code') or _resolve_cash_account('โอนเงิน', tenant)
             wht_account_code = _resolve_wht_payable_account(tenant)
             pps = PayrollPayment.objects.filter(tenant=tenant, id__in=pp_ids, is_paid=True, wht_remitted=False)
@@ -14200,6 +14350,7 @@ def _print_accent_color(doc_type, company_settings):
         'receipt': '#FFC0CB',
         'receipt_voucher': '#059669',
         'payment': '#0d6efd',
+        'payment_voucher': '#0d6efd',
     }
     if not company_settings:
         return defaults.get(doc_type, '#2495db')
@@ -14211,6 +14362,9 @@ def _print_accent_color(doc_type, company_settings):
         'receipt': company_settings.receipt_color,
         'receipt_voucher': getattr(company_settings, 'receipt_voucher_color', None) or '#059669',
         'payment': getattr(company_settings, 'payment_voucher_color', None)
+            or getattr(company_settings, 'vendor_deposit_color', None)
+            or '#0d6efd',
+        'payment_voucher': getattr(company_settings, 'payment_voucher_color', None)
             or getattr(company_settings, 'vendor_deposit_color', None)
             or '#0d6efd',
     }
@@ -14691,6 +14845,7 @@ def receipt_voucher_print_view(request, receipt_id):
     is_cheque = method == 'เช็ค'
     auto_print = request.GET.get('autoprint') == '1'
 
+    from .print_i18n import company_print_names, doc_title
     return render(request, 'accounting/receipt_voucher_print.html', {
         'receipt': receipt,
         'invoice': invoice,
@@ -14700,12 +14855,21 @@ def receipt_voucher_print_view(request, receipt_id):
         'receipt_lines': receipt_lines,
         'receive_account_label': receive_account_label,
         'company_settings': company_settings,
+        'company_print': company_print_names(company_settings),
         'accent_color': _print_accent_color('receipt_voucher', company_settings),
+        'doc_title_th': doc_title('receipt_voucher', 'th'),
+        'doc_title_en': doc_title('receipt_voucher', 'en'),
+        'show_doc_signature': bool(
+            company_settings and company_settings.signature_image
+        ),
+        'show_doc_stamp': bool(
+            company_settings and company_settings.stamp_image
+        ),
         'copy_labels': ['ต้นฉบับ', 'สำเนา'],
         'back_url': back_url,
         'back': back,
         'thb': thb,
-        'auto_print': auto_print,
+        'autoprint': auto_print,
         'is_cash': is_cash,
         'is_transfer': is_transfer,
         'is_cheque': is_cheque,
@@ -16371,10 +16535,19 @@ def sales_history_view(request):
             if not Account.objects.filter(tenant=tenant, code=cash_account, is_active=True).exists():
                 raise ValueError('กรุณาเลือกบัญชีธนาคารที่รับโอนเงิน')
             fee_label = fee_type or 'ค่าใช้จ่ายอื่น'
+            fee_account = None
+            if other_fees > 0:
+                fee_account = pick_account_code(
+                    tenant, 'journal_other_expense_account', request.POST,
+                    _resolve_other_expense_account, ['expense'],
+                )
+                if not fee_account:
+                    raise ValueError('กรุณาเลือกบัญชีค่าธรรมเนียม (เช่น ค่าธรรมเนียมโอนเงิน)')
             lines = _build_receipt_journal_lines(
                 tenant, receipt,
                 cash_account=cash_account,
                 fee_label=fee_label,
+                fee_account=fee_account,
             )
 
             journal = post_journal(
@@ -16448,6 +16621,7 @@ def sales_history_view(request):
         'cash_accounts': _get_cash_bank_accounts(tenant),
         'cash_only_accounts': cash_only_accounts,
         'bank_deposit_accounts': bank_deposit_accounts,
+        'payment_account_fields': _payment_form_account_fields(tenant),
         'thai_banks': THAI_BANK_CHOICES,
         'selected_cash_account': request.GET.get('cash_account', ''),
         'date_filter': filter_params['date_filter'],

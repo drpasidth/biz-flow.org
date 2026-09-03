@@ -297,16 +297,7 @@
                     <span class="lang-en">{{ company_print.name_en }}</span>
                 </div>
                 <div class="signature-spacer">
-                    {% if show_doc_signature or show_doc_stamp %}
-                    <div class="doc-sign-images">
-                        {% if show_doc_signature %}
-                        <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
-                        {% endif %}
-                        {% if show_doc_stamp %}
-                        <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
-                        {% endif %}
-                    </div>
-                    {% endif %}
+                    {% include 'accounting/_print_doc_sign_images.html' %}
                 </div>
                 <div class="signature-lines">
                     <div class="signature-line">

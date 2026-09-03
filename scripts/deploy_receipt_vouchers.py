@@ -12,16 +12,13 @@ REMOTE = '/var/www/accounting_ecommerce'
 LOCAL = Path(r'E:\accounting_2-pos')
 SERVICE = 'gunicorn-accounting_ecommerce.service'
 FILES = [
+    'accounting/views.py',
     'accounting/models.py',
     'accounting/receipt_voucher_views.py',
-    'accounting/permissions.py',
-    'accounting/urls.py',
-    'accounting/ui_i18n.py',
-    'accounting/migrations/0197_receipt_vouchers.py',
-    'accounting/migrations/0199_receipt_voucher_capital.py',
+    'templates/accounting/_receipt_cash_bank_select.html',
     'templates/accounting/receipt_vouchers.html',
-    'templates/accounting/receipt_voucher_print.html',
-    'templates/accounting/base.html',
+    'templates/accounting/customer_deposits.html',
+    'templates/accounting/_receipt_voucher_print_copy.html',
 ]
 
 SYNC = '''
@@ -67,7 +64,7 @@ def main():
             print('Upload', rel)
             scp.put(str(LOCAL / rel), f'{REMOTE}/{rel}')
     run(ssh, f'chown www-data:www-data {" ".join(f"{REMOTE}/{r}" for r in FILES)}')
-    run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py migrate accounting 0199 --noinput')
+    run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py migrate accounting --noinput')
     run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py check')
     sftp = ssh.open_sftp()
     with sftp.file('/tmp/sync_rv.py', 'w') as fh:

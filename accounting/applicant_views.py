@@ -1,11 +1,16 @@
 """Superuser CRM: package applicants / subscribers list and detail."""
 
+from datetime import datetime, time, timedelta
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from .applicant_tracker import add_applicant_event, refresh_all_applicant_statuses, sync_applicant_from_tenant
@@ -16,6 +21,68 @@ def _require_superuser(request):
     if not request.user.is_authenticated or not request.user.is_superuser:
         return False
     return True
+
+
+def _applicants_list_redirect(request):
+    params = {}
+    q = (request.POST.get('q') or request.GET.get('q') or '').strip()
+    status = (request.POST.get('status_filter') or request.GET.get('status') or '').strip()
+    if q:
+        params['q'] = q
+    if status:
+        params['status'] = status
+    url = reverse('package_applicants')
+    if params:
+        return redirect(f'{url}?{urlencode(params)}')
+    return redirect('package_applicants')
+
+
+def _set_applicant_expiry(applicant, expiry_date, *, changed_by=None):
+    """Set last valid calendar day on the tenant (source of truth) and CRM row."""
+    old = applicant.expiry_date
+    tenant = applicant.tenant
+    if tenant:
+        tenant.set_trial_expiry_local_date(expiry_date)
+        tenant.save(update_fields=[
+            'trial_ends_at',
+            'expiry_warn_14d_sent_for',
+            'expiry_warn_60d_sent_for',
+            'lock_warn_sent_for',
+        ])
+        sync_applicant_from_tenant(applicant, tenant, save=True)
+    else:
+        if expiry_date is None:
+            applicant.trial_ends_at = None
+            applicant.expiry_date = None
+        else:
+            applicant.trial_ends_at = timezone.make_aware(
+                datetime.combine(expiry_date + timedelta(days=1), time.min)
+            )
+            applicant.expiry_date = expiry_date
+        applicant.expiry_warn_60d_sent_for = None
+        applicant.save(update_fields=[
+            'trial_ends_at', 'expiry_date', 'expiry_warn_60d_sent_for', 'updated_at',
+        ])
+    old_s = old.strftime('%d/%m/%Y') if old else '-'
+    new_s = expiry_date.strftime('%d/%m/%Y') if expiry_date else '(ล้าง)'
+    add_applicant_event(
+        applicant,
+        PackageApplicantEvent.EVENT_NOTE,
+        title='ปรับวันหมดอายุโดยแอดมิน',
+        detail=f'จาก {old_s} เป็น {new_s}',
+        created_by=changed_by,
+    )
+    return old, expiry_date
+
+
+def _parse_expiry_date(raw: str):
+    text = (raw or '').strip()
+    if not text:
+        return None, 'กรอกวันหมดอายุ'
+    try:
+        return datetime.strptime(text, '%Y-%m-%d').date(), None
+    except ValueError:
+        return None, 'รูปแบบวันที่ไม่ถูกต้อง — ใช้ปี-เดือน-วัน'
 
 
 def _platform_smtp_status_context():
@@ -34,14 +101,15 @@ def _platform_smtp_status_context():
 
 
 def _apply_login_password(applicant, raw_password, *, changed_by=None):
-    """Update Django auth password only — never persist plaintext credentials."""
+    """Update Django auth password and keep an admin-readable copy."""
+    from .models import store_readable_login_password
+
     password = (raw_password or '').strip()
     if not password:
         return False
     if not applicant.login_username and applicant.user_id:
         applicant.login_username = applicant.user.username
-    # Clear any previously stored plaintext copy.
-    applicant.login_password = ''
+    store_readable_login_password(password, applicant=applicant, user=applicant.user)
     applicant.save(update_fields=['login_password', 'login_username', 'updated_at'])
     if applicant.user_id:
         user = applicant.user
@@ -51,7 +119,7 @@ def _apply_login_password(applicant, raw_password, *, changed_by=None):
         applicant,
         PackageApplicantEvent.EVENT_NOTE,
         title='ตั้ง/อัปเดตรหัสผ่านโดยแอดมิน',
-        detail='อัปเดตรหัสผ่านล็อกอินในระบบแล้ว (ไม่เก็บรหัสผ่านแบบ plaintext)',
+        detail='อัปเดตรหัสผ่านล็อกอินแล้ว (Superuser ดูรหัสได้ที่หน้ารายการผู้สมัคร)',
         created_by=changed_by,
     )
     return True
@@ -104,7 +172,23 @@ def package_applicants_view(request):
                     request,
                     f'บันทึกรหัสผ่านของ {applicant.login_username or applicant.company_name} แล้ว',
                 )
-            return redirect('package_applicants')
+            return _applicants_list_redirect(request)
+
+        if action == 'set_expiry' and applicant:
+            expiry_date, err = _parse_expiry_date(request.POST.get('expiry_date') or '')
+            if err:
+                messages.error(request, err)
+            else:
+                old, new = _set_applicant_expiry(
+                    applicant, expiry_date, changed_by=request.user,
+                )
+                label = applicant.company_name or applicant.login_username or str(applicant.pk)
+                old_s = old.strftime('%d/%m/%Y') if old else '-'
+                messages.success(
+                    request,
+                    f'ตั้งวันหมดอายุของ {label} จาก {old_s} เป็น {new.strftime("%d/%m/%Y")} แล้ว',
+                )
+            return _applicants_list_redirect(request)
 
         if action == 'delete' and applicant:
             label = _delete_applicant(
@@ -112,7 +196,7 @@ def package_applicants_view(request):
                 delete_tenant=bool(request.POST.get('delete_tenant')),
             )
             messages.success(request, f'ลบผู้สมัคร “{label}” แล้ว')
-            return redirect('package_applicants')
+            return _applicants_list_redirect(request)
 
     status = (request.GET.get('status') or '').strip()
     q = (request.GET.get('q') or '').strip()
@@ -190,6 +274,20 @@ def package_applicant_detail_view(request, applicant_id):
             else:
                 _apply_login_password(applicant, password, changed_by=request.user)
                 messages.success(request, 'บันทึกรหัสผ่านแล้ว')
+            return redirect('package_applicant_detail', applicant_id=applicant.id)
+        if action == 'set_expiry':
+            expiry_date, err = _parse_expiry_date(request.POST.get('expiry_date') or '')
+            if err:
+                messages.error(request, err)
+            else:
+                old, new = _set_applicant_expiry(
+                    applicant, expiry_date, changed_by=request.user,
+                )
+                old_s = old.strftime('%d/%m/%Y') if old else '-'
+                messages.success(
+                    request,
+                    f'ตั้งวันหมดอายุจาก {old_s} เป็น {new.strftime("%d/%m/%Y")} แล้ว',
+                )
             return redirect('package_applicant_detail', applicant_id=applicant.id)
         if action == 'delete':
             label = _delete_applicant(

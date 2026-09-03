@@ -89,6 +89,14 @@
                             <button class="btn btn-sm btn-outline-primary" name="action" value="acknowledge">รับทราบ</button>
                         </form>
                         {% endif %}
+                        {% if inc.category == 'unusual_login' and not inc.detail.ip_accepted_at %}
+                        <form method="post" class="d-inline">{% csrf_token %}
+                            <input type="hidden" name="incident_id" value="{{ inc.pk }}">
+                            <button class="btn btn-sm btn-success" name="action" value="accept_ip" title="บันทึก IP เข้า baseline">ยอมรับ IP</button>
+                        </form>
+                        {% elif inc.detail.ip_accepted_at %}
+                        <span class="badge text-bg-success">IP accepted</span>
+                        {% endif %}
                         {% if inc.status != 'resolved' %}
                         <form method="post" class="d-inline">{% csrf_token %}
                             <input type="hidden" name="incident_id" value="{{ inc.pk }}">

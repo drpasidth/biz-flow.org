@@ -18,6 +18,7 @@ FILES = [
     'config/urls.py',
     'templates/accounting/security_accept_login_ip.html',
     'templates/accounting/security_incidents_platform.html',
+    'templates/accounting/security_incidents.html',
 ]
 
 

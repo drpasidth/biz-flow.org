@@ -49,6 +49,40 @@ def _pending_like(status: str) -> bool:
     )
 
 
+def _acknowledge_pending_unusual_logins(*, actor_label: str) -> tuple[int, int]:
+    """Accept IP (preferred) or ACK every pending unusual-login incident.
+
+    Accepting the IP also marks the incident resolved, so the PDPA 72h
+    escalation cron will stop emailing that case.
+    """
+    pending = SecurityIncident.objects.filter(
+        category=SecurityIncident.CAT_UNUSUAL_LOGIN,
+        status__in=(SecurityIncident.STATUS_OPEN, SecurityIncident.STATUS_PENDING_REVIEW),
+    )
+    n_accept = 0
+    n_ack = 0
+    for inc in pending:
+        if incident_ip_accepted(inc):
+            inc.status = SecurityIncident.STATUS_ACK
+            inc.save(update_fields=['status', 'updated_at'])
+            append_timeline(inc, event='acknowledged', detail=f'by {actor_label} (already accepted IP)')
+            n_ack += 1
+            continue
+        try:
+            accept_login_ip_for_incident(
+                inc,
+                accepted_via='platform_bulk',
+                actor_label=actor_label,
+            )
+            n_accept += 1
+        except ValueError:
+            inc.status = SecurityIncident.STATUS_ACK
+            inc.save(update_fields=['status', 'updated_at'])
+            append_timeline(inc, event='acknowledged', detail=f'by {actor_label}')
+            n_ack += 1
+    return n_accept, n_ack
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def security_incidents_view(request):
@@ -71,7 +105,25 @@ def security_incidents_view(request):
                 event='acknowledged',
                 detail=f'by {request.user.username}',
             )
-            messages.success(request, 'รับทราบเหตุการณ์แล้ว')
+            messages.success(request, 'รับทราบเหตุการณ์แล้ว — จะไม่ส่งอีเมล escalation สำหรับเคสนี้')
+        elif action == 'accept_ip':
+            if incident.category != SecurityIncident.CAT_UNUSUAL_LOGIN:
+                messages.error(request, 'รองรับเฉพาะเหตุการณ์ Login จาก IP ใหม่')
+            elif incident_ip_accepted(incident):
+                messages.info(request, 'IP นี้ถูกยอมรับแล้ว')
+            else:
+                try:
+                    result = accept_login_ip_for_incident(
+                        incident,
+                        accepted_via='tenant',
+                        actor_label=request.user.username,
+                    )
+                    messages.success(
+                        request,
+                        f'ยอมรับ IP {result["ip"]} และบันทึกเข้า baseline แล้ว — จะไม่แจ้งเตือนซ้ำสำหรับเครือข่ายนี้',
+                    )
+                except ValueError as exc:
+                    messages.error(request, str(exc))
         elif action == 'resolve':
             incident.status = SecurityIncident.STATUS_RESOLVED
             incident.save(update_fields=['status', 'updated_at'])
@@ -125,12 +177,22 @@ def security_incidents_platform_view(request):
         return HttpResponseForbidden('เฉพาะ Superuser')
     if request.method == 'POST':
         action = (request.POST.get('action') or '').strip()
+        if action == 'acknowledge_all_logins':
+            n_accept, n_ack = _acknowledge_pending_unusual_logins(
+                actor_label=request.user.username,
+            )
+            messages.success(
+                request,
+                f'รับทราบ login จาก IP ใหม่แล้ว {n_accept + n_ack} รายการ '
+                f'(ยอมรับ IP {n_accept} · รับทราบ {n_ack}) — จะหยุดอีเมล escalation สำหรับเคสเหล่านี้',
+            )
+            return redirect('security_incidents_platform')
         incident = get_object_or_404(SecurityIncident, pk=request.POST.get('incident_id'))
         if action == 'acknowledge':
             incident.status = SecurityIncident.STATUS_ACK
             incident.save(update_fields=['status', 'updated_at'])
             append_timeline(incident, event='acknowledged', detail=f'by {request.user.username}')
-            messages.success(request, 'รับทราบเหตุการณ์แล้ว')
+            messages.success(request, 'รับทราบเหตุการณ์แล้ว — จะไม่ส่งอีเมล escalation สำหรับเคสนี้')
         elif action == 'resolve':
             incident.status = SecurityIncident.STATUS_RESOLVED
             incident.save(update_fields=['status', 'updated_at'])

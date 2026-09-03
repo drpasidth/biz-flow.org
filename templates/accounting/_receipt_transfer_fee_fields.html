@@ -1,0 +1,29 @@
+{# prefix: unique id prefix for multiple forms on one page; fee_account_field from _payment_form_account_fields.other_expense #}
+<div class="col-12"><hr class="my-1"></div>
+<div class="col-md-6">
+    <label class="form-label">ประเภทค่าธรรมเนียม</label>
+    <select name="other_fee_type" id="{{ prefix }}FeeType" class="form-select js-fee-type">
+        <option value="">— ไม่มี —</option>
+        <option value="ค่าธรรมเนียมโอนเงิน">ค่าธรรมเนียมโอนเงิน</option>
+        <option value="ค่าธรรมเนียมธนาคาร">ค่าธรรมเนียมธนาคาร</option>
+        <option value="ค่าธรรมเนียมบัตรเครดิต">ค่าธรรมเนียมบัตรเครดิต</option>
+        <option value="ค่าดำเนินการ">ค่าดำเนินการ</option>
+        <option value="อื่น ๆ">อื่น ๆ</option>
+    </select>
+</div>
+<div class="col-md-6">
+    <label class="form-label">จำนวนค่าธรรมเนียม (บาท)</label>
+    <input type="number" step="0.01" min="0" name="other_fees" id="{{ prefix }}OtherFees" class="form-control js-fee-amount" value="0.00">
+</div>
+{% if fee_account_field %}
+<div class="col-md-12 js-fee-account-wrap" id="{{ prefix }}FeeAccountWrap" style="display:none;">
+    <label class="form-label">{{ fee_account_field.label }} <span class="text-danger">*</span></label>
+    <select name="{{ fee_account_field.field_name }}" id="{{ prefix }}FeeAccount" class="form-select">
+        <option value="">— เลือกบัญชี —</option>
+        {% for acc in fee_account_field.accounts %}
+        <option value="{{ acc.code }}" {% if fee_account_field.suggested_code == acc.code %}selected{% endif %}>{{ acc.code }} — {{ acc.name }}</option>
+        {% endfor %}
+    </select>
+    <div class="form-text">ลงบัญชี Dr ค่าธรรมเนียม / ยอดรับเข้าธนาคารหักค่าธรรมเนียมออก</div>
+</div>
+{% endif %}

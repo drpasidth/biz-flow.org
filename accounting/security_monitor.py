@@ -289,7 +289,6 @@ def build_alert_html(incident, *, escalation: bool = False) -> str:
     if (
         incident.category == SecurityIncident.CAT_UNUSUAL_LOGIN
         and not incident_ip_accepted(incident)
-        and not escalation
     ):
         accept_url = build_accept_login_ip_url(incident)
         ip_show = html_module.escape(
@@ -343,7 +342,6 @@ def dispatch_alerts(incident, *, escalation: bool = False) -> dict:
             if (
                 incident.category == SecurityIncident.CAT_UNUSUAL_LOGIN
                 and not incident_ip_accepted(incident)
-                and not escalation
             ):
                 plain = text + '\n\nAccept IP (add to baseline):\n' + build_accept_login_ip_url(incident)
             from .mail_notify import send_platform_mail

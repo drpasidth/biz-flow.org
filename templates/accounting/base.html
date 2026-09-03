@@ -479,6 +479,37 @@
             background: #fff;
             border: 1px solid #dbe4ef;
         }
+        #aiChatMicBtn,
+        #aiChatMicStopBtn {
+            min-width: 2.75rem;
+        }
+        #aiChatMicBtn.ai-mic-listening {
+            background: #16a34a;
+            color: #fff;
+            border-color: #16a34a;
+            animation: ai-mic-pulse 1.2s ease-in-out infinite;
+        }
+        #aiChatMicStopBtn {
+            background: #dc2626;
+            color: #fff;
+            border-color: #dc2626;
+        }
+        #aiChatMicStopBtn:hover:not(:disabled),
+        #aiChatMicStopBtn:focus:not(:disabled) {
+            background: #b91c1c;
+            border-color: #b91c1c;
+            color: #fff;
+        }
+        #aiChatMicStopBtn:disabled {
+            background: #dc2626;
+            border-color: #dc2626;
+            color: #fff;
+            opacity: .45;
+        }
+        @keyframes ai-mic-pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, .45); }
+            50% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+        }
         .ai-modal-tabs .btn { min-width: 7.5rem; }
         .app-loading-overlay {
             position: fixed;
@@ -938,10 +969,16 @@
                 <form id="aiChatForm">
                     {% csrf_token %}
                     <div class="input-group">
-                        <textarea id="aiChatInput" class="form-control" rows="2" placeholder="พิมพ์คำถาม เช่น ซื้อสินทรัพย์ต้องลงบัญชีอย่างไร"></textarea>
+                        <textarea id="aiChatInput" class="form-control" rows="2" placeholder="พิมพ์หรือพูดคำถาม เช่น ซื้อสินทรัพย์ต้องลงบัญชีอย่างไร"></textarea>
+                        <button type="button" id="aiChatMicBtn" class="btn btn-outline-secondary" title="เปิดไมค์" aria-label="เปิดไมค์" aria-pressed="false">
+                            <i class="bi bi-mic" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" id="aiChatMicStopBtn" class="btn" title="หยุดไมค์" aria-label="หยุดไมค์" disabled>
+                            <i class="bi bi-stop-fill" aria-hidden="true"></i>
+                        </button>
                         <button type="submit" id="aiChatSendBtn" class="btn btn-primary">ส่ง</button>
                     </div>
-                    <div class="form-text">คำถามจะถูกส่งไปยัง n8n webhook พร้อมผังบัญชีที่ใช้งานอยู่ เพื่อให้ AI เลือกรหัสบัญชีให้ตรงกับบริษัทนี้</div>
+                    <div class="form-text">พิมพ์ หรือกดไมค์ครั้งเดียวเพื่อพูด · กดปุ่มหยุดเพื่อปิดไมค์ · คำถามจะถูกส่งไปยัง n8n webhook พร้อมผังบัญชีที่ใช้งานอยู่</div>
                 </form>
                 <div id="aiJournalDraftPanel" class="card mt-3 d-none">
                     <div class="card-header bg-warning fw-semibold">ตรวจสอบรายการบัญชีจาก AI ก่อนบันทึกจริง</div>
@@ -1592,6 +1629,135 @@ document.getElementById('aiPanelOcrBtn')?.addEventListener('click', function () 
 document.getElementById('aiChatModal')?.addEventListener('show.bs.modal', function () {
     setAiModalPanel('chat');
 });
+
+(function setupAiChatMicrophone() {
+    const micBtn = document.getElementById('aiChatMicBtn');
+    const stopBtn = document.getElementById('aiChatMicStopBtn');
+    const input = document.getElementById('aiChatInput');
+    if (!micBtn || !input) return;
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        micBtn.disabled = true;
+        if (stopBtn) stopBtn.disabled = true;
+        micBtn.title = 'เบราว์เซอร์นี้ไม่รองรับการพูด — ใช้ Chrome หรือ Edge';
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = '{% if ui_language == "en" %}en-US{% else %}th-TH{% endif %}';
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    let listening = false;
+    let wantOn = false;
+    let startingMic = false;
+    let baseText = '';
+
+    function setListening(on) {
+        listening = on;
+        micBtn.classList.toggle('ai-mic-listening', on);
+        micBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        micBtn.title = on ? 'ไมค์เปิดอยู่ — กดปุ่มหยุดเพื่อปิด' : 'เปิดไมค์';
+        micBtn.setAttribute('aria-label', micBtn.title);
+        const icon = micBtn.querySelector('i');
+        if (icon) {
+            icon.classList.toggle('bi-mic-fill', on);
+            icon.classList.toggle('bi-mic', !on);
+        }
+        if (stopBtn) {
+            stopBtn.disabled = !on;
+        }
+    }
+
+    function stopListening() {
+        wantOn = false;
+        try { recognition.stop(); } catch (e) { /* already stopped */ }
+        setListening(false);
+        input.focus();
+    }
+
+    async function startListening() {
+        if (listening || startingMic) return;
+        wantOn = true;
+        startingMic = true;
+        try {
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                stream.getTracks().forEach(function (track) { track.stop(); });
+            }
+            if (!wantOn) return;
+            recognition.start();
+        } catch (err) {
+            wantOn = false;
+            const name = (err && err.name) || '';
+            if (name === 'NotFoundError') {
+                appendAiChatMessage('assistant', 'ไม่พบไมโครโฟนบนเครื่องนี้');
+            } else if (name === 'NotAllowedError' || name === 'SecurityError') {
+                appendAiChatMessage(
+                    'assistant',
+                    'ไมโครโฟนยังไม่อนุญาต — คลิกล็อกที่แถบที่อยู่ (ซ้ายของ URL) → สิทธิ์ไซต์ → ไมโครโฟน = อนุญาต แล้วรีเฟรชหน้านี้'
+                );
+            } else {
+                appendAiChatMessage('assistant', 'เปิดไมโครโฟนไม่สำเร็จ: ' + (err && err.message ? err.message : name));
+            }
+            setListening(false);
+        } finally {
+            startingMic = false;
+        }
+    }
+
+    recognition.onstart = function () {
+        baseText = input.value.trim();
+        setListening(true);
+    };
+    recognition.onresult = function (event) {
+        let spoken = '';
+        for (let i = 0; i < event.results.length; i++) {
+            spoken += event.results[i][0].transcript;
+        }
+        spoken = spoken.trim();
+        input.value = [baseText, spoken].filter(Boolean).join(baseText && spoken ? ' ' : '');
+    };
+    recognition.onerror = function (event) {
+        if (event.error === 'aborted') return;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            wantOn = false;
+            micBtn.title = 'ไมค์ถูกบล็อก — อนุญาตไมโครโฟนในเบราว์เซอร์';
+            appendAiChatMessage(
+                'assistant',
+                'ไมโครโฟนยังไม่อนุญาต — คลิกล็อกที่แถบที่อยู่ (ซ้ายของ URL) → สิทธิ์ไซต์ → ไมโครโฟน = อนุญาต แล้วรีเฟรชหน้านี้'
+            );
+        } else if (event.error === 'no-speech') {
+            return;
+        } else if (event.error === 'network') {
+            wantOn = false;
+            appendAiChatMessage('assistant', 'เชื่อมต่อบริการแปลงเสียงไม่สำเร็จ — ตรวจเน็ตแล้วลองใหม่');
+        }
+        if (!wantOn) setListening(false);
+    };
+    recognition.onend = function () {
+        if (wantOn) {
+            try { recognition.start(); } catch (e) { /* keep listening */ }
+            return;
+        }
+        setListening(false);
+        input.focus();
+    };
+
+    micBtn.addEventListener('click', function (event) {
+        event.preventDefault();
+        if (listening || startingMic) return;
+        baseText = input.value.trim();
+        startListening();
+    });
+    stopBtn?.addEventListener('click', function (event) {
+        event.preventDefault();
+        stopListening();
+    });
+
+    document.getElementById('aiChatForm')?.addEventListener('submit', stopListening);
+    document.getElementById('aiChatModal')?.addEventListener('hide.bs.modal', stopListening);
+})();
 
 document.getElementById('aiChatForm')?.addEventListener('submit', async function (event) {
     event.preventDefault();

@@ -1,0 +1,47 @@
+<script>
+(function () {
+    var sigOn = {{ show_doc_signature|default:False|yesno:"true,false" }};
+    var stampOn = {{ show_doc_stamp|default:False|yesno:"true,false" }};
+
+    function setBtnState(btn, on, labels) {
+        if (!btn) return;
+        btn.classList.toggle('btn-success', on);
+        btn.classList.toggle('btn-outline-secondary', !on);
+        var th = btn.querySelector('.lang-th');
+        var en = btn.querySelector('.lang-en');
+        var both = btn.querySelector('.lang-both-only');
+        if (th) th.textContent = on ? labels.thOff : labels.thOn;
+        if (en) en.textContent = on ? labels.enOff : labels.enOn;
+        if (both) both.textContent = on ? labels.bothOff : labels.bothOn;
+    }
+
+    function applyPrintSignStamp() {
+        document.querySelectorAll('.print-doc-signature').forEach(function (el) {
+            el.style.display = sigOn ? '' : 'none';
+        });
+        document.querySelectorAll('.print-doc-stamp').forEach(function (el) {
+            el.style.display = stampOn ? '' : 'none';
+        });
+        setBtnState(document.getElementById('btnTogglePrintSignature'), sigOn, {
+            thOn: 'เพิ่มลายเซ็น', thOff: 'ซ่อนลายเซ็น',
+            enOn: 'Add Signature', enOff: 'Hide Signature',
+            bothOn: 'เพิ่มลายเซ็น / Add', bothOff: 'ซ่อนลายเซ็น / Hide'
+        });
+        setBtnState(document.getElementById('btnTogglePrintStamp'), stampOn, {
+            thOn: 'เพิ่มตรายาง', thOff: 'ซ่อนตรายาง',
+            enOn: 'Add Stamp', enOff: 'Hide Stamp',
+            bothOn: 'เพิ่มตรายาง / Add', bothOff: 'ซ่อนตรายาง / Hide'
+        });
+    }
+
+    window.togglePrintDocSignature = function () {
+        sigOn = !sigOn;
+        applyPrintSignStamp();
+    };
+    window.togglePrintDocStamp = function () {
+        stampOn = !stampOn;
+        applyPrintSignStamp();
+    };
+    applyPrintSignStamp();
+})();
+</script>

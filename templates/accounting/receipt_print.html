@@ -116,6 +116,7 @@
         </a>
         <div class="d-flex align-items-center gap-3 flex-wrap">
             {% include 'accounting/_print_lang_toolbar.html' %}
+            {% include 'accounting/_print_sign_stamp_toolbar.html' %}
             <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" id="showPaymentDetailsToggle" onchange="togglePaymentDetails()"{% if deposit_applications or withholding_tax or other_fees %} checked{% endif %}>
                 <label class="form-check-label" for="showPaymentDetailsToggle">
@@ -154,5 +155,6 @@ document.addEventListener('DOMContentLoaded', function() {
 window.addEventListener('load', function(){ window.print(); });
 {% endif %}
 </script>
+{% include 'accounting/_print_sign_stamp_script.html' %}
 </body>
 </html>

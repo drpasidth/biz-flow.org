@@ -158,7 +158,7 @@ def _receipt_voucher_date_filter_params(request, today=None):
     }
 
 
-def _receipt_vouchers_redirect(request):
+def _receipt_vouchers_redirect(request, extra_query=None):
     from django.shortcuts import redirect
     stored = request.session.get('rv_list_filter') or {}
     params = {}
@@ -166,7 +166,9 @@ def _receipt_vouchers_redirect(request):
         val = (request.GET.get(key) or stored.get(key) or '').strip()
         if val:
             params[key] = val
-    if params.get('date_filter') and params.get('date_filter') != 'all':
+    if extra_query:
+        params.update({k: v for k, v in extra_query.items() if v})
+    if params:
         url = tenant_path(request, 'accounting:receipt_vouchers')
         return redirect(f'{url}?{urlencode(params)}')
     return tenant_redirect(request, 'accounting:receipt_vouchers')
@@ -232,6 +234,38 @@ def _resolve_equity_account(tenant):
         if acc:
             return acc
     return qs.first()
+
+
+def _resolve_deposit_account(tenant):
+    from .views import _ensure_deposit_account
+    code = _ensure_deposit_account(tenant)
+    if code:
+        acc = Account.objects.filter(tenant=tenant, code=code, is_active=True).first()
+        if acc:
+            return acc
+    qs = _get_postable_accounts(tenant, 'liability')
+    for acc in qs:
+        name = (acc.name or '').lower()
+        if any(k in name for k in ('มัดจำ', 'deposit', 'ค้ำประกัน')):
+            return acc
+    for code in ('2205', '2200'):
+        acc = Account.objects.filter(tenant=tenant, code=code, is_active=True).first()
+        if acc:
+            return acc
+    return qs.first()
+
+
+def _deposit_liability_accounts(tenant):
+    accounts = list(_get_postable_accounts(tenant, 'liability'))
+    filtered = [
+        acc for acc in accounts
+        if any(k in (acc.name or '').lower() for k in ('มัดจำ', 'deposit', 'ค้ำประกัน'))
+        or (acc.code or '').startswith('220')
+    ]
+    default = _resolve_deposit_account(tenant)
+    if default and all(acc.code != default.code for acc in filtered):
+        filtered.insert(0, default)
+    return filtered or accounts
 
 
 def _tenant_vat_rate(tenant):
@@ -468,7 +502,13 @@ def _sync_invoice_paid_status(tenant, invoice, last_pdate=None):
         invoice.save(update_fields=['status', 'payment_date'])
 
 
-def _record_collection(request, tenant, voucher, *, amount, pdate, method, dest_code, note='', proof=None):
+def _parse_collection_fees(request, tenant, amount):
+    from .views import _parse_receipt_transfer_fee
+    return _parse_receipt_transfer_fee(request.POST, tenant, max_amount=amount)
+
+
+def _record_collection(request, tenant, voucher, *, amount, pdate, method, dest_code, note='', proof=None,
+                       other_fees=None, other_fee_label='', fee_account_code=None):
     if voucher.status == 'void':
         raise ValueError('ใบสำคัญถูกยกเลิกแล้ว')
     balance = voucher.balance
@@ -503,20 +543,46 @@ def _record_collection(request, tenant, voucher, *, amount, pdate, method, dest_
             (dest.code, voucher.voucher_no, amount, Decimal('0.00')),
             (equity_account.code, line_desc, Decimal('0.00'), amount),
         ]
+    elif voucher.kind == 'deposit':
+        deposit_account = voucher.deposit_account or _resolve_deposit_account(tenant)
+        if not deposit_account:
+            raise ValueError('ไม่พบบัญชีเงินมัดจำ — กรุณาเพิ่มบัญชี 2205 ในผังบัญชี')
+        line_desc = (voucher.description or voucher.voucher_no)[:80]
+        lines = [
+            (dest.code, voucher.voucher_no, amount, Decimal('0.00')),
+            (deposit_account.code, line_desc, Decimal('0.00'), amount),
+        ]
     else:
         lines = _build_income_collection_lines(voucher, amount, dest.code)
+
+    from .views import _apply_transfer_fee_to_lines
+    rec_no_preview = next_no('RVC', ReceiptVoucherCollection, 'rec_no', tenant)
+    lines = _apply_transfer_fee_to_lines(
+        lines,
+        other_fees or Decimal('0.00'),
+        fee_account_code,
+        other_fee_label or 'ค่าธรรมเนียมโอนเงิน',
+        rec_no_preview,
+    )
 
     collection = ReceiptVoucherCollection.objects.create(
         tenant=tenant,
         voucher=voucher,
-        rec_no=next_no('RVC', ReceiptVoucherCollection, 'rec_no', tenant),
+        rec_no=rec_no_preview,
         pdate=pdate,
         amount=amount,
         method=method,
+        other_fees=Decimal(str(other_fees or 0)).quantize(Decimal('0.01')),
+        other_fee_label=(other_fee_label or '').strip(),
         dest_account=dest,
         note=note,
         created_by=request.user if request.user.is_authenticated else None,
     )
+    if other_fees and Decimal(str(other_fees)) > 0 and fee_account_code:
+        fee_acc = Account.objects.filter(tenant=tenant, code=fee_account_code, is_active=True).first()
+        if fee_acc:
+            collection.fee_account = fee_acc
+            collection.save(update_fields=['fee_account'])
     if proof:
         collection.attachment = proof
         collection.attachment_name = getattr(proof, 'name', '')[:255]
@@ -568,6 +634,19 @@ def receipt_vouchers_view(request):
     tenant = request.tenant
     today = timezone.localdate()
 
+    if request.method == 'POST' and request.POST.get('action') == 'create_bank_account':
+        from .views import _create_bank_deposit_account_from_post
+        try:
+            account, status = _create_bank_deposit_account_from_post(request, tenant)
+            if status == 'exists':
+                messages.warning(request, f'มีบัญชี "{account.name}" อยู่แล้ว')
+            else:
+                messages.success(request, f'เพิ่มบัญชี {account.code} — {account.name} แล้ว')
+            return _receipt_vouchers_redirect(request, {'cash_account': account.code})
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return _receipt_vouchers_redirect(request)
+
     if request.method == 'POST':
         action = (request.POST.get('action') or '').strip()
         try:
@@ -607,7 +686,7 @@ def receipt_vouchers_view(request):
 
     vouchers = list(
         voucher_qs
-        .select_related('revenue_account', 'ar_account', 'equity_account', 'customer', 'invoice')
+        .select_related('revenue_account', 'ar_account', 'equity_account', 'deposit_account', 'customer', 'invoice')
         .prefetch_related('settlements', 'attachments')
         .order_by('-vdate', '-id')[:200]
     )
@@ -632,7 +711,7 @@ def receipt_vouchers_view(request):
         collection_qs = collection_qs.filter(pdate__lte=filter_params['filter_end'])
     collections = list(
         collection_qs
-        .select_related('voucher', 'dest_account', 'journal')
+        .select_related('voucher', 'dest_account', 'journal', 'fee_account')
         .order_by('-pdate', '-id')[:200]
     )
 
@@ -649,11 +728,16 @@ def receipt_vouchers_view(request):
             open_invoices.append(invoice)
 
     cash_bank_accounts = _get_cash_bank_accounts(tenant)
+    from .views import _cash_bank_account_groups, THAI_BANK_CHOICES
+    cash_only_accounts, bank_deposit_accounts = _cash_bank_account_groups(tenant)
+    selected_cash_account = (request.GET.get('cash_account') or '').strip()
     revenue_accounts = list(_get_postable_accounts(tenant, 'revenue', 'income'))
     ar_accounts = list(_get_postable_accounts(tenant, 'asset'))
     default_ar = _resolve_ar_account(tenant)
     equity_accounts = list(_get_postable_accounts(tenant, 'equity'))
     default_equity = _resolve_equity_account(tenant)
+    deposit_accounts = _deposit_liability_accounts(tenant)
+    default_deposit = _resolve_deposit_account(tenant)
     customers = list(Customer.objects.filter(tenant=tenant).order_by('name')[:500])
     vat_rate_pct = (_tenant_vat_rate(tenant) * Decimal('100')).quantize(Decimal('0.01'))
 
@@ -685,9 +769,11 @@ def receipt_vouchers_view(request):
         received_period_label = 'รับแล้วในช่วงที่เลือก'
 
     company_settings = None
+    fee_account_field = None
     try:
-        from .views import get_company_setting_safe
+        from .views import get_company_setting_safe, _payment_form_account_fields
         company_settings = get_company_setting_safe(tenant)
+        fee_account_field = _payment_form_account_fields(tenant)['other_expense']
     except Exception:
         company_settings = None
 
@@ -701,11 +787,17 @@ def receipt_vouchers_view(request):
         'collections': collections,
         'open_invoices': open_invoices,
         'cash_bank_accounts': cash_bank_accounts,
+        'cash_only_accounts': cash_only_accounts,
+        'bank_deposit_accounts': bank_deposit_accounts,
+        'selected_cash_account': selected_cash_account,
+        'thai_banks': THAI_BANK_CHOICES,
         'revenue_accounts': revenue_accounts,
         'ar_accounts': ar_accounts,
         'default_ar': default_ar,
         'equity_accounts': equity_accounts,
         'default_equity': default_equity,
+        'deposit_accounts': deposit_accounts,
+        'default_deposit': default_deposit,
         'customers': customers,
         'methods': RECEIPT_VOUCHER_METHODS,
         'open_total': open_total,
@@ -723,13 +815,14 @@ def receipt_vouchers_view(request):
         'filter_end': filter_params['filter_end'],
         'vat_rate_pct': vat_rate_pct,
         'company_settings': company_settings,
+        'fee_account_field': fee_account_field,
         'mobile_page_url': mobile_page_url,
     })
 
 
 def _action_create_voucher(request, tenant):
     kind = (request.POST.get('kind') or 'income').strip()
-    if kind not in ('income', 'ar', 'capital'):
+    if kind not in ('income', 'ar', 'capital', 'deposit'):
         kind = 'income'
     vdate = _parse_date(request.POST.get('vdate'))
     description = (request.POST.get('description') or '').strip()
@@ -746,6 +839,7 @@ def _action_create_voucher(request, tenant):
     revenue_code = (request.POST.get('revenue_account_code') or '').strip()
     ar_code = (request.POST.get('ar_account_code') or '').strip()
     equity_code = (request.POST.get('equity_account_code') or '').strip()
+    deposit_code = (request.POST.get('deposit_account_code') or '').strip()
     invoice_id = (request.POST.get('invoice_id') or '').strip()
     customer_id = (request.POST.get('customer_id') or '').strip()
 
@@ -754,6 +848,7 @@ def _action_create_voucher(request, tenant):
     revenue = None
     ar_account = None
     equity_account = None
+    deposit_account = None
     subtotal = Decimal('0.00')
     vat = Decimal('0.00')
     vat_type = 'none'
@@ -805,6 +900,28 @@ def _action_create_voucher(request, tenant):
             equity_account = _resolve_equity_account(tenant)
         if not equity_account:
             raise ValueError('กรุณาเลือกบัญชีทุน (เช่น ทุนจดทะเบียน)')
+        subtotal = amount
+        vat = Decimal('0.00')
+        vat_type = 'none'
+        withholding_tax = Decimal('0.00')
+        wht_rate_percent = Decimal('0.00')
+        claim_vat = False
+        collect_amount = _dec(request.POST.get('collect_amount') or request.POST.get('pay_amount') or amount)
+    elif kind == 'deposit':
+        amount = _dec(request.POST.get('total_amount') or request.POST.get('amount'))
+        if amount <= 0:
+            raise ValueError('จำนวนเงินต้องมากกว่า 0')
+        if not description:
+            description = 'รับเงินค้ำประกัน'
+        if not customer_id:
+            raise ValueError('กรุณาเลือกลูกค้า')
+        customer = get_object_or_404(Customer, pk=customer_id, tenant=tenant)
+        payer_name = payer_name or customer.name
+        deposit_account = Account.objects.filter(tenant=tenant, code=deposit_code, is_active=True).first()
+        if not deposit_account:
+            deposit_account = _resolve_deposit_account(tenant)
+        if not deposit_account:
+            raise ValueError('กรุณาเลือกบัญชีเงินมัดจำ (เช่น 2205 เงินมัดจำจากลูกค้า)')
         subtotal = amount
         vat = Decimal('0.00')
         vat_type = 'none'
@@ -869,6 +986,7 @@ def _action_create_voucher(request, tenant):
             revenue_account=revenue,
             ar_account=ar_account,
             equity_account=equity_account,
+            deposit_account=deposit_account,
             subtotal=subtotal,
             vat=vat,
             vat_type=vat_type,
@@ -890,6 +1008,7 @@ def _action_create_voucher(request, tenant):
         if collect_now:
             if collect_amount <= 0:
                 collect_amount = amount
+            other_fees, fee_label, fee_account_code = _parse_collection_fees(request, tenant, collect_amount)
             _record_collection(
                 request, tenant, voucher,
                 amount=collect_amount,
@@ -898,6 +1017,9 @@ def _action_create_voucher(request, tenant):
                 dest_code=dest_code,
                 note=note,
                 proof=request.FILES.get('collection_proof'),
+                other_fees=other_fees,
+                other_fee_label=fee_label,
+                fee_account_code=fee_account_code,
             )
     msg = f'สร้างใบสำคัญรับ {voucher.voucher_no} สำเร็จ'
     if kind == 'income':
@@ -909,6 +1031,8 @@ def _action_create_voucher(request, tenant):
         msg += ' (' + ' · '.join(bits) + ')'
     elif kind == 'capital':
         msg += f' (รับค่าหุ้น {amount:,.2f} → {equity_account.code})'
+    elif kind == 'deposit':
+        msg += f' (รับเงินค้ำประกัน {amount:,.2f} → {deposit_account.code})'
     if collect_now:
         msg += ' และบันทึกการรับแล้ว'
     messages.success(request, msg)
@@ -924,11 +1048,15 @@ def _action_record_collection(request, tenant):
     dest_code = (request.POST.get('dest_account_code') or '').strip()
     note = (request.POST.get('note') or '').strip()
     proof = request.FILES.get('collection_proof') or request.FILES.get('attachment')
+    other_fees, fee_label, fee_account_code = _parse_collection_fees(request, tenant, amount)
     with transaction.atomic():
         collection = _record_collection(
             request, tenant, voucher,
             amount=amount, pdate=pdate, method=method,
             dest_code=dest_code, note=note, proof=proof,
+            other_fees=other_fees,
+            other_fee_label=fee_label,
+            fee_account_code=fee_account_code,
         )
     messages.success(
         request,
@@ -940,7 +1068,7 @@ def _action_record_collection(request, tenant):
 
 def _action_update_voucher(request, tenant):
     voucher = get_object_or_404(
-        ReceiptVoucher.objects.select_related('revenue_account', 'ar_account', 'equity_account', 'customer', 'invoice'),
+        ReceiptVoucher.objects.select_related('revenue_account', 'ar_account', 'equity_account', 'deposit_account', 'customer', 'invoice'),
         pk=request.POST.get('voucher_id'),
         tenant=tenant,
     )
@@ -1039,6 +1167,33 @@ def _action_update_voucher(request, tenant):
                 update_fields.extend([
                     'total_amount', 'subtotal', 'vat', 'vat_type',
                     'withholding_tax', 'wht_rate_percent', 'claim_vat', 'equity_account',
+                ])
+            elif voucher.kind == 'deposit':
+                amount = _dec(request.POST.get('total_amount') or request.POST.get('amount') or voucher.total_amount)
+                if amount <= 0:
+                    raise ValueError('จำนวนเงินต้องมากกว่า 0')
+                dep_code = (request.POST.get('deposit_account_code') or '').strip()
+                deposit_account = Account.objects.filter(tenant=tenant, code=dep_code, is_active=True).first()
+                if not deposit_account:
+                    deposit_account = voucher.deposit_account or _resolve_deposit_account(tenant)
+                if not deposit_account:
+                    raise ValueError('กรุณาเลือกบัญชีเงินมัดจำ')
+                if customer_id:
+                    customer = Customer.objects.filter(pk=customer_id, tenant=tenant).first() or customer
+                    voucher.customer = customer
+                    if customer and not payer_name:
+                        payer_name = customer.name
+                voucher.total_amount = amount
+                voucher.subtotal = amount
+                voucher.vat = Decimal('0.00')
+                voucher.vat_type = 'none'
+                voucher.withholding_tax = Decimal('0.00')
+                voucher.wht_rate_percent = Decimal('0.00')
+                voucher.claim_vat = False
+                voucher.deposit_account = deposit_account
+                update_fields.extend([
+                    'total_amount', 'subtotal', 'vat', 'vat_type',
+                    'withholding_tax', 'wht_rate_percent', 'claim_vat', 'deposit_account',
                 ])
             elif voucher.kind == 'income':
                 revenue_code = (request.POST.get('revenue_account_code') or '').strip()
@@ -1195,27 +1350,42 @@ def receipt_voucher_print_view(request, voucher_id):
     tenant = request.tenant
     voucher = get_object_or_404(
         ReceiptVoucher.objects.select_related(
-            'revenue_account', 'ar_account', 'equity_account', 'customer', 'invoice',
+            'revenue_account', 'ar_account', 'equity_account', 'deposit_account', 'customer', 'invoice',
         ).prefetch_related('attachments', 'settlements__dest_account'),
         pk=voucher_id, tenant=tenant,
     )
     collections = list(voucher.settlements.filter(is_void=False).order_by('pdate', 'id'))
     company_settings = None
-    accent = '#198754'
+    accent = '#059669'
+    company_print = None
     try:
         from .views import get_company_setting_safe, _print_accent_color
+        from .print_i18n import company_print_names, doc_title
         company_settings = get_company_setting_safe(tenant)
-        accent = _print_accent_color('receipt', company_settings)
+        company_print = company_print_names(company_settings)
+        accent = _print_accent_color('receipt_voucher', company_settings)
     except Exception:
-        pass
+        from .print_i18n import company_print_names, doc_title
+        company_print = company_print_names(company_settings)
     return render(request, 'accounting/receipt_voucher_print.html', {
         'voucher': voucher,
         'collections': collections,
         'company_settings': company_settings,
+        'company_print': company_print,
         'accent_color': accent,
         'back_url': tenant_path(request, 'accounting:receipt_vouchers'),
-        'doc_title_th': 'ใบสำคัญรับ',
-        'doc_title_en': 'Receipt Voucher',
+        'doc_title_th': doc_title('receipt_voucher', 'th'),
+        'doc_title_en': doc_title('receipt_voucher', 'en'),
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
     })
 
 

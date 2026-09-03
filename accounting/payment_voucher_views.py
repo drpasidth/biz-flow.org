@@ -1410,20 +1410,31 @@ def payment_voucher_print_view(request, voucher_id):
     settlements = list(voucher.settlements.filter(is_void=False).order_by('pdate', 'id'))
     company_settings = None
     accent = '#0d6efd'
+    company_print = None
     try:
         from .views import get_company_setting_safe, _print_accent_color
+        from .print_i18n import company_print_names, doc_title
         company_settings = get_company_setting_safe(tenant)
-        accent = _print_accent_color('payment', company_settings)
+        company_print = company_print_names(company_settings)
+        accent = _print_accent_color('payment_voucher', company_settings)
     except Exception:
-        pass
+        from .print_i18n import company_print_names, doc_title
+        company_print = company_print_names(company_settings)
     return render(request, 'accounting/payment_voucher_print.html', {
         'voucher': voucher,
         'settlements': settlements,
         'company_settings': company_settings,
+        'company_print': company_print,
         'accent_color': accent,
         'back_url': tenant_path(request, 'accounting:payment_vouchers'),
-        'doc_title_th': 'ใบสำคัญจ่าย',
-        'doc_title_en': 'Payment Voucher',
+        'doc_title_th': doc_title('payment_voucher', 'th'),
+        'doc_title_en': doc_title('payment_voucher', 'en'),
+        'show_doc_signature': bool(
+            company_settings and getattr(company_settings, 'signature_image', None)
+        ),
+        'show_doc_stamp': bool(
+            company_settings and getattr(company_settings, 'stamp_image', None)
+        ),
     })
 
 

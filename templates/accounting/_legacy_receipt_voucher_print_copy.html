@@ -1,0 +1,132 @@
+{% load accounting_extras %}
+<div class="document document-copy card border-0 shadow-sm{% if page_break %} page-break{% endif %}">
+    <div class="card-body">
+        <div class="doc-header mb-3">
+            <div class="doc-header-left">
+                {% include "accounting/_doc_logo.html" %}
+                <div class="fw-bold fs-5">
+                    <div class="lang-th">{{ company_print.name_th }}</div>
+                    <div class="lang-en">{{ company_print.name_en }}</div>
+                </div>
+                <div class="small mt-2" style="white-space: pre-line;">
+                    <div class="lang-th">{{ company_print.address_th }}</div>
+                    <div class="lang-en">{{ company_print.address_en }}</div>
+                </div>
+                <div class="small">
+                    <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span>
+                    {{ company_settings.tax_id|default:'-' }}
+                </div>
+                <div class="section-divider"></div>
+                <div class="small-label fw-semibold mt-2">
+                    <span class="lang-th">ลูกค้า</span><span class="lang-en">Customer</span>
+                </div>
+                <div class="fw-bold">{{ receipt.customer.name|default:'-' }}</div>
+                {% if receipt.customer %}
+                <div class="small" style="white-space: pre-line;">{{ receipt.customer.address|default:'-' }}</div>
+                {% endif %}
+            </div>
+            <div class="doc-header-right">
+                <div class="text-lg-end">
+                    <div class="h2 mb-0 title-primary">
+                        <span class="lang-th">{{ doc_title_th }}</span>
+                        <span class="lang-en">{{ doc_title_en }}</span>
+                    </div>
+                    <div class="text-primary-soft fw-semibold">
+                        {% if copy_kind == 'original' %}
+                        <span class="lang-th">ต้นฉบับ</span><span class="lang-en">Original</span>
+                        {% else %}
+                        <span class="lang-th">สำเนา</span><span class="lang-en">Copy</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="section-divider"></div>
+                <div class="row g-2 small">
+                    <div class="col-4 small-label"><span class="lang-th">เลขที่</span><span class="lang-en">No.</span></div>
+                    <div class="col-8 small-value">{{ receipt.rec_no }}</div>
+                    <div class="col-4 small-label"><span class="lang-th">วันที่</span><span class="lang-en">Date</span></div>
+                    <div class="col-8 small-value">{{ receipt.rdate|date:'d/m/Y' }}</div>
+                    {% if invoice %}
+                    <div class="col-4 small-label"><span class="lang-th">ใบกำกับภาษี</span><span class="lang-en">Invoice</span></div>
+                    <div class="col-8 small-value">{{ invoice.inv_no }}</div>
+                    {% endif %}
+                    {% if receive_account_label %}
+                    <div class="col-4 small-label"><span class="lang-th">รับเข้าบัญชี</span><span class="lang-en">Account</span></div>
+                    <div class="col-8 small-value">{{ receive_account_label }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive mb-4">
+            <table class="table doc-table">
+                <thead>
+                    <tr>
+                        <th style="width: 60px;">#</th>
+                        <th><span class="lang-th">รายละเอียด</span><span class="lang-en">Description</span></th>
+                        <th class="text-end" style="width: 140px;"><span class="lang-th">มูลค่า</span><span class="lang-en">Value</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for line in receipt_lines %}
+                    <tr>
+                        <td>{{ forloop.counter }}</td>
+                        <td>{{ line.description }}</td>
+                        <td class="text-end">{{ line.amount|currency }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="row align-items-start mb-5">
+            <div class="col-lg-6 mb-3 mb-lg-0">
+                <div class="amount-words">({{ net_received|bahttext }})</div>
+            </div>
+            <div class="col-lg-6">
+                <table class="w-100 totals-table">
+                    {% if wht_amount > 0 %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3"><span class="lang-th">หักภาษี ณ ที่จ่าย</span></td>
+                        <td class="text-end fw-semibold text-danger">-{{ wht_amount|currency }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if other_fees > 0 %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3"><span class="lang-th">ค่าใช้จ่ายอื่น ๆ</span></td>
+                        <td class="text-end fw-semibold text-danger">-{{ other_fees|currency }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3"><span class="lang-th">จำนวนเงินที่รับ</span></td>
+                        <td class="text-end fw-bold fs-6">{{ net_received|currency }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <div class="signature-row">
+            <div class="signature-block">
+                <div class="sig-party-name">
+                    <span class="lang-th">ในนาม</span> {{ receipt.customer.name|default:'ลูกค้า' }}
+                </div>
+                <div class="signature-spacer"></div>
+                <div class="signature-lines">
+                    <div class="signature-line"><span class="lang-th">ผู้จ่ายเงิน</span></div>
+                    <div class="signature-line"><span class="lang-th">วันที่</span></div>
+                </div>
+            </div>
+            <div class="signature-block">
+                <div class="sig-party-name">
+                    <span class="lang-th">ในนาม</span> {{ company_print.name_th }}
+                </div>
+                <div class="signature-spacer">
+                    {% include 'accounting/_print_doc_sign_images.html' %}
+                </div>
+                <div class="signature-lines">
+                    <div class="signature-line"><span class="lang-th">ผู้รับเงิน</span></div>
+                    <div class="signature-line"><span class="lang-th">วันที่</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

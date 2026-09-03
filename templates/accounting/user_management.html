@@ -231,8 +231,18 @@
 
                             <div class="fw-semibold small mb-2">{% ui "user_mgmt.change_password" %}</div>
 
-                            <div class="mb-2 small text-muted">
-                                ระบบไม่เก็บรหัสผ่านแบบอ่านได้ — ตั้งรหัสผ่านใหม่ด้านล่างเมื่อต้องการรีเซ็ต
+                            <div class="mb-2">
+                                <label class="form-label small" for="currentPassword{{ row.profile.id }}">{% ui "user_mgmt.current_password" %}</label>
+                                {% if row.profile.login_password %}
+                                <div class="input-group input-group-sm" style="max-width:28rem;">
+                                    <input type="password" id="currentPassword{{ row.profile.id }}" class="form-control" value="{{ row.profile.login_password }}" readonly autocomplete="off">
+                                    <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="currentPassword{{ row.profile.id }}" aria-label="{% ui "user_mgmt.show_password" %}" title="{% ui "user_mgmt.show_password" %}">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                {% else %}
+                                <div class="small text-muted">{% ui "user_mgmt.current_password_empty" %}</div>
+                                {% endif %}
                             </div>
 
                             <label class="form-label small" for="editPassword{{ row.profile.id }}">{% ui "user_mgmt.new_password" %}</label>

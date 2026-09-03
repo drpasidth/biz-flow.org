@@ -1,0 +1,48 @@
+{# prefix: unique id; field_name: form field; container_class: wrapper div class; show_add_bank: show + bank button #}
+<div class="{{ container_class|default:'col-md-8' }}">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+        <label class="form-label mb-0 fw-semibold" id="{{ prefix }}DestLabel">
+            บัญชีธนาคารที่รับโอนเงิน <span class="text-danger">*</span>
+        </label>
+        {% if show_add_bank|default:True %}
+        <button type="button" class="btn btn-sm btn-outline-primary"
+                data-bs-toggle="modal" data-bs-target="#addBankAccountModal">
+            + เพิ่มบัญชีธนาคาร
+        </button>
+        {% endif %}
+    </div>
+    <select name="{{ field_name|default:'dest_account_code' }}" id="{{ prefix }}DestAccount"
+            class="form-select js-receipt-dest-account" data-prefix="{{ prefix }}"
+            {% if required|default:True %}required{% endif %}>
+        <option value="">— เลือกบัญชี —</option>
+        {% if cash_only_accounts %}
+        <optgroup label="เงินสด">
+            {% for acc in cash_only_accounts %}
+            <option value="{{ acc.code }}" data-is-cash="1"
+                {% if selected_cash_account == acc.code %}selected{% endif %}>
+                {{ acc.code }} — {{ acc.name }}
+            </option>
+            {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if bank_deposit_accounts %}
+        <optgroup label="บัญชีธนาคารที่รับโอนเงิน">
+            {% for acc in bank_deposit_accounts %}
+            <option value="{{ acc.code }}" data-is-cash="0"
+                {% if selected_cash_account == acc.code %}selected{% elif not selected_cash_account and forloop.first %}selected{% endif %}>
+                {{ acc.code }} — {{ acc.name }}
+            </option>
+            {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if not cash_only_accounts and not bank_deposit_accounts %}
+        {% for acc in cash_bank_accounts %}
+        <option value="{{ acc.code }}"
+            {% if selected_cash_account == acc.code %}selected{% endif %}>
+            {{ acc.code }} — {{ acc.name }}
+        </option>
+        {% endfor %}
+        {% endif %}
+    </select>
+    <div class="form-text" id="{{ prefix }}DestHint">เลือกบัญชีเงินฝากธนาคารที่ลูกค้าโอนเข้า เช่น กสิกรไทย / ไทยพาณิชย์</div>
+</div>

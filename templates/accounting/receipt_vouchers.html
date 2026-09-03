@@ -43,12 +43,13 @@
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
         <h1 class="mb-0">ใบสำคัญรับ</h1>
-        <small class="text-muted">รับเข้าบัญชีเงินสด/ธนาคารใดก็ได้ · รองรับทยอยรับลูกหนี้ / รับค่าหุ้นพร้อมประวัติ</small>
+        <small class="text-muted">รับเข้าบัญชีเงินสด/ธนาคารใดก็ได้ · รองรับทยอยรับลูกหนี้ / รับค่าหุ้น / รับเงินค้ำประกัน พร้อมประวัติ</small>
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#createIncomeModal">+ รับรายได้</button>
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createArModal">+ รับลูกหนี้</button>
         <button type="button" class="btn btn-info text-white" data-bs-toggle="modal" data-bs-target="#createCapitalModal">+ รับค่าหุ้น</button>
+        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#createDepositModal">+ รับเงินค้ำประกัน</button>
     </div>
 </div>
 
@@ -185,6 +186,8 @@
                                 <span class="badge text-bg-primary">ลูกหนี้</span>
                                 {% elif v.kind == 'capital' %}
                                 <span class="badge text-bg-info">รับค่าหุ้น</span>
+                                {% elif v.kind == 'deposit' %}
+                                <span class="badge text-bg-warning text-dark">เงินค้ำประกัน</span>
                                 {% else %}
                                 <span class="badge text-bg-secondary">รายได้</span>
                                 {% endif %}
@@ -270,6 +273,7 @@
                                         data-revenue-code="{{ v.revenue_account.code|default:'' }}"
                                         data-ar-code="{{ v.ar_account.code|default:'' }}"
                                         data-equity-code="{{ v.equity_account.code|default:'' }}"
+                                        data-deposit-code="{{ v.deposit_account.code|default:'' }}"
                                         data-total="{{ v.total_amount }}"
                                         data-subtotal="{{ v.subtotal }}"
                                         data-vat="{{ v.vat }}"
@@ -328,8 +332,10 @@
                             <th class="js-sort" data-sort-key="date" data-sort-type="date" role="button" title="คลิกเพื่อเรียง">วันที่</th>
                             <th class="js-sort" data-sort-key="voucher" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">ใบสำคัญ</th>
                             <th class="js-sort" data-sort-key="method" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">วิธี</th>
-                            <th class="js-sort" data-sort-key="account" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">จากบัญชี</th>
-                            <th class="js-sort text-end" data-sort-key="amount" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">จำนวนเงิน</th>
+                            <th class="js-sort" data-sort-key="account" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">รับเข้าบัญชี</th>
+                            <th class="js-sort text-end" data-sort-key="amount" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">ยอดรับ</th>
+                            <th class="js-sort text-end" data-sort-key="fee" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">หักค่าธรรมเนียม</th>
+                            <th class="js-sort text-end" data-sort-key="net" data-sort-type="number" role="button" title="คลิกเพื่อเรียง">สุทธิเข้าบัญชี</th>
                             <th class="js-sort" data-sort-key="status" data-sort-type="text" role="button" title="คลิกเพื่อเรียง">สถานะ</th>
                             <th></th>
                         </tr>
@@ -341,8 +347,10 @@
                             data-sort-date="{{ col.pdate|date:'Y-m-d' }}"
                             data-sort-voucher="{{ col.voucher.voucher_no }} {{ col.voucher.description }}"
                             data-sort-method="{{ col.method }}"
-                            data-sort-account="{{ s.source_account.code }} {{ s.source_account.name }}"
+                            data-sort-account="{{ col.dest_account.code }} {{ col.dest_account.name }}"
                             data-sort-amount="{{ col.amount }}"
+                            data-sort-fee="{{ col.other_fees }}"
+                            data-sort-net="{{ col.net_deposited }}"
                             data-sort-status="{% if col.is_void %}void{% elif col.journal %}posted{% else %}open{% endif %}">
                             <td class="fw-semibold">{{ col.rec_no }}</td>
                             <td>{{ col.pdate|date:'d/m/Y' }}</td>
@@ -351,26 +359,35 @@
                                 <div class="small text-muted">{{ col.voucher.description }}</div>
                             </td>
                             <td>{{ col.method }}</td>
-                            <td>{{ s.source_account.code }} {{ s.source_account.name }}</td>
+                            <td>{{ col.dest_account.code }} {{ col.dest_account.name }}</td>
                             <td class="text-end">{{ col.amount|currency }}</td>
+                            <td class="text-end">
+                                {% if col.other_fees > 0 %}
+                                <span class="text-danger">-{{ col.other_fees|currency }}</span>
+                                {% if col.other_fee_label %}
+                                <div class="small text-muted">{{ col.other_fee_label }}</div>
+                                {% endif %}
+                                {% else %}<span class="text-muted">—</span>{% endif %}
+                            </td>
+                            <td class="text-end fw-semibold">{{ col.net_deposited|currency }}</td>
                             <td>
                                 {% if col.is_void %}<span class="badge text-bg-dark">ยกเลิก</span>
                                 {% elif col.journal %}<span class="badge text-bg-success">ลงบัญชีแล้ว</span>
                                 {% else %}<span class="badge text-bg-secondary">—</span>{% endif %}
                             </td>
                             <td>
-                                {% if not s.is_void %}
+                                {% if not col.is_void %}
                                 <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิกการรับนี้และกลับรายการบัญชี?');">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="void_collection">
-                                    <input type="hidden" name="collection_id" value="{{ cust.id }}">
+                                    <input type="hidden" name="collection_id" value="{{ col.id }}">
                                     <button class="btn btn-outline-danger btn-sm" type="submit">ยกเลิก</button>
                                 </form>
                                 {% endif %}
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="8" class="text-center text-muted py-4">ยังไม่มีประวัติการรับ</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-4">ยังไม่มีประวัติการรับ</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -547,20 +564,14 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-8">
-                        <label class="form-label">รับเข้าบัญชี</label>
-                        <select name="dest_account_code" class="form-select">
-                            {% for a in cash_bank_accounts %}
-                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                    {% include 'accounting/_receipt_cash_bank_select.html' with prefix='exp' %}
+                    {% include 'accounting/_receipt_transfer_fee_fields.html' with prefix='exp' fee_account_field=fee_account_field %}
                     <div class="col-12">
                         <div class="alert alert-info small mb-0">
                             <i class="bi bi-camera"></i>
-</div>
+                            หลังบันทึก ให้กด <strong>แก้ไข</strong> เพื่อสแกน QR ถ่ายเอกสารแนบ
+                        </div>
                     </div>
-</div>
                     <div class="col-12">
                         <label class="form-label">หมายเหตุ</label>
                         <textarea name="note" class="form-control" rows="2"></textarea>
@@ -646,14 +657,8 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label">รับเข้าบัญชี</label>
-                        <select name="dest_account_code" class="form-select" required>
-                            {% for a in cash_bank_accounts %}
-                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                    {% include 'accounting/_receipt_cash_bank_select.html' with prefix='ar' container_class='col-md-4' %}
+                    {% include 'accounting/_receipt_transfer_fee_fields.html' with prefix='ar' fee_account_field=fee_account_field %}
                     <div class="col-12">
                         <div class="alert alert-info small mb-0">
                             <i class="bi bi-camera"></i>
@@ -664,7 +669,6 @@
                         <label class="form-label">หมายเหตุ</label>
                         <input type="text" name="note" class="form-control">
                     </div>
-</div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -735,14 +739,8 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-8">
-                        <label class="form-label">รับเข้าบัญชี</label>
-                        <select name="dest_account_code" class="form-select" required>
-                            {% for a in cash_bank_accounts %}
-                            <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                    {% include 'accounting/_receipt_cash_bank_select.html' with prefix='cap' %}
+                    {% include 'accounting/_receipt_transfer_fee_fields.html' with prefix='cap' fee_account_field=fee_account_field %}
                     <div class="col-md-6">
                         <label class="form-label">ผู้อนุมัติ</label>
                         <input type="text" name="approved_by_name" class="form-control">
@@ -756,6 +754,91 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
                 <button type="submit" class="btn btn-info text-white">บันทึก</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{# ─── Create deposit (security) voucher ─── #}
+<div class="modal fade" id="createDepositModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_voucher">
+            <input type="hidden" name="kind" value="deposit">
+            <div class="modal-header">
+                <h5 class="modal-title">สร้างใบสำคัญรับเงินค้ำประกัน</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="vdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">รายการ</label>
+                        <input type="text" name="description" class="form-control" value="รับเงินค้ำประกัน" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ลูกค้า <span class="text-danger">*</span></label>
+                        <select name="customer_id" id="depCustomerSelect" class="form-select" required>
+                            <option value="">— เลือกลูกค้า —</option>
+                            {% for cust in customers %}
+                            <option value="{{ cust.id }}" data-name="{{ cust.name }}">{{ cust.code }} — {{ cust.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">ชื่อผู้จ่ายเงิน</label>
+                        <input type="text" name="payer_name" id="depPayer" class="form-control" placeholder="เลือกจากลูกค้าด้านบน หรือพิมพ์เอง">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">บัญชีเงินมัดจำ (เครดิต)</label>
+                        <select name="deposit_account_code" class="form-select" required>
+                            {% for a in deposit_accounts %}
+                            <option value="{{ a.code }}" {% if default_deposit and a.code == default_deposit.code %}selected{% endif %}>
+                                {{ a.code }} — {{ a.name }}
+                            </option>
+                            {% empty %}
+                            <option value="2205">2205 — เงินมัดจำจากลูกค้า</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">ลงบัญชี: Dr เงินสด/ธนาคาร / Cr เงินมัดจำ</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">จำนวนเงินค้ำประกัน</label>
+                        <input type="number" step="0.01" min="0.01" name="total_amount" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="collect_now" id="depCollectNow" checked>
+                            <label class="form-check-label" for="depCollectNow">รับทันทีเข้าบัญชีด้านล่าง</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">วิธีรับ</label>
+                        <select name="method" class="form-select js-pv-method" data-pay-now-id="depCollectNow">
+                            {% for code, label in methods %}
+                            <option value="{{ code }}" {% if code == 'เงินสด' %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% include 'accounting/_receipt_cash_bank_select.html' with prefix='dep' %}
+                    {% include 'accounting/_receipt_transfer_fee_fields.html' with prefix='dep' fee_account_field=fee_account_field %}
+                    <div class="col-md-6">
+                        <label class="form-label">ผู้รับเงิน</label>
+                        <input type="text" name="receiver_name" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">หมายเหตุ</label>
+                        <input type="text" name="note" class="form-control" placeholder="เช่น ค้ำประกันสัญญาจ้างเลขที่ ...">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ปิด</button>
+                <button type="submit" class="btn btn-warning">บันทึก</button>
             </div>
         </form>
     </div>
@@ -792,7 +875,7 @@
 
 {# ─── Edit voucher ─── #}
 <div class="modal fade" id="editVoucherModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <form method="post" enctype="multipart/form-data" class="modal-content">
             {% csrf_token %}
             <input type="hidden" name="action" value="update_voucher">
@@ -857,7 +940,16 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-6 edit-ap-only edit-capital-only d-none">
+                    <div class="col-md-6 edit-deposit-only d-none">
+                        <label class="form-label">บัญชีเงินมัดจำ</label>
+                        <select name="deposit_account_code" id="editDepositCode" class="form-select edit-amount-field">
+                            <option value="">— เลือก —</option>
+                            {% for a in deposit_accounts %}
+                            <option value="{{ a.code }}" {% if default_deposit and a.code == default_deposit.code %}selected{% endif %}>{{ a.code }} — {{ a.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6 edit-ap-only edit-capital-only edit-deposit-only d-none">
                         <label class="form-label">ยอดใบสำคัญ</label>
                         <input type="number" step="0.01" min="0.01" name="total_amount" id="editTotal" class="form-control edit-amount-field">
                     </div>
@@ -934,7 +1026,6 @@
                             {% include 'accounting/includes/mobile_file_attach.html' with name='attachments' multiple='1' label='แนบหลักฐาน (ถ่ายจากมือถือ / เลือกไฟล์)' help_text='มือถือ: กด «ถ่ายรูป» หลังสแกน QR · คอมพิวเตอร์: เลือกไฟล์ PDF หรือรูป' %}
                         </div>
                     </div>
-</div>
                     <div class="col-12">
                         <label class="form-label">หมายเหตุ</label>
                         <textarea name="note" id="editNote" class="form-control" rows="2"></textarea>
@@ -978,16 +1069,12 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label">รับเข้าบัญชี</label>
-                    <select name="dest_account_code" class="form-select" required>
-                        {% for a in cash_bank_accounts %}
-                        <option value="{{ a.code }}">{{ a.code }} — {{ a.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+                {% include 'accounting/_receipt_cash_bank_select.html' with prefix='collect' container_class='mb-3' show_add_bank=True %}
                 <div class="mb-3">
                     {% include 'accounting/includes/mobile_file_attach.html' with name='collection_proof' label='หลักฐาน' help_text='ถ่ายสลิปจากมือถือ หรือเลือกไฟล์' %}
+                </div>
+                <div class="row g-3 mb-3">
+                    {% include 'accounting/_receipt_transfer_fee_fields.html' with prefix='collect' fee_account_field=fee_account_field %}
                 </div>
                 <div class="mb-0">
                     <label class="form-label">หมายเหตุ</label>
@@ -999,6 +1086,57 @@
                 <button type="submit" class="btn btn-success">บันทึกการรับ</button>
             </div>
         </form>
+    </div>
+</div>
+
+{# ─── Add bank deposit account ─── #}
+<div class="modal fade" id="addBankAccountModal" tabindex="-1" aria-hidden="true" style="z-index:1085;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">เพิ่มบัญชีเงินฝากธนาคาร</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_bank_account">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">ธนาคาร <span class="text-danger">*</span></label>
+                            <select name="bank_name" id="rvBankNameSelect" class="form-select" required>
+                                <option value="">— เลือกธนาคาร —</option>
+                                {% for key, label in thai_banks %}
+                                <option value="{{ key }}">{{ label }}</option>
+                                {% endfor %}
+                                <option value="อื่น ๆ">อื่น ๆ (ระบุเอง)</option>
+                            </select>
+                        </div>
+                        <div class="col-12" id="rvCustomBankWrap" style="display:none;">
+                            <label class="form-label">ชื่อธนาคาร</label>
+                            <input type="text" name="custom_bank_name" id="rvCustomBankName" class="form-control" placeholder="เช่น ธนาคารแลนด์ แอนด์ เฮ้าส์">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">ประเภทบัญชี</label>
+                            <select name="bank_account_type" class="form-select">
+                                <option value="ออมทรัพย์">ออมทรัพย์</option>
+                                <option value="กระแสรายวัน">กระแสรายวัน</option>
+                                <option value="ฝากประจำ">ฝากประจำ</option>
+                                <option value="ทั่วไป">ทั่วไป</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">เลขที่บัญชี (ถ้ามี)</label>
+                            <input type="text" name="bank_account_no" class="form-control" placeholder="xxx-x-xxxxx-x">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="submit" class="btn btn-primary">บันทึกบัญชีธนาคาร</button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
@@ -1289,6 +1427,18 @@
         if (expClaimVat) expClaimVat.addEventListener('change', function () { recalcIncome('claim'); });
     }
 
+    // ผู้จ่ายเงิน: เลือกจากลูกค้า (รับเงินค้ำประกัน)
+    const depCustomerSelect = document.getElementById('depCustomerSelect');
+    const depPayer = document.getElementById('depPayer');
+    if (depCustomerSelect && depPayer) {
+        depCustomerSelect.addEventListener('change', function () {
+            const opt = depCustomerSelect.options[depCustomerSelect.selectedIndex];
+            if (opt && opt.value) {
+                depPayer.value = opt.getAttribute('data-name') || opt.textContent || '';
+            }
+        });
+    }
+
     // ผู้รับเงิน: เลือกจากลูกค้า
     const expCustomerSelect = document.getElementById('expCustomerSelect');
     const expCustomerId = document.getElementById('expCustomerId');
@@ -1427,6 +1577,9 @@
             document.querySelectorAll('.edit-capital-only').forEach(function (el) {
                 el.classList.toggle('d-none', kind !== 'capital');
             });
+            document.querySelectorAll('.edit-deposit-only').forEach(function (el) {
+                el.classList.toggle('d-none', kind !== 'deposit');
+            });
 
             const lockedHint = document.getElementById('editAmountsLocked');
             if (lockedHint) lockedHint.classList.toggle('d-none', canEditAmounts);
@@ -1464,6 +1617,9 @@
                 document.getElementById('editTotal').value = btn.getAttribute('data-total') || '';
             } else if (kind === 'capital') {
                 document.getElementById('editEquityCode').value = btn.getAttribute('data-equity-code') || '';
+                document.getElementById('editTotal').value = btn.getAttribute('data-total') || '';
+            } else if (kind === 'deposit') {
+                document.getElementById('editDepositCode').value = btn.getAttribute('data-deposit-code') || '';
                 document.getElementById('editTotal').value = btn.getAttribute('data-total') || '';
             }
         });
@@ -1555,6 +1711,100 @@
         }
     }
 
+    function syncTransferFeeWrap(amountEl) {
+        if (!amountEl || !amountEl.id) return;
+        const wrap = document.getElementById(amountEl.id.replace('OtherFees', 'FeeAccountWrap'));
+        if (!wrap) return;
+        const fees = parseFloat(amountEl.value) || 0;
+        wrap.style.display = fees > 0 ? '' : 'none';
+        const sel = wrap.querySelector('select');
+        if (sel) sel.required = fees > 0;
+    }
+
+    function initTransferFeeFields(root) {
+        (root || document).querySelectorAll('.js-fee-amount').forEach(function (el) {
+            if (el.dataset.feeBound) return;
+            el.dataset.feeBound = '1';
+            const handler = function () { syncTransferFeeWrap(el); };
+            el.addEventListener('input', handler);
+            el.addEventListener('change', handler);
+            syncTransferFeeWrap(el);
+        });
+        (root || document).querySelectorAll('.js-fee-type').forEach(function (el) {
+            if (el.dataset.feeTypeBound) return;
+            el.dataset.feeTypeBound = '1';
+            el.addEventListener('change', function () {
+                const prefix = el.id.replace('FeeType', '');
+                const amountEl = document.getElementById(prefix + 'OtherFees');
+                if (this.value && amountEl && !(parseFloat(amountEl.value) > 0)) {
+                    amountEl.focus();
+                }
+            });
+        });
+    }
+    initTransferFeeFields(document);
+
+    const preferredDestAccount = new URLSearchParams(window.location.search).get('cash_account')
+        || '{{ selected_cash_account|escapejs }}';
+
+    function syncReceiptDestAccount(prefix) {
+        const destEl = document.getElementById(prefix + 'DestAccount');
+        if (!destEl) return;
+        const form = destEl.closest('form');
+        const methodEl = form ? form.querySelector('select[name="method"]') : null;
+        const labelEl = document.getElementById(prefix + 'DestLabel');
+        const hintEl = document.getElementById(prefix + 'DestHint');
+        const method = methodEl ? methodEl.value : 'โอนเงิน';
+        if (labelEl) {
+            labelEl.innerHTML = method === 'เงินสด'
+                ? 'บัญชีเงินสดที่รับ <span class="text-danger">*</span>'
+                : 'บัญชีธนาคารที่รับโอนเงิน <span class="text-danger">*</span>';
+        }
+        if (hintEl) {
+            hintEl.textContent = method === 'เงินสด'
+                ? 'เลือกบัญชีเงินสดที่รับเงิน'
+                : 'เลือกบัญชีเงินฝากธนาคารที่ลูกค้าโอนเข้า เช่น กสิกรไทย / ไทยพาณิชย์';
+        }
+        if (preferredDestAccount && Array.from(destEl.options).some(opt => opt.value === preferredDestAccount)) {
+            destEl.value = preferredDestAccount;
+            return;
+        }
+        const wantCash = method === 'เงินสด';
+        const matched = Array.from(destEl.options).find(opt => opt.value && (opt.dataset.isCash === '1') === wantCash);
+        if (matched) destEl.value = matched.value;
+    }
+
+    function initReceiptDestAccounts(root) {
+        (root || document).querySelectorAll('.js-receipt-dest-account').forEach(function (destEl) {
+            const prefix = destEl.dataset.prefix || '';
+            if (!prefix) return;
+            syncReceiptDestAccount(prefix);
+            const form = destEl.closest('form');
+            const methodEl = form ? form.querySelector('select[name="method"]') : null;
+            if (methodEl && !methodEl.dataset.destBound) {
+                methodEl.dataset.destBound = '1';
+                methodEl.addEventListener('change', function () {
+                    syncReceiptDestAccount(prefix);
+                });
+            }
+        });
+    }
+    initReceiptDestAccounts(document);
+
+    const rvBankNameSelect = document.getElementById('rvBankNameSelect');
+    const rvCustomBankWrap = document.getElementById('rvCustomBankWrap');
+    if (rvBankNameSelect && rvCustomBankWrap) {
+        rvBankNameSelect.addEventListener('change', function () {
+            const isOther = this.value === 'อื่น ๆ';
+            rvCustomBankWrap.style.display = isOther ? '' : 'none';
+            const customInput = document.getElementById('rvCustomBankName');
+            if (customInput) {
+                customInput.required = isOther;
+                if (!isOther) customInput.value = '';
+            }
+        });
+    }
+
     // Cash method always settles on create → virtual journal.
     document.querySelectorAll('.js-pv-method').forEach(function (sel) {
         function syncPayNow() {
@@ -1569,6 +1819,13 @@
         }
         sel.addEventListener('change', syncPayNow);
         syncPayNow();
+        sel.addEventListener('change', function () {
+            const form = sel.closest('form');
+            if (!form) return;
+            form.querySelectorAll('.js-receipt-dest-account').forEach(function (destEl) {
+                if (destEl.dataset.prefix) syncReceiptDestAccount(destEl.dataset.prefix);
+            });
+        });
     });
 })();
 </script>

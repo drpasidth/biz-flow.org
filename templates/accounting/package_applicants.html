@@ -12,7 +12,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div>
             <h1 class="h3 mb-1">รายการผู้สมัครใช้งาน</h1>
-            <div class="text-muted small">ติดตามตั้งแต่สมัครทดลองใช้ → อนุมัติ → ต่ออายุ · แจ้งเตือน &lt; 60 วัน · รหัสผ่านแสดงได้เฉพาะที่บันทึกตอนสมัครหรือตั้งโดยแอดมิน</div>
+            <div class="text-muted small">ติดตามตั้งแต่สมัครทดลองใช้ → อนุมัติ → ต่ออายุ · Superuser ปรับวันหมดอายุได้ที่คอลัมน์หมดอายุ · แจ้งเตือน &lt; 60 วัน · รหัสผ่านแสดงได้เฉพาะที่บันทึกตอนสมัครหรือตั้งโดยแอดมิน</div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <form method="post" class="d-inline">
@@ -105,7 +105,15 @@
                                 <span class="text-muted">user:</span>
                                 <strong>{% firstof a.login_username a.user.username "-" %}</strong>
                             </div>
-                            <div class="text-muted mb-1 small">pass: ไม่แสดง — ตั้งใหม่ด้านล่าง</div>
+                            {% if a.login_password %}
+                            <div class="d-flex gap-1 align-items-center mb-1">
+                                <span class="text-muted small">pass:</span>
+                                <input type="password" class="form-control form-control-sm font-monospace" id="pw{{ a.id }}" value="{{ a.login_password }}" readonly autocomplete="off" style="max-width:140px;">
+                                <button type="button" class="btn btn-sm btn-outline-secondary pw-toggle" data-target="pw{{ a.id }}">แสดง</button>
+                            </div>
+                            {% else %}
+                            <div class="text-muted mb-1 small">pass: ยังไม่มีบันทึก — ตั้งใหม่ด้านล่าง</div>
+                            {% endif %}
                             <form method="post" class="d-flex gap-1 align-items-center">
                                 {% csrf_token %}
                                 <input type="hidden" name="action" value="set_password">
@@ -116,7 +124,19 @@
                         </td>
                         <td>{{ a.package_name|default:"-" }}</td>
                         <td><span class="badge text-bg-{% if a.status == 'pending_approval' %}warning{% elif a.status == 'active_trial' %}info{% elif a.status == 'active_paid' %}success{% elif a.status == 'expiring_soon' %}danger{% else %}secondary{% endif %}">{{ a.get_status_display }}</span></td>
-                        <td>{% if a.expiry_date %}{{ a.expiry_date|date:"d/m/Y" }}{% else %}-{% endif %}</td>
+                        <td>
+                            <form method="post" class="d-flex flex-column gap-1" style="min-width:150px;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="set_expiry">
+                                <input type="hidden" name="applicant_id" value="{{ a.id }}">
+                                {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+                                {% if status_filter %}<input type="hidden" name="status_filter" value="{{ status_filter }}">{% endif %}
+                                <input type="date" name="expiry_date" class="form-control form-control-sm"
+                                       value="{% if a.expiry_date %}{{ a.expiry_date|date:'Y-m-d' }}{% endif %}"
+                                       required title="วันสุดท้ายที่ใช้ได้">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">บันทึกวันหมดอายุ</button>
+                            </form>
+                        </td>
                         <td>
                             {% with d=a.days_until_expiry %}
                             {% if d is None %}-{% elif d < 0 %}<span class="text-danger">หมดแล้ว</span>{% elif d <= 60 %}<span class="text-danger fw-semibold">{{ d }} วัน</span>{% else %}{{ d }} วัน{% endif %}
@@ -147,6 +167,17 @@
         </div>
     </div>
 </div>
+<script>
+document.querySelectorAll('.pw-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        const input = document.getElementById(btn.getAttribute('data-target'));
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'ซ่อน' : 'แสดง';
+    });
+});
+</script>
 {% include 'accounting/partials/idle_session.html' %}
 </body>
 </html>

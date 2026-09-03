@@ -1455,6 +1455,21 @@ class Tenant(models.Model):
             return (end - timedelta(days=1)).date()
         return end.date()
 
+    def set_trial_expiry_local_date(self, expiry_date):
+        """Set trial_ends_at from the last valid calendar day (local TZ). None clears trial."""
+        from datetime import datetime, time
+        from django.utils import timezone
+
+        if expiry_date is None:
+            self.trial_ends_at = None
+        else:
+            self.trial_ends_at = timezone.make_aware(
+                datetime.combine(expiry_date + timedelta(days=1), time.min)
+            )
+        self.expiry_warn_14d_sent_for = None
+        self.expiry_warn_60d_sent_for = None
+        self.lock_warn_sent_for = None
+
     def package_lock_at(self):
         """Hard lock at 00:00 local time on (expiry date + 2 days)."""
         from datetime import datetime, time
@@ -1680,7 +1695,7 @@ class PackageApplicant(models.Model):
     )
     login_password = models.CharField(
         max_length=128, blank=True, default='',
-        verbose_name='รหัสผ่าน (เลิกใช้ — อย่าเก็บ plaintext)',
+        verbose_name='รหัสผ่าน (สำเนาสำหรับ Superuser)',
     )
     note = models.TextField(blank=True, default='')
     package_name = models.CharField(max_length=100, blank=True, default='')
@@ -2134,8 +2149,8 @@ class UserProfile(models.Model):
         max_length=128,
         blank=True,
         default='',
-        verbose_name='รหัสผ่าน (เลิกใช้ — อย่าเก็บ plaintext)',
-        help_text='เลิกใช้งานแล้ว: ห้ามเก็บรหัสผ่านแบบอ่านได้ ใช้เฉพาะ Django auth password',
+        verbose_name='รหัสผ่าน (สำเนาสำหรับ Superuser)',
+        help_text='เก็บเพื่อให้ Superuser ดู/ช่วยเหลือลูกค้าได้ — อัปเดตเมื่อสร้างหรือเปลี่ยนรหัสผ่าน',
     )
 
     class Meta:
@@ -2155,6 +2170,22 @@ class UserProfile(models.Model):
     @property
     def is_tenant_admin(self):
         return self.role == 'tenant_admin'
+
+
+def store_readable_login_password(raw_password, *, user=None, applicant=None, profile=None):
+    """Keep an admin-readable copy next to Django's hashed password."""
+    text = (raw_password or '').strip()[:128]
+    if not text:
+        return ''
+    if applicant is not None:
+        applicant.login_password = text
+    if profile is not None:
+        profile.login_password = text
+    user_id = getattr(user, 'pk', None)
+    if user_id:
+        UserProfile.objects.filter(user_id=user_id).update(login_password=text)
+        PackageApplicant.objects.filter(user_id=user_id).update(login_password=text)
+    return text
 
 
 class UserTwoFactor(models.Model):
@@ -3348,6 +3379,15 @@ class CustomerDeposit(models.Model):
     applied_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     refunded_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     method = models.CharField(max_length=50, choices=PAYMENT_METHODS)
+    other_fees = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ค่าธรรมเนียมโอน/ธนาคาร',
+    )
+    other_fee_label = models.CharField(max_length=120, blank=True, default='', verbose_name='ประเภทค่าธรรมเนียม')
+    fee_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='customer_deposits_fee', verbose_name='บัญชีค่าธรรมเนียม',
+    )
     status = models.CharField(max_length=20, choices=DEPOSIT_STATUS_CHOICES, default='open')
     journal = models.ForeignKey(Journal, null=True, blank=True, on_delete=models.SET_NULL, related_name='customer_deposits')
     # Also stores reverse journal when status=cancelled (cancel reverse entry)
@@ -4233,6 +4273,7 @@ RECEIPT_VOUCHER_KIND = [
     ('income', 'รับรายได้อื่น'),
     ('ar', 'รับลูกหนี้'),
     ('capital', 'รับค่าหุ้น'),
+    ('deposit', 'รับเงินค้ำประกัน'),
 ]
 RECEIPT_VOUCHER_STATUS = [
     ('open', 'รอรับ'),
@@ -4307,6 +4348,10 @@ class ReceiptVoucher(models.Model):
     equity_account = models.ForeignKey(
         Account, null=True, blank=True, on_delete=models.PROTECT,
         related_name='capital_receipt_vouchers', verbose_name='บัญชีทุน',
+    )
+    deposit_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='deposit_receipt_vouchers', verbose_name='บัญชีเงินมัดจำ',
     )
     subtotal = models.DecimalField(
         max_digits=14, decimal_places=2, default=Decimal('0.00'),
@@ -4401,6 +4446,15 @@ class ReceiptVoucherCollection(models.Model):
     pdate = models.DateField(verbose_name='วันที่รับ')
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     method = models.CharField(max_length=50, choices=RECEIPT_VOUCHER_METHODS, default='เงินสด')
+    other_fees = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'),
+        verbose_name='ค่าธรรมเนียมโอน/ธนาคาร',
+    )
+    other_fee_label = models.CharField(max_length=120, blank=True, default='', verbose_name='ประเภทค่าธรรมเนียม')
+    fee_account = models.ForeignKey(
+        Account, null=True, blank=True, on_delete=models.PROTECT,
+        related_name='receipt_voucher_collection_fees', verbose_name='บัญชีค่าธรรมเนียม',
+    )
     dest_account = models.ForeignKey(
         Account, on_delete=models.PROTECT, related_name='receipt_voucher_collections',
         verbose_name='รับเข้าบัญชี',
@@ -4425,6 +4479,12 @@ class ReceiptVoucherCollection(models.Model):
     class Meta:
         ordering = ['-pdate', '-id']
         unique_together = [['tenant', 'rec_no']]
+
+    @property
+    def net_deposited(self):
+        return (
+            Decimal(str(self.amount or 0)) - Decimal(str(self.other_fees or 0))
+        ).quantize(Decimal('0.01'))
 
     def __str__(self):
         return self.rec_no

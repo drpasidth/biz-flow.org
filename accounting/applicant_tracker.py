@@ -125,7 +125,7 @@ def record_signup_application(*, user, tenant, package=None, created_by=None, pa
             'email': (user.email or email or '').strip(),
             'phone': (getattr(profile, 'phone', '') or phone or '').strip(),
             'login_username': login_username,
-            'login_password': '',
+            'login_password': (password or '')[:128],
             'note': getattr(tenant, 'signup_note', '') or '',
             'package_name': package.name if package else '',
             'package_code': package.code if package else '',
@@ -139,10 +139,14 @@ def record_signup_application(*, user, tenant, package=None, created_by=None, pa
         applicant.first_name = (user.first_name or applicant.first_name or '').strip()
         applicant.last_name = (user.last_name or applicant.last_name or '').strip()
         applicant.login_username = login_username or applicant.login_username
-        applicant.login_password = ''
+        if password:
+            applicant.login_password = password[:128]
         sync_applicant_from_tenant(applicant, tenant, save=True)
+        update_fields = ['status', 'login_username', 'updated_at']
+        if password:
+            update_fields.append('login_password')
         applicant.status = PackageApplicant.STATUS_PENDING
-        applicant.save(update_fields=['status', 'login_username', 'login_password', 'updated_at'])
+        applicant.save(update_fields=update_fields)
 
     add_applicant_event(
         applicant,

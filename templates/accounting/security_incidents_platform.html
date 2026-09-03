@@ -4,12 +4,21 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <h1 class="h4 mb-1">Security Incidents (Platform)</h1>
-            <p class="text-muted small mb-0">Superuser · detected_at = จุดเริ่มนับ 72 ชม. · Pending Review + &lt;12 ชม. → escalate
+            <p class="text-muted small mb-0">Superuser · กด ACK / รับทราบ login จาก IP ใหม่ทั้งหมด เพื่อหยุดอีเมล Escalation PDPA 72 ชม.
+                · Pending Review + &lt;12 ชม. → escalate
                 · <a href="{{ pdpc_home_url }}" target="_blank" rel="noopener">สคส.</a>
                 · <a href="{{ pdpc_complaint_url }}" target="_blank" rel="noopener">ร้องเรียน</a>
             </p>
         </div>
-        <a href="{% url 'tenants' %}" class="btn btn-sm btn-outline-secondary">← Tenants</a>
+        <div class="d-flex gap-2">
+            <form method="post" onsubmit="return confirm('รับทราบและยอมรับ IP ของเคส Login จาก IP ใหม่ที่ยัง Pending ทั้งหมด? จะหยุดอีเมล Escalation PDPA 72 ชม. สำหรับเคสเหล่านี้');">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-success" name="action" value="acknowledge_all_logins">
+                    รับทราบ login จาก IP ใหม่ทั้งหมด
+                </button>
+            </form>
+            <a href="{% url 'tenants' %}" class="btn btn-sm btn-outline-secondary">← Tenants</a>
+        </div>
     </div>
     <form method="get" class="mb-3">
         <select name="status" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
@@ -54,13 +63,14 @@
                         <td class="text-nowrap">
                             <form method="post" class="d-inline">{% csrf_token %}
                                 <input type="hidden" name="incident_id" value="{{ inc.pk }}">
-                                {% if inc.status == 'open' %}<button class="btn btn-sm btn-outline-primary" name="action" value="acknowledge">ACK</button>{% endif %}
+                                {% if inc.status == 'open' or inc.status == 'pending_review' %}<button class="btn btn-sm btn-outline-primary" name="action" value="acknowledge">ACK</button>{% endif %}
                                 {% if inc.status != 'resolved' %}<button class="btn btn-sm btn-outline-secondary" name="action" value="resolve">ปิด</button>{% endif %}
                                 {% if inc.category == 'unusual_login' and not inc.detail.ip_accepted_at %}
                                 <button class="btn btn-sm btn-success" name="action" value="accept_ip" title="บันทึก IP เข้า baseline">Accept IP</button>
                                 {% elif inc.detail.ip_accepted_at %}
                                 <span class="badge text-bg-success">IP accepted</span>
                                 {% endif %}
+                                <span class="badge text-bg-light border">{{ inc.get_status_display }}</span>
                                 <button class="btn btn-sm btn-outline-danger" name="action" value="resend_alert">ส่งซ้ำ</button>
                             </form>
                         </td>

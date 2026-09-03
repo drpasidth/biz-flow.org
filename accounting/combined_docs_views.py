@@ -242,8 +242,16 @@ def combined_billing_note_print_view(request, note_id):
         'doc_title_th': doc_title('combined_billing_note', 'th'),
         'doc_title_en': doc_title('combined_billing_note', 'en'),
         'accent_color': _print_accent_color('billing_note', company_settings),
-        'show_doc_signature': bool(company_settings and company_settings.signature_image),
-        'show_doc_stamp': bool(company_settings and company_settings.stamp_image),
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
         'autoprint': request.GET.get('autoprint') == '1',
     })
 

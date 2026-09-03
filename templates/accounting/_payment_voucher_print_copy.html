@@ -1,0 +1,272 @@
+{% load accounting_extras %}
+<div class="document document-copy card border-0 shadow-sm{% if page_break %} page-break{% endif %}">
+    <div class="card-body">
+        <div class="doc-header mb-3">
+            <div class="doc-header-left">
+                {% include "accounting/_doc_logo.html" %}
+                <div class="fw-bold fs-5">
+                    <div class="lang-th">{{ company_print.name_th }}</div>
+                    <div class="lang-en">{{ company_print.name_en }}</div>
+                </div>
+                <div class="small mt-2" style="white-space: pre-line;">
+                    <div class="lang-th">{{ company_print.address_th }}</div>
+                    <div class="lang-en">{{ company_print.address_en }}</div>
+                </div>
+                <div class="small">
+                    <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span><span class="lang-both-only">เลขประจำตัวผู้เสียภาษี / Tax ID</span>
+                    {{ company_settings.tax_id|default:'-' }}
+                </div>
+                <div class="small">
+                    <span class="lang-th">โทรศัพท์</span><span class="lang-en">Phone</span><span class="lang-both-only">โทรศัพท์ / Phone</span>
+                    {{ company_settings.phone|default:'-' }}
+                </div>
+                <div class="section-divider"></div>
+                <div class="small-label fw-semibold mt-2">
+                    <span class="lang-th">ผู้รับเงิน</span><span class="lang-en">Payee</span><span class="lang-both-only">ผู้รับเงิน / Payee</span>
+                </div>
+                <div class="fw-bold">{% firstof voucher.payee_name voucher.supplier.name voucher.customer.name '—' %}</div>
+                {% if voucher.supplier %}
+                <div class="small" style="white-space: pre-line;">{{ voucher.supplier.address|default:'-' }}</div>
+                <div class="small">
+                    <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span>
+                    {{ voucher.supplier.tax_id|default:'-' }}
+                </div>
+                {% elif voucher.customer %}
+                <div class="small" style="white-space: pre-line;">{{ voucher.customer.address|default:'-' }}</div>
+                <div class="small">
+                    <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span>
+                    {{ voucher.customer.tax_id|default:'-' }}
+                </div>
+                {% endif %}
+            </div>
+            <div class="doc-header-right">
+                <div class="text-lg-end">
+                    <div class="h2 mb-0 title-primary">
+                        <span class="lang-th">{{ doc_title_th }}</span>
+                        <span class="lang-en">{{ doc_title_en }}</span>
+                        <span class="lang-both-only">{{ doc_title_th }} / {{ doc_title_en }}</span>
+                    </div>
+                    <div class="text-primary-soft fw-semibold">
+                        {% if copy_kind == 'original' %}
+                        <span class="lang-th">ต้นฉบับ</span><span class="lang-en">Original</span><span class="lang-both-only">ต้นฉบับ / Original</span>
+                        {% else %}
+                        <span class="lang-th">สำเนา</span><span class="lang-en">Copy</span><span class="lang-both-only">สำเนา / Copy</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="section-divider"></div>
+                <div class="row g-2 small">
+                    <div class="col-4 small-label">
+                        <span class="lang-th">เลขที่</span><span class="lang-en">No.</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.voucher_no }}</div>
+                    <div class="col-4 small-label">
+                        <span class="lang-th">วันที่</span><span class="lang-en">Date</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.vdate|date:'d/m/Y' }}</div>
+                    <div class="col-4 small-label">
+                        <span class="lang-th">ประเภท</span><span class="lang-en">Type</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.get_kind_display }}</div>
+                    {% if voucher.purchase %}
+                    <div class="col-4 small-label">
+                        <span class="lang-th">อ้างอิงใบซื้อ</span><span class="lang-en">Purchase Ref.</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.purchase.pur_no }}</div>
+                    {% endif %}
+                    {% if voucher.job_order %}
+                    <div class="col-4 small-label">
+                        <span class="lang-th">ใบสั่งงาน</span><span class="lang-en">Job Order</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.job_order.job_no }}</div>
+                    {% endif %}
+                    {% if voucher.requester_name %}
+                    <div class="col-4 small-label">
+                        <span class="lang-th">ผู้ขอเบิก</span><span class="lang-en">Requester</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.requester_name }}</div>
+                    {% endif %}
+                    {% if voucher.approved_by_name %}
+                    <div class="col-4 small-label">
+                        <span class="lang-th">ผู้อนุมัติ</span><span class="lang-en">Approved by</span>
+                    </div>
+                    <div class="col-8 small-value">{{ voucher.approved_by_name }}</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive mb-4">
+            <table class="table doc-table">
+                <thead>
+                    <tr>
+                        <th style="width: 60px;">#</th>
+                        <th>
+                            <span class="lang-th">รายละเอียด</span><span class="lang-en">Description</span>
+                        </th>
+                        <th class="text-end" style="width: 100px;">
+                            <span class="lang-th">จำนวน</span><span class="lang-en">Qty</span>
+                        </th>
+                        <th style="width: 90px;">
+                            <span class="lang-th">หน่วย</span><span class="lang-en">Unit</span>
+                        </th>
+                        <th class="text-end" style="width: 140px;">
+                            <span class="lang-th">ราคาต่อหน่วย</span><span class="lang-en">Unit Price</span>
+                        </th>
+                        <th class="text-end" style="width: 140px;">
+                            <span class="lang-th">มูลค่า</span><span class="lang-en">Value</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1</td>
+                        <td>{{ voucher.description }}</td>
+                        <td class="text-end">1.00</td>
+                        <td>
+                            <span class="lang-th">รายการ</span><span class="lang-en">Item</span>
+                        </td>
+                        <td class="text-end">{{ voucher.total_amount|currency }}</td>
+                        <td class="text-end">{{ voucher.total_amount|currency }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="row align-items-start mb-5">
+            <div class="col-lg-6 mb-3 mb-lg-0">
+                <div class="amount-words">
+                    <span class="lang-th">({{ voucher.total_amount|bahttext }})</span>
+                    <span class="lang-en">({{ voucher.total_amount|amounttext_en }})</span>
+                    <span class="lang-both-only">({{ voucher.total_amount|bahttext }} / {{ voucher.total_amount|amounttext_en }})</span>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <table class="w-100 totals-table">
+                    {% if voucher.kind == 'expense' and voucher.subtotal > 0 %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3">
+                            <span class="lang-th">มูลค่าก่อน VAT</span><span class="lang-en">Subtotal</span>
+                        </td>
+                        <td class="text-end fw-semibold">{{ voucher.subtotal|currency }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if voucher.vat > 0 %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3">
+                            <span class="lang-th">ภาษีมูลค่าเพิ่ม ({{ voucher.get_vat_type_display }})</span>
+                            <span class="lang-en">VAT</span>
+                        </td>
+                        <td class="text-end fw-semibold">{{ voucher.vat|currency }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if voucher.withholding_tax > 0 %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3">
+                            <span class="lang-th">หักภาษี ณ ที่จ่าย{% if voucher.wht_rate_percent %} ({{ voucher.wht_rate_percent }}%){% endif %}</span>
+                            <span class="lang-en">Withholding Tax</span>
+                        </td>
+                        <td class="text-end fw-semibold text-danger">-{{ voucher.withholding_tax|currency }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3">
+                            <span class="lang-th">ยอดสุทธิจ่าย</span><span class="lang-en">Net Amount</span>
+                        </td>
+                        <td class="text-end fw-bold fs-6">{{ voucher.total_amount|currency }}</td>
+                    </tr>
+                    <tr>
+                        <td class="text-primary-soft text-end pe-3">
+                            <span class="lang-th">จ่ายแล้ว / คงเหลือ</span><span class="lang-en">Paid / Balance</span>
+                        </td>
+                        <td class="text-end fw-semibold">{{ voucher.paid_amount|currency }} / {{ voucher.balance|currency }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        {% if settlements %}
+        <div class="row mb-5">
+            <div class="col-12">
+                <div class="section-divider"></div>
+                <div class="fw-semibold mt-3 mb-2" style="color:{{ accent_color }};">
+                    <span class="lang-th">ประวัติการจ่าย</span><span class="lang-en">Payment History</span>
+                </div>
+                <table class="table table-sm table-bordered mb-0">
+                    <thead>
+                        <tr>
+                            <th><span class="lang-th">เลขที่</span><span class="lang-en">No.</span></th>
+                            <th><span class="lang-th">วันที่</span><span class="lang-en">Date</span></th>
+                            <th><span class="lang-th">วิธี</span><span class="lang-en">Method</span></th>
+                            <th><span class="lang-th">จ่ายจากบัญชี</span><span class="lang-en">Account</span></th>
+                            <th class="text-end"><span class="lang-th">จำนวน</span><span class="lang-en">Amount</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in settlements %}
+                        <tr>
+                            <td>{{ s.pay_no }}</td>
+                            <td>{{ s.pdate|date:'d/m/Y' }}</td>
+                            <td>{{ s.method }}</td>
+                            <td>{{ s.source_account.code }} {{ s.source_account.name }}</td>
+                            <td class="text-end">{{ s.amount|currency }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if voucher.note %}
+        <div class="small text-muted mb-4">
+            <span class="lang-th">หมายเหตุ:</span><span class="lang-en">Note:</span> {{ voucher.note }}
+        </div>
+        {% endif %}
+
+        <div class="signature-row">
+            <div class="signature-block">
+                <div class="sig-party-name">
+                    <span class="lang-th">ในนาม</span><span class="lang-en">On behalf of</span>
+                    <span class="lang-th">{{ company_print.name_th }}</span>
+                    <span class="lang-en">{{ company_print.name_en }}</span>
+                </div>
+                <div class="signature-spacer">
+                    {% if show_doc_signature or show_doc_stamp %}
+                    <div class="doc-sign-images">
+                        {% if show_doc_signature %}
+                        <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
+                        {% endif %}
+                        {% if show_doc_stamp %}
+                        <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="signature-lines">
+                    <div class="signature-line">
+                        <span class="lang-th">ผู้จ่ายเงิน</span><span class="lang-en">Payer</span>
+                    </div>
+                    <div class="signature-line">
+                        <span class="lang-th">วันที่</span><span class="lang-en">Date</span>
+                    </div>
+                </div>
+            </div>
+            <div class="signature-block">
+                <div class="sig-party-name">
+                    <span class="lang-th">ในนาม</span><span class="lang-en">On behalf of</span>
+                    {% firstof voucher.payee_name voucher.supplier.name voucher.customer.name 'ผู้รับเงิน' %}
+                </div>
+                <div class="signature-spacer"></div>
+                <div class="signature-lines">
+                    <div class="signature-line">
+                        <span class="lang-th">ผู้รับเงิน</span><span class="lang-en">Payee</span>
+                    </div>
+                    <div class="signature-line">
+                        <span class="lang-th">วันที่</span><span class="lang-en">Date</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

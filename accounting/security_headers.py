@@ -24,7 +24,7 @@ class SecurityHeadersMiddleware:
             "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
             "font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; "
             "img-src 'self' data: blob: https:; "
-            "connect-src 'self' https://accounts.google.com https://www.googleapis.com; "
+            "connect-src 'self' https://accounts.google.com https://www.googleapis.com https://www.google.com https://speech.googleapis.com; "
             "frame-src https://accounts.google.com; "
         )
 
@@ -36,9 +36,8 @@ class SecurityHeadersMiddleware:
             response.setdefault('Content-Security-Policy', self.csp)
         response.setdefault('X-Content-Type-Options', 'nosniff')
         response.setdefault('Referrer-Policy', 'same-origin')
-        response.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-        # Allow camera on mobile-attach pages only
         path = request.path or ''
-        if 'mobile-attach' in path or 'ai-ocr' in path:
-            response['Permissions-Policy'] = 'camera=(self), microphone=(), geolocation=()'
+        camera = 'camera=(self)' if ('mobile-attach' in path or 'ai-ocr' in path) else 'camera=()'
+        # microphone=(self) for AI Accounting Advisor voice input on app pages
+        response['Permissions-Policy'] = f'{camera}, microphone=(self), geolocation=()'
         return response

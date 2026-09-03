@@ -14,10 +14,17 @@ LOCAL = Path(r'E:\accounting_2-pos')
 SERVICE = 'gunicorn-accounting_ecommerce.service'
 FILES = [
     'accounting/models.py',
+    'accounting/applicant_views.py',
+    'accounting/applicant_tracker.py',
+    'accounting/registration_views.py',
     'accounting/user_management_views.py',
-    'accounting/ui_i18n.py',
-    'accounting/migrations/0159_userprofile_login_password.py',
+    'accounting/views.py',
+    'accounting/ui_phrases_en.py',
+    'templates/accounting/package_applicants.html',
+    'templates/accounting/package_applicant_detail.html',
+    'templates/accounting/tenants.html',
     'templates/accounting/user_management.html',
+    'templates/accounting/login.html',
 ]
 
 
@@ -44,7 +51,7 @@ def main():
             print('Upload', rel)
             scp.put(str(LOCAL / rel), f'{REMOTE}/{rel}')
     run(ssh, f'chown www-data:www-data {" ".join(f"{REMOTE}/{r}" for r in FILES)}')
-    run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py migrate accounting 0159 --noinput')
+    run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py check')
     run(ssh, f'systemctl restart {SERVICE} && sleep 2 && systemctl is-active {SERVICE}')
     run(ssh, 'curl -s -o /dev/null -w %{http_code} http://127.0.0.1:3014/')
     ssh.close()

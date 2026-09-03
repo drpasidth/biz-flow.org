@@ -112,6 +112,7 @@
         <a href="{{ back_url|default:'javascript:history.back()' }}" class="btn btn-outline-secondary">← ย้อนกลับ</a>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             {% include 'accounting/_print_lang_toolbar.html' %}
+            {% include 'accounting/_print_sign_stamp_toolbar.html' %}
             <button onclick="window.print()" class="btn btn-success">🖨️ พิมพ์เอกสาร</button>
             <button onclick="window.print()" class="btn btn-primary">⬇️ Download PDF</button>
         </div>
@@ -132,5 +133,6 @@
 {% if autoprint %}
 <script>window.addEventListener('load', function(){ window.print(); });</script>
 {% endif %}
+{% include 'accounting/_print_sign_stamp_script.html' %}
 </body>
 </html>

@@ -195,6 +195,7 @@ def _create_trial_account(
         phone=phone or '',
         google_sub=google_sub or '',
         onboarding_completed=True,
+        login_password=(password or '')[:128],
     )
     return user, tenant, starter
 
@@ -400,7 +401,7 @@ def register_trial_view(request):
         company_setting=company,
     )
     from .applicant_tracker import record_signup_application
-    record_signup_application(user=user, tenant=tenant, package=starter)
+    record_signup_application(user=user, tenant=tenant, package=starter, password=password)
 
     from .consent import (
         PURPOSE_SIGNUP,

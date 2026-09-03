@@ -96,16 +96,7 @@
     <div class="signature-block">
         <div class="sig-party-name">{{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}</div>
         <div class="signature-spacer">
-            {% if company_settings.signature_image and company_settings.show_signature_on_docs or company_settings.stamp_image and company_settings.show_stamp_on_docs %}
-            <div class="doc-sign-images">
-                {% if company_settings.signature_image and company_settings.show_signature_on_docs %}
-                <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" class="doc-signature-img">
-                {% endif %}
-                {% if company_settings.stamp_image and company_settings.show_stamp_on_docs %}
-                <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" class="doc-stamp-img">
-                {% endif %}
-            </div>
-            {% endif %}
+            {% include 'accounting/_print_doc_sign_images.html' %}
         </div>
         <div class="signature-lines">
             <div class="signature-line">ผู้เสนอราคา</div>

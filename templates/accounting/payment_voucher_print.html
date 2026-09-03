@@ -3,115 +3,28 @@
 <html lang="th">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ voucher.voucher_no }} — {{ doc_title_th }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body { font-family: Tahoma, Arial, sans-serif; background: #f3f4f6; color: #111; }
-        @page { size: A5 portrait; margin: 10mm; }
-        .sheet { max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px 20px; }
-        .title { color: {{ accent_color }}; font-size: 1.2rem; font-weight: 800; text-align: center; }
-        .meta td { padding: 3px 0; font-size: 13px; vertical-align: top; }
-        .meta .k { color: {{ accent_color }}; width: 38%; }
-        .amount { font-size: 1.35rem; font-weight: 800; color: {{ accent_color }}; }
-        .hist td, .hist th { font-size: 12px; padding: 4px 6px; }
-        .sign-box { border-top: 1px solid #cbd5e1; margin-top: 36px; padding-top: 6px; text-align: center; font-size: 12px; }
-        @media print {
-            .no-print { display: none !important; }
-            body { background: #fff; }
-            .sheet { border: 0; max-width: 100%; padding: 0; }
-        }
-    </style>
+    {% include 'accounting/_document_print_styles.html' %}
+    {% include 'accounting/_print_lang_assets.html' %}
 </head>
-<body>
-<div class="container py-3">
-    <div class="d-flex justify-content-between mb-3 no-print">
-        <a href="{{ back_url }}" class="btn btn-outline-secondary btn-sm">ย้อนกลับ</a>
-        <button onclick="window.print()" class="btn btn-primary btn-sm">พิมพ์</button>
+<body data-print-lang="th">
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-2">
+        <a href="{{ back_url }}" class="btn btn-outline-secondary">
+            <span class="lang-th">ย้อนกลับ</span><span class="lang-en">Back</span>
+        </a>
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            {% include 'accounting/_print_lang_toolbar.html' %}
+            <button onclick="window.print()" class="btn btn-primary">
+                <span class="lang-th">พิมพ์{{ doc_title_th }}</span><span class="lang-en">Print</span>
+            </button>
+        </div>
     </div>
-    <div class="sheet">
-        <div class="text-center mb-2">
-            {% if company_settings and company_settings.logo %}
-            <img src="{{ company_settings.logo.url }}" alt="" style="max-height:56px;">
-            {% endif %}
-            <div class="fw-bold">{{ company_settings.company_name|default:'' }}</div>
-            <div class="small text-muted" style="white-space:pre-line;">{{ company_settings.address|default:'' }}</div>
-        </div>
-        <h1 class="title">{{ doc_title_th }}</h1>
-        <div class="text-center small text-muted mb-3">{{ doc_title_en }}</div>
-        <table class="meta w-100">
-            <tr><td class="k">เลขที่</td><td class="fw-semibold">{{ voucher.voucher_no }}</td></tr>
-            <tr><td class="k">วันที่</td><td>{{ voucher.vdate|date:'d/m/Y' }}</td></tr>
-            <tr><td class="k">ประเภท</td><td>{{ voucher.get_kind_display }}</td></tr>
-            <tr><td class="k">ผู้รับเงิน</td><td>{% firstof voucher.payee_name voucher.supplier.name '—' %}</td></tr>
-            <tr><td class="k">รายการ</td><td>{{ voucher.description }}</td></tr>
-            {% if voucher.purchase %}
-            <tr><td class="k">อ้างอิงใบซื้อ</td><td>{{ voucher.purchase.pur_no }}</td></tr>
-            {% endif %}
-            {% if voucher.job_order %}
-            <tr><td class="k">ใบสั่งงาน</td><td>{{ voucher.job_order.job_no }}{% if voucher.job_order.description %} — {{ voucher.job_order.description }}{% endif %}</td></tr>
-            {% endif %}
-            {% if voucher.kind == 'expense' and voucher.expense_account %}
-            <tr><td class="k">บัญชีค่าใช้จ่าย</td><td>{{ voucher.expense_account.code }} — {{ voucher.expense_account.name }}</td></tr>
-            {% endif %}
-            {% if voucher.kind == 'ap' and voucher.ap_account %}
-            <tr><td class="k">บัญชีเจ้าหนี้</td><td>{{ voucher.ap_account.code }} — {{ voucher.ap_account.name }}</td></tr>
-            {% endif %}
-            {% if voucher.kind == 'expense' %}
-            <tr><td class="k">มูลค่าก่อน VAT</td><td>{{ voucher.subtotal|currency }}</td></tr>
-            {% if voucher.vat > 0 %}
-            <tr><td class="k">VAT ({{ voucher.get_vat_type_display }})</td><td>{{ voucher.vat|currency }}</td></tr>
-            {% endif %}
-            {% if voucher.withholding_tax > 0 %}
-            <tr><td class="k">หัก ณ ที่จ่าย{% if voucher.wht_rate_percent %} ({{ voucher.wht_rate_percent }}%){% endif %}</td><td>{{ voucher.withholding_tax|currency }}</td></tr>
-            {% endif %}
-            {% if voucher.tax_invoice_no %}
-            <tr><td class="k">ใบกำกับภาษี</td><td>{{ voucher.tax_invoice_no }}{% if voucher.tax_invoice_date %} ({{ voucher.tax_invoice_date|date:'d/m/Y' }}){% endif %}</td></tr>
-            {% endif %}
-            {% endif %}
-            <tr><td class="k">ยอดสุทธิจ่าย</td><td class="amount">{{ voucher.total_amount|currency }}</td></tr>
-            <tr><td class="k">ตัวอักษร</td><td>({{ voucher.total_amount|bahttext }})</td></tr>
-            <tr><td class="k">จ่ายแล้ว / คงเหลือ</td><td>{{ voucher.paid_amount|currency }} / {{ voucher.balance|currency }}</td></tr>
-            <tr><td class="k">สถานะ</td><td>{{ voucher.get_status_display }}</td></tr>
-            {% if voucher.note %}
-            <tr><td class="k">หมายเหตุ</td><td>{{ voucher.note }}</td></tr>
-            {% endif %}
-        </table>
 
-        {% if settlements %}
-        <div class="mt-3">
-            <div class="fw-semibold mb-1" style="color:{{ accent_color }};">ประวัติการจ่าย</div>
-            <table class="table table-sm table-bordered hist mb-0">
-                <thead>
-                    <tr>
-                        <th>เลขที่</th>
-                        <th>วันที่</th>
-                        <th>วิธี</th>
-                        <th>จากบัญชี</th>
-                        <th class="text-end">จำนวน</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for s in settlements %}
-                    <tr>
-                        <td>{{ s.pay_no }}</td>
-                        <td>{{ s.pdate|date:'d/m/Y' }}</td>
-                        <td>{{ s.method }}</td>
-                        <td>{{ s.source_account.code }}</td>
-                        <td class="text-end">{{ s.amount|currency }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% endif %}
-
-        <div class="row mt-4">
-            <div class="col-4"><div class="sign-box">ผู้ขอเบิก<br>{{ voucher.requester_name|default:'&nbsp;' }}</div></div>
-            <div class="col-4"><div class="sign-box">ผู้อนุมัติ<br>{{ voucher.approved_by_name|default:'&nbsp;' }}</div></div>
-            <div class="col-4"><div class="sign-box">ผู้จ่าย<br>&nbsp;</div></div>
-        </div>
-        <div class="small text-muted mt-3">เอกสารนี้เป็นใบสำคัญจ่าย — ลงบัญชีทุกครั้งที่มีการจ่ายจากบัญชีที่ระบุ</div>
-    </div>
+    {% include 'accounting/_payment_voucher_print_copy.html' with copy_kind='original' page_break=True %}
+    {% include 'accounting/_payment_voucher_print_copy.html' with copy_kind='copy' page_break=False %}
 </div>
 </body>
 </html>

@@ -10,6 +10,7 @@ DOC_TYPES = {
     'receipt': {'title_th': 'ใบเสร็จรับเงิน', 'title_en': 'Receipt'},
     'combined_receipt': {'title_th': 'ใบเสร็จรับเงินรวม', 'title_en': 'Combined Receipt'},
     'receipt_voucher': {'title_th': 'ใบสำคัญรับเงิน', 'title_en': 'Receipt Voucher'},
+    'payment_voucher': {'title_th': 'ใบสำคัญจ่าย', 'title_en': 'Payment Voucher'},
 }
 
 LABELS = {

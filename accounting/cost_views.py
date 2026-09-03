@@ -21,7 +21,7 @@ from .cost_accounting import (
     record_job_cost,
     record_job_overhead_from_pool,
     record_labor_job_cost,
-    record_purchase_job_costs,
+    sync_purchase_job_costs,
     run_overhead_allocation,
     seed_default_overhead_pool,
     get_job_overhead_allocation_line,
@@ -262,17 +262,12 @@ def job_order_detail_view(request, job_id):
                 messages.success(request, f'เชื่อมใบกำกับขาย {invoice.inv_no} แล้ว')
         elif action == 'link_purchase':
             purchase = get_object_or_404(Purchase, pk=request.POST.get('purchase_id'), tenant=tenant)
-            if purchase.job_order_id:
+            if purchase.job_order_id and purchase.job_order_id != job.id:
                 messages.error(request, f'ใบสั่งซื้อ {purchase.pur_no} เชื่อมกับงานอื่นอยู่แล้ว')
             else:
                 purchase.job_order = job
                 purchase.save(update_fields=['job_order'])
-                if not job.costs.filter(ref_type='purchase', ref_id=purchase.pur_no).exists():
-                    product_subtotal, service_subtotal = _purchase_amounts_for_job(purchase)
-                    record_purchase_job_costs(
-                        tenant, purchase, job,
-                        product_subtotal, service_subtotal, purchase.pdate,
-                    )
+                sync_purchase_job_costs(tenant, purchase)
                 messages.success(request, f'เชื่อมใบสั่งซื้อ {purchase.pur_no} แล้ว')
         elif action == 'delete_cost':
             try:

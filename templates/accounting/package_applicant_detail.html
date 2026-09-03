@@ -60,7 +60,14 @@
                         <code>{% firstof applicant.login_username applicant.user.username "-" %}</code>
                     </div>
                     <div class="mb-2"><span class="text-muted">รหัสผ่าน:</span>
-                        <span class="text-muted">ไม่แสดง (ตั้งใหม่ด้านล่างได้)</span>
+                        {% if applicant.login_password %}
+                        <div class="input-group input-group-sm mt-1" style="max-width:22rem;">
+                            <input type="password" class="form-control font-monospace" id="detailPassword" value="{{ applicant.login_password }}" readonly autocomplete="off">
+                            <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="detailPassword">แสดง</button>
+                        </div>
+                        {% else %}
+                        <span class="text-muted">ยังไม่มีบันทึก (ตั้งใหม่ด้านล่างได้)</span>
+                        {% endif %}
                     </div>
                     <form method="post" class="mb-3">
                         {% csrf_token %}
@@ -78,7 +85,20 @@
                     </div>
                     <hr>
                     <div class="mb-2"><span class="text-muted">แพ็กเกจ:</span> {{ applicant.package_name|default:"-" }} ({{ applicant.package_code|default:"-" }})</div>
-                    <div class="mb-2"><span class="text-muted">วันหมดอายุ:</span> {% if applicant.expiry_date %}{{ applicant.expiry_date|date:"d/m/Y" }}{% else %}-{% endif %}</div>
+                    <div class="mb-2"><span class="text-muted">วันหมดอายุ:</span>
+                        {% if applicant.expiry_date %}{{ applicant.expiry_date|date:"d/m/Y" }}{% else %}-{% endif %}
+                    </div>
+                    <form method="post" class="mb-3">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="set_expiry">
+                        <label class="form-label small text-muted mb-1">ปรับวันหมดอายุ (วันสุดท้ายที่ใช้ได้)</label>
+                        <div class="input-group input-group-sm">
+                            <input type="date" name="expiry_date" class="form-control"
+                                   value="{% if applicant.expiry_date %}{{ applicant.expiry_date|date:'Y-m-d' }}{% endif %}"
+                                   required>
+                            <button type="submit" class="btn btn-outline-secondary">บันทึกวันหมดอายุ</button>
+                        </div>
+                    </form>
                     <div class="mb-2"><span class="text-muted">เหลือ:</span>
                         {% if days_left is None %}-{% elif days_left < 0 %}<span class="text-danger">หมดอายุแล้ว</span>{% elif days_left <= 60 %}<strong class="text-danger">{{ days_left }} วัน</strong>{% else %}{{ days_left }} วัน{% endif %}
                     </div>
@@ -126,6 +146,17 @@
         </div>
     </div>
 </div>
+<script>
+document.querySelectorAll('.pw-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        const input = document.getElementById(btn.getAttribute('data-target'));
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'ซ่อน' : 'แสดง';
+    });
+});
+</script>
 {% include 'accounting/partials/idle_session.html' %}
 </body>
 </html>

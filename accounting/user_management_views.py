@@ -120,6 +120,7 @@ def user_management_view(request):
                     user=user,
                     tenant=tenant,
                     role=role,
+                    login_password=(password or '')[:128],
                 )
                 if role != 'tenant_admin':
                     has_perm_input = any(
@@ -182,9 +183,9 @@ def user_management_view(request):
                     messages.error(request, ' '.join(exc.messages))
                     return tenant_redirect(request, 'accounting:user_management')
                 user.set_password(new_password)
-                # Do not store plaintext copies of passwords.
-                if profile.login_password:
-                    profile.login_password = ''
+                profile.login_password = new_password[:128]
+                from .models import PackageApplicant
+                PackageApplicant.objects.filter(user=user).update(login_password=new_password[:128])
             user.save()
 
             profile.role = role

@@ -310,6 +310,39 @@ def record_purchase_job_costs(tenant, purchase, job_order, product_subtotal, ser
         )
 
 
+def clear_purchase_job_costs(tenant, purchase):
+    """Remove JobCost rows tied to a purchase document."""
+    if not purchase or not purchase.pur_no:
+        return 0
+    deleted, _ = JobCost.objects.filter(
+        tenant=tenant,
+        ref_type='purchase',
+        ref_id=purchase.pur_no,
+    ).delete()
+    return deleted
+
+
+def sync_purchase_job_costs(tenant, purchase):
+    """Keep JobCost rows aligned with Purchase.job_order (idempotent)."""
+    clear_purchase_job_costs(tenant, purchase)
+    if not purchase or not purchase.job_order_id:
+        return
+    if getattr(purchase, 'status', '') == 'voided':
+        return
+    job_order = purchase.job_order
+    if not job_order:
+        job_order = JobOrder.objects.filter(pk=purchase.job_order_id, tenant=tenant).first()
+    if not job_order:
+        return
+    from .views import _purchase_amounts
+    product_subtotal, service_subtotal = _purchase_amounts(purchase)
+    cdate = purchase.pdate
+    record_purchase_job_costs(
+        tenant, purchase, job_order,
+        product_subtotal, service_subtotal, cdate,
+    )
+
+
 def payment_voucher_job_cost_amount(voucher):
     """ยอดต้นทุนเข้างานจากใบสำคัญจ่าย (ใช้มูลค่าก่อน VAT ถ้ามี)"""
     from decimal import Decimal
