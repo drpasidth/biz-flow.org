@@ -319,6 +319,10 @@ def _draw_vat_sales_row(c, row, y, fn, layout):
     c.setFont(fn, 7)
     c.drawString(table['date_x'], y, row['date'].strftime('%d/%m/%Y'))
     c.drawString(table['doc_no_x'], y, _clip_text(row['doc_no'], 14))
+    gl_no = (row.get('gl_entry_no') or '').strip()
+    if gl_no and gl_no != (row.get('doc_no') or ''):
+        c.setFont(fn, 6)
+        c.drawString(table['doc_no_x'], y - 8, _clip_text(gl_no, 16))
     c.drawString(table['party_x'], y, _clip_text(row['party_name'], table['party_max']))
     if row['tax_id']:
         _draw_boxed_digits(
@@ -338,6 +342,10 @@ def _draw_vat_purchase_row(c, row, y, index, fn, layout):
     c.drawCentredString(table['month_x'], y, row['date'].strftime('%m'))
     c.drawCentredString(table['year_x'], y, row['date'].strftime('%Y'))
     c.drawString(table['doc_no_x'], y, _clip_text(row['doc_no'], 10))
+    gl_no = (row.get('gl_entry_no') or '').strip()
+    if gl_no and gl_no != (row.get('doc_no') or ''):
+        c.setFont(fn, 6)
+        c.drawString(table['doc_no_x'], y - 8, _clip_text(gl_no, 14))
     c.drawString(table['party_x'], y, _clip_text(row['party_name'], table['party_max']))
     if row['tax_id']:
         _draw_boxed_digits(
@@ -481,6 +489,7 @@ def export_vat_report_pdf(report, company_setting, report_type):
     table_data = [[
         Paragraph('วันที่', styles[0]),
         Paragraph('เลขที่เอกสาร', styles[0]),
+        Paragraph('เลขที่บันทึกบัญชี', styles[0]),
         Paragraph('ชื่อคู่ค้า', styles[0]),
         Paragraph('เลขผู้เสียภาษี', styles[0]),
         Paragraph('ยอดก่อนภาษี', styles[0]),
@@ -490,18 +499,19 @@ def export_vat_report_pdf(report, company_setting, report_type):
         table_data.append([
             Paragraph(row['date'].strftime('%d/%m/%Y'), styles[2]),
             Paragraph(_clip_text(row['doc_no'], 18), styles[2]),
-            Paragraph(_clip_text(row['party_name'], 28), styles[2]),
+            Paragraph(_clip_text(row.get('gl_entry_no') or '—', 16), styles[2]),
+            Paragraph(_clip_text(row['party_name'], 24), styles[2]),
             Paragraph(_clip_text(row['tax_id'], 13), styles[2]),
             Paragraph(_fmt_decimal(row['taxable_amount']), styles[3]),
             Paragraph(_fmt_decimal(row['vat']), styles[3]),
         ])
     table_data.append([
-        '', '', '', Paragraph('รวม', styles[0]),
+        '', '', '', '', Paragraph('รวม', styles[0]),
         Paragraph(_fmt_decimal(total_taxable), styles[3]),
         Paragraph(_fmt_decimal(total_vat), styles[3]),
     ])
 
-    table = Table(table_data, colWidths=[55, 70, 150, 80, 70, 55], repeatRows=1)
+    table = Table(table_data, colWidths=[48, 62, 58, 120, 72, 62, 48], repeatRows=1)
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17385D')),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -742,8 +752,9 @@ def export_balance_sheet_excel(assets, liabilities, equity, net_profit, total_as
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Balance Sheet'
-    title = 'งบดุล'
-    if compare_enabled and compare_fy:
+    title = report.get('statement_title') or 'งบดุล'
+    hide_current_earnings = bool(report.get('proforma_closed'))
+    if compare_enabled and compare_fy and not hide_current_earnings:
         title += f' (เปรียบเทียบ {compare_fy.year_label})'
     if compare_enabled:
         ws.append([title, '', '', '', ''])
@@ -786,10 +797,20 @@ def export_balance_sheet_excel(assets, liabilities, equity, net_profit, total_as
                     item.get('balance'), item.get('prior_balance'),
                     item.get('yoy_change'), item.get('yoy_pct'),
                 )
-        yoy_np = report.get('yoy_net_profit') or {}
-        append_line('กำไรสุทธิ', net_profit, yoy_np.get('prior'), yoy_np.get('change'), yoy_np.get('pct'))
+        if not hide_current_earnings:
+            yoy_np = report.get('yoy_net_profit') or {}
+            append_line('กำไรสุทธิ', net_profit, yoy_np.get('prior'), yoy_np.get('change'), yoy_np.get('pct'))
         yoy_e = report.get('yoy_total_equity') or {}
         append_line('รวมส่วนของผู้ถือหุ้น', total_equity, yoy_e.get('prior'), yoy_e.get('change'), yoy_e.get('pct'))
+        financing_total = (total_liabilities or 0) + (total_equity or 0)
+        prior_financing = report.get('prior_bs_financing_total') or 0
+        append_line(
+            'รวมหนี้สินและส่วนของผู้ถือหุ้น',
+            financing_total,
+            prior_financing,
+            financing_total - prior_financing,
+            None,
+        )
         for col in ws.columns:
             ws.column_dimensions[col[0].column_letter].width = 28
         for row in ws.iter_rows(min_row=4, max_col=5):
@@ -814,14 +835,99 @@ def export_balance_sheet_excel(assets, liabilities, equity, net_profit, total_as
         for item in equity:
             if item['balance']:
                 ws.append([f"{item['code']} — {item['name']}", float(item['balance'])])
-        ws.append(['กำไรสุทธิ', float(net_profit)])
+        if not hide_current_earnings:
+            ws.append(['กำไรสุทธิ', float(net_profit)])
         ws.append(['รวมส่วนของผู้ถือหุ้น', float(total_equity)])
+        ws.append(['รวมหนี้สินและส่วนของผู้ถือหุ้น', float((total_liabilities or 0) + (total_equity or 0))])
         for col in ws.columns:
             ws.column_dimensions[col[0].column_letter].width = 36
         for row in ws.iter_rows(min_row=1, max_col=2):
             for cell in row:
                 if isinstance(cell.value, (int, float)):
                     cell.number_format = '#,##0.00'
+    wb.save(buf)
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def export_proforma_balance_sheet_excel(report):
+    import openpyxl
+    report = report or {}
+    buf = io.BytesIO()
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'งบดุลประมาณการ'
+    title = report.get('statement_title') or 'งบดุลประมาณการ (เสมือนปิดงบ — ไม่บันทึกรายการบัญชี)'
+    ws.append([title, '', '', '', ''])
+    ws.append([f'ณ วันที่ {date.today().strftime("%d/%m/%Y")}', '', '', '', ''])
+    ws.append(['จำนวนเงินคงเหลือ = ยอดยกมา + ยอดงวดนี้ · กำไรสุทธิโอนเข้ากำไรสะสมในคอลัมน์ยอดงวดนี้แล้ว', '', '', '', ''])
+    ws.append([])
+    ws.append(['รหัส', 'รายการ', 'ยอดยกมา', 'ยอดงวดนี้', 'จำนวนเงินคงเหลือ'])
+
+    def append_item(item):
+        ws.append([
+            item.get('code') or '',
+            item.get('name') or '',
+            float(item.get('opening_balance') or 0),
+            float(item.get('period_movement') or 0),
+            float(item.get('remaining') or item.get('balance') or 0),
+        ])
+
+    def append_total(label, opening, period, remaining):
+        ws.append([
+            '',
+            label,
+            float(opening or 0),
+            float(period or 0),
+            float(remaining or 0),
+        ])
+
+    ws.append(['', 'สินทรัพย์', '', '', ''])
+    for item in report.get('proforma_assets') or []:
+        append_item(item)
+    append_total(
+        'รวมสินทรัพย์',
+        report.get('proforma_total_assets_opening'),
+        report.get('proforma_total_assets_period'),
+        report.get('proforma_total_assets'),
+    )
+    ws.append(['', 'หนี้สิน', '', '', ''])
+    for item in report.get('proforma_liabilities') or []:
+        append_item(item)
+    append_total(
+        'รวมหนี้สิน',
+        report.get('proforma_total_liabilities_opening'),
+        report.get('proforma_total_liabilities_period'),
+        report.get('proforma_total_liabilities'),
+    )
+    ws.append(['', 'ส่วนของผู้ถือหุ้น (เสมือนปิดงบ)', '', '', ''])
+    for item in report.get('proforma_equity') or []:
+        append_item(item)
+    append_total(
+        'รวมส่วนของผู้ถือหุ้น',
+        report.get('proforma_total_equity_opening'),
+        report.get('proforma_total_equity_period'),
+        report.get('proforma_total_equity'),
+    )
+    append_total(
+        'รวมหนี้สินและส่วนของผู้ถือหุ้น',
+        report.get('proforma_financing_opening'),
+        report.get('proforma_financing_period'),
+        report.get('proforma_financing_total'),
+    )
+    append_total(
+        'ผลต่าง (สินทรัพย์ − หนี้สินและทุน)',
+        report.get('proforma_difference_opening'),
+        report.get('proforma_difference_period'),
+        report.get('proforma_difference'),
+    )
+    widths = {'A': 14, 'B': 48, 'C': 18, 'D': 18, 'E': 22}
+    for col, width in widths.items():
+        ws.column_dimensions[col].width = width
+    for row in ws.iter_rows(min_row=5, max_col=5):
+        for cell in row[2:]:
+            if isinstance(cell.value, (int, float)):
+                cell.number_format = '#,##0.00'
     wb.save(buf)
     buf.seek(0)
     return buf.getvalue()
@@ -882,11 +988,12 @@ def export_monthly_vat_excel(report):
     def append_section(title, rows):
         ws.append([title])
         header_row = ws.max_row + 1
-        ws.append(['วันที่', 'เลขที่เอกสาร', 'ชื่อคู่ค้า', 'เลขประจำตัวผู้เสียภาษี', 'สาขา', 'ยอดก่อนภาษี', 'VAT', 'ยอดรวม', 'สถานะ'])
+        ws.append(['วันที่', 'เลขที่เอกสาร', 'เลขที่บันทึกบัญชี', 'ชื่อคู่ค้า', 'เลขประจำตัวผู้เสียภาษี', 'สาขา', 'ยอดก่อนภาษี', 'VAT', 'ยอดรวม', 'สถานะ'])
         for row in rows:
             ws.append([
                 row['date'].strftime('%d/%m/%Y'),
                 row['doc_no'],
+                row.get('gl_entry_no') or '',
                 row['party_name'],
                 row['tax_id'],
                 row.get('branch_code') or '00000',

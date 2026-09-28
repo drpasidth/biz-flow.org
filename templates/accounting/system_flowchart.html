@@ -1,0 +1,69 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h4 mb-0">ภาพการทำงานรวมของระบบ</h1>
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">พิมพ์ผัง</button>
+</div>
+<p class="text-muted">ผังนี้ตรงกับเมนูในโปรแกรม: รายงานภาษีขาย รายงานภาษีซื้อ รายงานสินค้าและวัตถุดิบ และบัญชีแยกประเภท</p>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card h-100 border-primary">
+            <div class="card-header bg-primary text-white">รายงานภาษีขาย</div>
+            <div class="card-body small">
+                <div class="mb-2">ขาย / ใบกำกับภาษี</div>
+                <div class="mb-2">↓ คิดภาษีขายพร้อมรายการขาย</div>
+                {% if virtual_on %}
+                <div class="mb-2">↓ สมุดรายวันเสมือน (เปิดอยู่ในตั้งค่า)</div>
+                <div class="mb-2">↓ Post เข้าบัญชีแยกประเภท</div>
+                {% else %}
+                <div class="mb-2">↓ ลงบัญชีแยกประเภททันที (สมุดเสมือนปิดอยู่)</div>
+                {% endif %}
+                <div class="mb-2">↓ ล็อกเอกสาร แก้ได้ด้วยใบลดหนี้ / ใบเพิ่มหนี้</div>
+                <a href="{% tenant_url 'accounting:tax_reports' %}">เปิดรายงานภาษีขาย</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-success">
+            <div class="card-header bg-success text-white">รายงานภาษีซื้อ</div>
+            <div class="card-body small">
+                <div class="mb-2">ซื้อ / ใบกำกับภาษีซื้อ</div>
+                <div class="mb-2">↓ ภาษีซื้อลงคู่กับรายการซื้อ</div>
+                {% if virtual_on %}
+                <div class="mb-2">↓ สมุดรายวันเสมือน แล้ว Post</div>
+                {% else %}
+                <div class="mb-2">↓ ลงบัญชีแยกประเภททันที</div>
+                {% endif %}
+                <div>หลัง Post ห้ามแก้ใบซื้อตรง ๆ ให้ใช้รายการปรับปรุง</div>
+                <a href="{% tenant_url 'accounting:tax_reports' %}">เปิดรายงานภาษีซื้อ</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 border-warning">
+            <div class="card-header bg-warning">รายงานสินค้าและวัตถุดิบ</div>
+            <div class="card-body small">
+                <div class="mb-2">รับสินค้า / จ่ายสินค้า / ปรับปรุงสต็อก</div>
+                <div class="mb-2">↓ ยอดยกมา รับเข้า จ่ายออก คงเหลือ</div>
+                <div class="mb-2">ตามมาตรา 87 และประกาศฉบับที่ 89</div>
+                <a href="{% tenant_url 'accounting:inventory_reports' %}?tab=goods">เปิดรายงานสินค้าและวัตถุดิบ</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-3">
+    <div class="card-body small">
+        <div class="fw-semibold mb-2">ทางเดินหลังลงบัญชีแยกประเภท</div>
+        <div>เอกสารที่ Post แล้ว → พิมพ์ต้นฉบับได้ครั้งเดียว ครั้งต่อไปเป็นสำเนา → การแก้ไขถูกบันทึกใน Audit Trail (ผู้ทำ วันเวลา เลขเอกสาร จำนวนรายการ จำนวนเงิน) → พิมพ์ตรวจจากสมุดรายวันและงบทดลองได้</div>
+        <div class="mt-2">
+            <a href="{% tenant_url 'accounting:audit_trail' %}">Audit Trail</a>
+            · <a href="{% tenant_url 'accounting:journals' %}">สมุดรายวัน</a>
+            · <a href="{% tenant_url 'accounting:credit_debit_notes' %}">ใบลดหนี้ / ใบเพิ่มหนี้</a>
+            {% if virtual_on %}· <a href="{% tenant_url 'accounting:virtual_journals' %}">สมุดรายวันเสมือน</a>{% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

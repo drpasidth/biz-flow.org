@@ -178,17 +178,26 @@
                 </div>
             </div>
 
+            {% if pending_sales_rows or pending_purchase_rows %}
+            <div class="alert alert-warning">
+                มีรายการที่ยังอยู่สมุดรายวันเสมือน {{ pending_sales_rows|length }} รายการขาย
+                และ {{ pending_purchase_rows|length }} รายการซื้อ
+                ยังไม่นับในรายงานภาษีที่ใช้ยื่นจนกว่าจะ Post เข้าบัญชีแยกประเภท
+            </div>
+            {% endif %}
+
             <div class="table-responsive mb-4">
                 <table class="table table-striped table-sm align-middle">
                     <thead>
-                        <tr><th colspan="9">ภาษีขาย</th></tr>
-                        <tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>ลูกค้า</th><th>เลขผู้เสียภาษี</th><th>สาขา</th><th class="text-end">มูลค่าสินค้าหรือบริการ</th><th class="text-end">ภาษีขาย</th><th class="text-end">จำนวนเงินรวม</th><th>สถานะ</th></tr>
+                        <tr><th colspan="10">ภาษีขาย</th></tr>
+                        <tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>เลขที่บันทึกบัญชี</th><th>ลูกค้า</th><th>เลขผู้เสียภาษี</th><th>สาขา</th><th class="text-end">มูลค่าสินค้าหรือบริการ</th><th class="text-end">ภาษีขาย</th><th class="text-end">จำนวนเงินรวม</th><th>สถานะ</th></tr>
                     </thead>
                     <tbody>
                         {% for row in sales_vat_rows %}
                         <tr>
                             <td>{{ row.date|date:"d/m/Y" }}</td>
                             <td>{{ row.doc_no }}</td>
+                            <td>{{ row.gl_entry_no|default:"—" }}</td>
                             <td>{{ row.party_name }}</td>
                             <td>{{ row.tax_id|default:"-" }}</td>
                             <td>{{ row.branch_code|default:"00000" }}</td>
@@ -198,7 +207,7 @@
                             <td>{{ row.status }}</td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="9" class="text-center text-muted">ไม่พบรายการภาษีขายในเดือนนี้</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted">ไม่พบรายการภาษีขายในเดือนนี้</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -207,14 +216,15 @@
             <div class="table-responsive">
                 <table class="table table-striped table-sm align-middle">
                     <thead>
-                        <tr><th colspan="9">ภาษีซื้อ</th></tr>
-                        <tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>ผู้จำหน่าย</th><th>เลขผู้เสียภาษี</th><th>สาขา</th><th class="text-end">มูลค่าสินค้าหรือบริการ</th><th class="text-end">ภาษีซื้อ</th><th class="text-end">จำนวนเงินรวม</th><th>สถานะ</th></tr>
+                        <tr><th colspan="10">ภาษีซื้อ</th></tr>
+                        <tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>เลขที่บันทึกบัญชี</th><th>ผู้จำหน่าย</th><th>เลขผู้เสียภาษี</th><th>สาขา</th><th class="text-end">มูลค่าสินค้าหรือบริการ</th><th class="text-end">ภาษีซื้อ</th><th class="text-end">จำนวนเงินรวม</th><th>สถานะ</th></tr>
                     </thead>
                     <tbody>
                         {% for row in purchase_vat_rows %}
                         <tr>
                             <td>{{ row.date|date:"d/m/Y" }}</td>
                             <td>{{ row.doc_no }}</td>
+                            <td>{{ row.gl_entry_no|default:"—" }}</td>
                             <td>{{ row.party_name }}</td>
                             <td>{{ row.tax_id|default:"-" }}</td>
                             <td>{{ row.branch_code|default:"00000" }}</td>
@@ -224,7 +234,7 @@
                             <td>{{ row.status }}</td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="9" class="text-center text-muted">ไม่พบรายการภาษีซื้อในเดือนนี้</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted">ไม่พบรายการภาษีซื้อในเดือนนี้</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

@@ -108,6 +108,9 @@
         <button class="nav-link" id="balance-sheet-tab" data-bs-toggle="tab" data-bs-target="#balance-sheet-pane" type="button" role="tab" aria-controls="balance-sheet-pane" aria-selected="false">งบดุล</button>
     </li>
     <li class="nav-item" role="presentation">
+        <button class="nav-link" id="proforma-balance-sheet-tab" data-bs-toggle="tab" data-bs-target="#proforma-balance-sheet-pane" type="button" role="tab" aria-controls="proforma-balance-sheet-pane" aria-selected="false">งบดุลประมาณการ</button>
+    </li>
+    <li class="nav-item" role="presentation">
         <button class="nav-link" id="cash-flow-tab" data-bs-toggle="tab" data-bs-target="#cash-flow-pane" type="button" role="tab" aria-controls="cash-flow-pane" aria-selected="false">งบกระแสเงินสด</button>
     </li>
 </ul>
@@ -157,6 +160,7 @@
                 </table>
                 <p class="small text-muted mb-0 mt-2">
                     ยอดยกมาต้นงวด = ยอดที่ตั้งในผังบัญชี · เดบิต/เครดิต = เคลื่อนไหวในปีงบประมาณที่เลือก · ยอดยกมางวดนี้ = ยอดยกมาต้นงวด + เคลื่อนไหวงวด
+                · คอลัมน์เดบิตเท่ากับเครดิตแปลว่ารายการระหว่างปีครบคู่ — ไม่ได้รับประกันว่าสินทรัพย์เท่ากับหนี้สิน+ทุน เพราะงบดุลยังรวมยอดยกมาด้วย
                 </p>
             </div>
         </div>
@@ -371,6 +375,25 @@
                 <h3 class="mb-0">งบดุล{% if compare_enabled %} <span class="badge text-bg-primary">เปรียบเทียบ DBD</span>{% endif %}</h3>
                 <a class="btn btn-outline-dark btn-sm" href="{% tenant_url 'accounting:export_balance_sheet_excel' %}">Export Excel</a>
             </div>
+            <p class="small text-muted mb-3">
+                ยอดแต่ละบัญชี = ยอดยกมาต้นงวด + เคลื่อนไหวในปีงบประมาณที่เลือก
+                · รวมส่วนของผู้ถือหุ้นรวมกำไรสุทธิงวดปัจจุบันที่ยังไม่ปิดบัญชี
+                · งบทดลองที่เดบิต = เครดิต คือรายการระหว่างปีครบคู่ ไม่รวมยอดยกมา
+                · ดูตัวเลขเสมือนปิดงบในแท็บ <strong>งบดุลประมาณการ</strong> (คำนวณอย่างเดียว ไม่บันทึกบัญชี)
+            </p>
+            {% if bs_is_balanced %}
+            <div class="alert alert-success py-2 small">สินทรัพย์เท่ากับหนี้สิน + ส่วนของผู้ถือหุ้น (ผลต่าง 0.00)</div>
+            {% else %}
+            <div class="alert alert-warning py-2 small mb-2">
+                สินทรัพย์ยังไม่เท่ากับหนี้สิน + ส่วนของผู้ถือหุ้น — ผลต่างงบดุล {{ bs_difference|signed_currency }}
+            </div>
+            <div class="alert alert-light border py-2 small">
+                สาเหตุที่พบบ่อย: ยอดยกมาของงบดุลยังไม่สมดุล
+                (สินทรัพย์ยกมา {{ bs_opening_assets|currency }} − หนี้สินยกมา {{ bs_opening_liabilities|currency }} − ทุนยกมา {{ bs_opening_equity|currency }}
+                = ผลต่างยอดยกมา {{ bs_opening_difference|signed_currency }})
+                · ตรวจที่ผังบัญชี → ยอดยกมา ให้สินทรัพย์ยกมาเท่ากับหนี้สินยกมา + ทุนยกมา
+            </div>
+            {% endif %}
             {% if compare_enabled %}
             <div class="table-responsive mb-3">
                 <table class="table table-sm align-middle">
@@ -405,6 +428,13 @@
                             <td class="text-end {% if yoy_total_equity.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_total_equity.change|signed_currency }}</td>
                             <td class="text-end">{{ yoy_total_equity.pct|yoy_pct }}</td>
                         </tr>
+                        <tr>
+                            <td>รวมหนี้สินและส่วนของผู้ถือหุ้น</td>
+                            <td class="text-end">{{ bs_financing_total|currency }}</td>
+                            <td class="text-end">{{ prior_bs_financing_total|currency }}</td>
+                            <td class="text-end">{{ bs_difference|signed_currency }}</td>
+                            <td></td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -431,13 +461,22 @@
                         </tr>
                         {% endfor %}
                     </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="2" class="text-end">รวมสินทรัพย์</th>
+                            <th class="text-end">{{ total_assets|currency }}</th>
+                            <th class="text-end">{{ prior_total_assets|currency }}</th>
+                            <th class="text-end {% if yoy_total_assets.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_total_assets.change|signed_currency }}</th>
+                            <th class="text-end">{{ yoy_total_assets.pct|yoy_pct }}</th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
             <div class="table-responsive">
                 <table class="table table-striped table-sm align-middle">
                     <thead>
                         <tr>
-                            <th colspan="2">หนี้สินและทุน</th>
+                            <th colspan="2">หนี้สินและส่วนของผู้ถือหุ้น</th>
                             <th class="text-end">{{ current_fy.year_label|default:"ปีปัจจุบัน" }}</th>
                             <th class="text-end">{{ compare_fy.year_label }}</th>
                             <th class="text-end">เพิ่มขึ้น(ลดลง)</th>
@@ -445,6 +484,7 @@
                         </tr>
                     </thead>
                     <tbody>
+                        <tr class="table-light"><td colspan="6"><strong>หนี้สิน</strong></td></tr>
                         {% for item in liabilities %}
                         <tr>
                             <td>{{ item.code }}</td>
@@ -455,6 +495,14 @@
                             <td class="text-end">{{ item.yoy_pct|yoy_pct }}</td>
                         </tr>
                         {% endfor %}
+                        <tr>
+                            <td colspan="2" class="text-end"><strong>รวมหนี้สิน</strong></td>
+                            <td class="text-end"><strong>{{ total_liabilities|currency }}</strong></td>
+                            <td class="text-end"><strong>{{ prior_total_liabilities|currency }}</strong></td>
+                            <td class="text-end {% if yoy_total_liabilities.change >= 0 %}text-success{% else %}text-danger{% endif %}"><strong>{{ yoy_total_liabilities.change|signed_currency }}</strong></td>
+                            <td class="text-end"><strong>{{ yoy_total_liabilities.pct|yoy_pct }}</strong></td>
+                        </tr>
+                        <tr class="table-light"><td colspan="6"><strong>ส่วนของผู้ถือหุ้น</strong></td></tr>
                         {% for item in equity %}
                         <tr>
                             <td>{{ item.code }}</td>
@@ -472,7 +520,23 @@
                             <td class="text-end {% if yoy_net_profit.change >= 0 %}text-success{% else %}text-danger{% endif %}">{{ yoy_net_profit.change|signed_currency }}</td>
                             <td class="text-end">{{ yoy_net_profit.pct|yoy_pct }}</td>
                         </tr>
+                        <tr>
+                            <td colspan="2" class="text-end"><strong>รวมส่วนของผู้ถือหุ้น</strong></td>
+                            <td class="text-end"><strong>{{ total_equity|currency }}</strong></td>
+                            <td class="text-end"><strong>{{ prior_total_equity|currency }}</strong></td>
+                            <td class="text-end {% if yoy_total_equity.change >= 0 %}text-success{% else %}text-danger{% endif %}"><strong>{{ yoy_total_equity.change|signed_currency }}</strong></td>
+                            <td class="text-end"><strong>{{ yoy_total_equity.pct|yoy_pct }}</strong></td>
+                        </tr>
                     </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="2" class="text-end">รวมหนี้สินและส่วนของผู้ถือหุ้น</th>
+                            <th class="text-end">{{ bs_financing_total|currency }}</th>
+                            <th class="text-end">{{ prior_bs_financing_total|currency }}</th>
+                            <th></th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
             {% else %}
@@ -484,6 +548,15 @@
                             <tr><td>รวมสินทรัพย์</td><td class="text-end">{{ total_assets|currency }}</td></tr>
                             <tr><td>รวมหนี้สิน</td><td class="text-end">{{ total_liabilities|currency }}</td></tr>
                             <tr><td>รวมส่วนของผู้ถือหุ้น</td><td class="text-end">{{ total_equity|currency }}</td></tr>
+                            <tr><td>รวมหนี้สินและส่วนของผู้ถือหุ้น</td><td class="text-end">{{ bs_financing_total|currency }}</td></tr>
+                            <tr class="{% if bs_is_balanced %}table-success{% else %}table-warning{% endif %}">
+                                <td>ผลต่าง (สินทรัพย์ − หนี้สินและทุน)</td>
+                                <td class="text-end">{{ bs_difference|signed_currency }}</td>
+                            </tr>
+                            <tr>
+                                <td class="text-muted">ผลต่างยอดยกมา (สินทรัพย์ − หนี้สิน − ทุน)</td>
+                                <td class="text-end text-muted">{{ bs_opening_difference|signed_currency }}</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -496,25 +569,232 @@
                                 <tr><td>{{ item.code }}</td><td>{{ item.name }}</td><td class="text-end">{{ item.balance|currency }}</td></tr>
                                 {% endfor %}
                             </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th colspan="2" class="text-end">รวมสินทรัพย์</th>
+                                    <th class="text-end">{{ total_assets|currency }}</th>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-striped table-sm align-middle">
-                            <thead><tr><th colspan="2">หนี้สินและทุน</th><th class="text-end">จำนวน</th></tr></thead>
+                            <thead><tr><th colspan="2">หนี้สินและส่วนของผู้ถือหุ้น</th><th class="text-end">จำนวน</th></tr></thead>
                             <tbody>
+                                <tr class="table-light"><td colspan="3"><strong>หนี้สิน</strong></td></tr>
                                 {% for item in liabilities %}
                                 <tr><td>{{ item.code }}</td><td>{{ item.name }}</td><td class="text-end">{{ item.balance|currency }}</td></tr>
                                 {% endfor %}
+                                <tr>
+                                    <td colspan="2" class="text-end"><strong>รวมหนี้สิน</strong></td>
+                                    <td class="text-end"><strong>{{ total_liabilities|currency }}</strong></td>
+                                </tr>
+                                <tr class="table-light"><td colspan="3"><strong>ส่วนของผู้ถือหุ้น</strong></td></tr>
                                 {% for item in equity %}
                                 <tr><td>{{ item.code }}</td><td>{{ item.name }}</td><td class="text-end">{{ item.balance|currency }}</td></tr>
                                 {% endfor %}
                                 <tr><td colspan="2">กำไรสุทธิงวดปัจจุบัน</td><td class="text-end">{{ net_profit|currency }}</td></tr>
+                                <tr>
+                                    <td colspan="2" class="text-end"><strong>รวมส่วนของผู้ถือหุ้น</strong></td>
+                                    <td class="text-end"><strong>{{ total_equity|currency }}</strong></td>
+                                </tr>
                             </tbody>
+                            <tfoot>
+                                <tr>
+                                    <th colspan="2" class="text-end">รวมหนี้สินและส่วนของผู้ถือหุ้น</th>
+                                    <th class="text-end">{{ bs_financing_total|currency }}</th>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                 </div>
             </div>
             {% endif %}
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="proforma-balance-sheet-pane" role="tabpanel" aria-labelledby="proforma-balance-sheet-tab" tabindex="0">
+        <div class="panel p-3">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h3 class="mb-0">งบดุลประมาณการ</h3>
+                <a class="btn btn-outline-dark btn-sm" href="{% tenant_url 'accounting:export_proforma_balance_sheet_excel' %}">Export Excel</a>
+            </div>
+            <div class="alert alert-info py-2 small mb-3">
+                คำนวณเสมือนว่าได้ปิดบัญชีสิ้นปีแล้ว โดยโอนกำไร(ขาดทุน)สุทธิเข้า{{ proforma_retained_name|default:"กำไรสะสม" }}{% if proforma_retained_code %} ({{ proforma_retained_code }}){% endif %}
+                — <strong>ไม่บันทึกสมุดรายวัน ไม่แก้ยอดยกมา และไม่มีผลต่อรายการบัญชีใด ๆ</strong>
+            </div>
+            <p class="small text-muted mb-3">
+                ยอดยกมา = ยอดต้นปีงบประมาณ · ยอดงวดนี้ = เคลื่อนไหวในปีที่เลือก
+                · จำนวนเงินคงเหลือ = ยอดยกมา + ยอดงวดนี้
+                · กำไร(ขาดทุน)สุทธิถูกโอนเข้า{{ proforma_retained_name|default:"กำไรสะสม" }} ในคอลัมน์ยอดงวดนี้แล้ว (คำนวณอย่างเดียว ไม่บันทึกบัญชี)
+            </p>
+            {% if proforma_year_already_closed %}
+            <div class="alert alert-light border py-2 small mb-3">ปีงบประมาณนี้ปิดบัญชีแล้ว ตัวเลขประมาณการจึงใกล้เคียงงบดุลจริง</div>
+            {% endif %}
+            <div class="row g-3 mb-3">
+                <div class="col-lg-6">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light"><tr><th>การคำนวณเสมือนปิดงบ</th><th class="text-end">จำนวน</th></tr></thead>
+                        <tbody>
+                            <tr>
+                                <td>กำไร(ขาดทุน)สุทธิจากงบกำไรขาดทุน</td>
+                                <td class="text-end">{{ proforma_net_profit_closed|signed_currency }}</td>
+                            </tr>
+                            <tr>
+                                <td>{{ proforma_retained_name|default:"กำไรสะสม" }} ก่อนเสมือนปิดงบ</td>
+                                <td class="text-end">{{ proforma_retained_before|signed_currency }}</td>
+                            </tr>
+                            <tr class="table-info">
+                                <td>{{ proforma_retained_name|default:"กำไรสะสม" }} ประมาณการหลังเสมือนปิดงบ</td>
+                                <td class="text-end">{{ proforma_retained_after|signed_currency }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% if proforma_is_balanced %}
+            <div class="alert alert-success py-2 small">สินทรัพย์เท่ากับหนี้สิน + ส่วนของผู้ถือหุ้น (ผลต่าง 0.00)</div>
+            {% else %}
+            <div class="alert alert-warning py-2 small">
+                สินทรัพย์ยังไม่เท่ากับหนี้สิน + ส่วนของผู้ถือหุ้น — ผลต่างจำนวนเงินคงเหลือ {{ proforma_difference|signed_currency }}
+                · ผลต่างยอดยกมา {{ proforma_difference_opening|signed_currency }}
+                (ผลต่างนี้มาจากยอดยกมา ไม่ได้เกิดจากการประมาณการปิดงบ)
+            </div>
+            {% endif %}
+            <div class="table-responsive mb-3">
+                <table class="table table-striped table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>สรุป</th>
+                            <th class="text-end">ยอดยกมา</th>
+                            <th class="text-end">ยอดงวดนี้</th>
+                            <th class="text-end">จำนวนเงินคงเหลือ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>รวมสินทรัพย์</td>
+                            <td class="text-end">{{ proforma_total_assets_opening|currency }}</td>
+                            <td class="text-end">{{ proforma_total_assets_period|signed_currency }}</td>
+                            <td class="text-end">{{ proforma_total_assets|currency }}</td>
+                        </tr>
+                        <tr>
+                            <td>รวมหนี้สิน</td>
+                            <td class="text-end">{{ proforma_total_liabilities_opening|currency }}</td>
+                            <td class="text-end">{{ proforma_total_liabilities_period|signed_currency }}</td>
+                            <td class="text-end">{{ proforma_total_liabilities|currency }}</td>
+                        </tr>
+                        <tr>
+                            <td>รวมส่วนของผู้ถือหุ้น</td>
+                            <td class="text-end">{{ proforma_total_equity_opening|currency }}</td>
+                            <td class="text-end">{{ proforma_total_equity_period|signed_currency }}</td>
+                            <td class="text-end">{{ proforma_total_equity|currency }}</td>
+                        </tr>
+                        <tr>
+                            <td>รวมหนี้สินและส่วนของผู้ถือหุ้น</td>
+                            <td class="text-end">{{ proforma_financing_opening|currency }}</td>
+                            <td class="text-end">{{ proforma_financing_period|signed_currency }}</td>
+                            <td class="text-end">{{ proforma_financing_total|currency }}</td>
+                        </tr>
+                        <tr class="{% if proforma_is_balanced %}table-success{% else %}table-warning{% endif %}">
+                            <td>ผลต่าง (สินทรัพย์ − หนี้สินและทุน)</td>
+                            <td class="text-end">{{ proforma_difference_opening|signed_currency }}</td>
+                            <td class="text-end">{{ proforma_difference_period|signed_currency }}</td>
+                            <td class="text-end">{{ proforma_difference|signed_currency }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-responsive mb-3">
+                <table class="table table-striped table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>รหัส</th>
+                            <th>สินทรัพย์</th>
+                            <th class="text-end">ยอดยกมา</th>
+                            <th class="text-end">ยอดงวดนี้</th>
+                            <th class="text-end">จำนวนเงินคงเหลือ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in proforma_assets %}
+                        <tr>
+                            <td>{{ item.code }}</td>
+                            <td>{{ item.name }}</td>
+                            <td class="text-end">{{ item.opening_balance|currency }}</td>
+                            <td class="text-end">{{ item.period_movement|signed_currency }}</td>
+                            <td class="text-end">{{ item.remaining|currency }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="2" class="text-end">รวมสินทรัพย์</th>
+                            <th class="text-end">{{ proforma_total_assets_opening|currency }}</th>
+                            <th class="text-end">{{ proforma_total_assets_period|signed_currency }}</th>
+                            <th class="text-end">{{ proforma_total_assets|currency }}</th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-striped table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>รหัส</th>
+                            <th>หนี้สินและส่วนของผู้ถือหุ้น (เสมือนปิดงบ)</th>
+                            <th class="text-end">ยอดยกมา</th>
+                            <th class="text-end">ยอดงวดนี้</th>
+                            <th class="text-end">จำนวนเงินคงเหลือ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="table-light"><td colspan="5"><strong>หนี้สิน</strong></td></tr>
+                        {% for item in proforma_liabilities %}
+                        <tr>
+                            <td>{{ item.code }}</td>
+                            <td>{{ item.name }}</td>
+                            <td class="text-end">{{ item.opening_balance|currency }}</td>
+                            <td class="text-end">{{ item.period_movement|signed_currency }}</td>
+                            <td class="text-end">{{ item.remaining|currency }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr>
+                            <td colspan="2" class="text-end"><strong>รวมหนี้สิน</strong></td>
+                            <td class="text-end"><strong>{{ proforma_total_liabilities_opening|currency }}</strong></td>
+                            <td class="text-end"><strong>{{ proforma_total_liabilities_period|signed_currency }}</strong></td>
+                            <td class="text-end"><strong>{{ proforma_total_liabilities|currency }}</strong></td>
+                        </tr>
+                        <tr class="table-light"><td colspan="5"><strong>ส่วนของผู้ถือหุ้น</strong></td></tr>
+                        {% for item in proforma_equity %}
+                        <tr class="{% if item.proforma_note %}table-info{% endif %}">
+                            <td>{{ item.code }}</td>
+                            <td>
+                                {{ item.name }}
+                                {% if item.proforma_note %}<div class="small text-muted">{{ item.proforma_note }}</div>{% endif %}
+                            </td>
+                            <td class="text-end">{{ item.opening_balance|currency }}</td>
+                            <td class="text-end">{{ item.period_movement|signed_currency }}</td>
+                            <td class="text-end">{{ item.remaining|currency }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr>
+                            <td colspan="2" class="text-end"><strong>รวมส่วนของผู้ถือหุ้น</strong></td>
+                            <td class="text-end"><strong>{{ proforma_total_equity_opening|currency }}</strong></td>
+                            <td class="text-end"><strong>{{ proforma_total_equity_period|signed_currency }}</strong></td>
+                            <td class="text-end"><strong>{{ proforma_total_equity|currency }}</strong></td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="2" class="text-end">รวมหนี้สินและส่วนของผู้ถือหุ้น</th>
+                            <th class="text-end">{{ proforma_financing_opening|currency }}</th>
+                            <th class="text-end">{{ proforma_financing_period|signed_currency }}</th>
+                            <th class="text-end">{{ proforma_financing_total|currency }}</th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
         </div>
     </div>
 

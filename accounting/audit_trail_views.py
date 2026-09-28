@@ -90,6 +90,8 @@ def audit_trail_view(request):
             'before_json': json.dumps(entry.before_data, ensure_ascii=False, indent=2) if entry.before_data else '',
             'after_json': json.dumps(entry.after_data, ensure_ascii=False, indent=2) if entry.after_data else '',
         })
+        from .rd_compliance import audit_change_facts
+        rows[-1].update(audit_change_facts(entry))
 
     query_params = _audit_trail_query_params(action, scope, q, filter_params)
     return render(request, 'accounting/audit_trail.html', {

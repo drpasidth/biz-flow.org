@@ -56,8 +56,7 @@
         <button onclick="window.print()" class="btn btn-primary">🖨️ พิมพ์เอกสาร</button>
     </div>
 
-    {% for copy_label in copy_labels %}
-    <div class="document document-copy card border-0 shadow-sm {% if not forloop.last %}page-break{% endif %}">
+    <div class="document document-copy card border-0 shadow-sm">
         <div class="card-body p-4 p-lg-5">
             <div class="doc-header mb-3">
                 <div class="doc-header-left">
@@ -73,9 +72,7 @@
                 </div>
                 <div class="doc-header-right">
                     <div class="text-lg-end">
-                        <div class="h2 mb-0 title-color fw-bold">
-                            {% if note.note_type == 'credit' %}เครดิตโน้ต{% else %}เดบิตโน้ต{% endif %}
-                        </div>
+                        <div class="h2 mb-0 title-color fw-bold">{{ doc_title }}</div>
                         <div class="title-color fw-semibold">{{ copy_label }}</div>
                     </div>
                     <div class="section-divider"></div>
@@ -86,14 +83,20 @@
                         <div class="col-7 small-value">{{ note.ndate|date:'d/m/Y' }}</div>
                         <div class="col-5 small-label">ผู้ออกเอกสาร</div>
                         <div class="col-7 small-value">{{ company_settings.company_name|default:'-' }}</div>
-                        {% if note.ref_invoice %}
-                        <div class="col-5 small-label">อ้างอิงใบกำกับ</div>
-                        <div class="col-7 small-value">{{ note.ref_invoice.inv_no }}</div>
-                        {% endif %}
+                        <div class="col-5 small-label">อ้างอิงใบกำกับภาษี</div>
+                        <div class="col-7 small-value">{{ note.ref_inv_no }}</div>
+                        <div class="col-5 small-label">วันที่ใบกำกับเดิม</div>
+                        <div class="col-7 small-value">{{ note.ref_inv_date|date:'d/m/Y' }}</div>
                     </div>
                     {% if note.reason %}
-                    <div class="ref-box mt-2"><span class="small-label">เหตุผล:</span> {{ note.reason }}</div>
+                    <div class="ref-box mt-2"><span class="small-label">สาเหตุ:</span> {{ note.reason }}</div>
                     {% endif %}
+                    <div class="ref-box mt-2">
+                        <div>มูลค่าสินค้าหรือบริการตามใบกำกับเดิม {{ ref_subtotal|currency }}</div>
+                        <div>ภาษีมูลค่าเพิ่มตามใบกำกับเดิม {{ ref_vat|currency }}</div>
+                        <div>มูลค่าที่ถูกต้อง {{ correct_subtotal|currency }} · ภาษีที่ถูกต้อง {{ correct_vat|currency }}</div>
+                        <div>ผลต่างมูลค่า {{ value_diff|currency }} · ผลต่างภาษี {{ vat_diff|currency }}</div>
+                    </div>
                 </div>
             </div>
 
@@ -162,7 +165,6 @@
             </div>
         </div>
     </div>
-    {% endfor %}
 </div>
 </body>
 </html>

@@ -674,6 +674,7 @@ def copy_petty_cash_attachments_to_journal(voucher):
 
 
 @transaction.atomic
+@transaction.atomic
 def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False, force_virtual=False):
     """
     Create a journal entry.
@@ -708,6 +709,32 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
             if source:
                 assert_fiscal_month_open(tenant, source.jdate)
 
+    resolved_lines = []
+    missing = []
+    for line in lines:
+        if len(line) >= 5:
+            account_code, line_desc, debit, credit, job_order_id = line[:5]
+        else:
+            account_code, line_desc, debit, credit = line
+            job_order_id = None
+        try:
+            account = Account.objects.get(code=account_code, tenant=tenant)
+        except Account.DoesNotExist:
+            missing.append(str(account_code or ''))
+            continue
+        job_order = None
+        if job_order_id:
+            job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
+        resolved_lines.append((account, line_desc or '', debit, credit, job_order))
+    if missing:
+        raise ValueError(f'ไม่พบบัญชีรหัส: {", ".join(missing)} ใน Chart of Accounts — กรุณาเพิ่มบัญชีก่อนบันทึก')
+    if not resolved_lines:
+        raise ValueError('รายการไม่มีบรรทัดบัญชี')
+    total_debit = sum((Decimal(str(debit or 0)) for _, _, debit, _, _ in resolved_lines), Decimal('0'))
+    total_credit = sum((Decimal(str(credit or 0)) for _, _, _, credit, _ in resolved_lines), Decimal('0'))
+    if total_debit != total_credit:
+        raise ValueError(f'ยอดเดบิต/เครดิตไม่เท่ากัน (Dr {total_debit} / Cr {total_credit}) — ระบบบัญชีคู่')
+
     immediate = force_posted or (ref_type in IMMEDIATE_JOURNAL_REF_TYPES)
     if force_virtual and not force_posted and ref_type not in IMMEDIATE_JOURNAL_REF_TYPES:
         immediate = False
@@ -721,44 +748,26 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
         tenant=tenant,
         entry_no=entry_no,
         jdate=jdate,
-        description=description,
+        description=(description or '')[:255],
         ref_type=ref_type,
-        ref_id=ref_id,
+        ref_id=(ref_id or '')[:50],
         fiscal_year=fy,
         is_posted=immediate,
         posted_at=now if immediate else None,
         posted_by=user if immediate else None,
         created_by=user,
     )
-    journal_lines = []
-    missing = []
-    for line in lines:
-        if len(line) >= 5:
-            account_code, line_desc, debit, credit, job_order_id = line[:5]
-        else:
-            account_code, line_desc, debit, credit = line
-            job_order_id = None
-        try:
-            account = Account.objects.get(code=account_code, tenant=tenant)
-        except Account.DoesNotExist:
-            missing.append(account_code)
-            continue
-        job_order = None
-        if job_order_id:
-            job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
-        journal_lines.append(
-            JournalLine(
-                journal=journal,
-                account=account,
-                description=line_desc or '',
-                debit=Decimal(str(debit or 0)),
-                credit=Decimal(str(credit or 0)),
-                job_order=job_order,
-            )
+    JournalLine.objects.bulk_create([
+        JournalLine(
+            journal=journal,
+            account=account,
+            description=(line_desc or '')[:255],
+            debit=Decimal(str(debit or 0)),
+            credit=Decimal(str(credit or 0)),
+            job_order=job_order,
         )
-    JournalLine.objects.bulk_create(journal_lines)
-    if missing:
-        raise ValueError(f'ไม่พบบัญชีรหัส: {", ".join(missing)} ใน Chart of Accounts — กรุณาเพิ่มบัญชีก่อนบันทึก')
+        for account, line_desc, debit, credit, job_order in resolved_lines
+    ])
     copy_related_attachments_to_journal(journal)
     return journal
 
@@ -1186,6 +1195,169 @@ def prepare_year_end_close(tenant, fiscal_year):
         'closing_lines': closing_lines,
         'carry_rows': carry_rows,
         'can_close': True,
+    }
+
+
+def _proforma_money(value):
+    return Decimal(str(value or 0)).quantize(Decimal('0.01'))
+
+
+def _proforma_split(row):
+    opening = _proforma_money(row.get('opening_balance'))
+    if row.get('period_movement') is not None:
+        period = _proforma_money(row.get('period_movement'))
+    else:
+        period = (_proforma_money(row.get('balance')) - opening).quantize(Decimal('0.01'))
+    remaining = (opening + period).quantize(Decimal('0.01'))
+    return opening, period, remaining
+
+
+def _annotate_proforma_row(row, opening, period, remaining, **extra):
+    annotated = {**row}
+    annotated.update({
+        'opening_balance': opening,
+        'period_movement': period,
+        'remaining': remaining,
+        'balance': remaining,
+        **extra,
+    })
+    return annotated
+
+
+def _sum_proforma(rows, field):
+    return sum((_proforma_money(row.get(field)) for row in rows), Decimal('0.00'))
+
+
+def build_proforma_closed_balance_sheet(assets, liabilities, equity, net_profit, tenant=None):
+    """
+    In-memory balance sheet as if year-end close had posted P&L into retained earnings.
+
+    Columns: opening (ยอดยกมา), period (ยอดงวดนี้), remaining (ยอดยกมา + ยอดงวดนี้).
+    Does not create journals, change Account.opening_balance, or write any GL rows.
+    """
+    net_profit = _proforma_money(net_profit)
+    retained_code = ''
+    retained_name = 'กำไรสะสม'
+    if tenant:
+        try:
+            retained_code = resolve_retained_earnings_account(tenant) or ''
+        except ValueError:
+            retained_code = ''
+        if retained_code:
+            acc = Account.objects.filter(tenant=tenant, code=retained_code, is_active=True).first()
+            if acc:
+                retained_name = acc.name or retained_name
+
+    def _prepare(rows):
+        prepared = []
+        for row in rows:
+            opening, period, remaining = _proforma_split(row)
+            prepared.append(_annotate_proforma_row(row, opening, period, remaining))
+        return prepared
+
+    pf_assets = _prepare(assets)
+    pf_liab = _prepare(liabilities)
+    pf_equity = _prepare(equity)
+
+    re_before = Decimal('0.00')
+    folded = False
+
+    def _fold_into(row):
+        nonlocal re_before, folded, retained_code, retained_name
+        opening = _proforma_money(row.get('opening_balance'))
+        orig_period = _proforma_money(row.get('period_movement'))
+        re_before = (opening + orig_period).quantize(Decimal('0.01'))
+        period = (orig_period + net_profit).quantize(Decimal('0.01'))
+        remaining = (opening + period).quantize(Decimal('0.01'))
+        row.update({
+            'opening_balance': opening,
+            'period_movement': period,
+            'remaining': remaining,
+            'balance': remaining,
+            'before_close': re_before,
+            'close_amount': net_profit,
+            'proforma_note': 'รวมกำไร(ขาดทุน)สุทธิเสมือนปิดงบ',
+        })
+        folded = True
+        if row.get('code'):
+            retained_code = row['code']
+        if row.get('name'):
+            retained_name = row['name']
+
+    for row in pf_equity:
+        if retained_code and row.get('code') == retained_code:
+            _fold_into(row)
+            break
+    if not folded:
+        for row in pf_equity:
+            name = row.get('name') or ''
+            if 'กำไรสะสม' in name and 'ยกมา' not in name:
+                _fold_into(row)
+                break
+    if not folded and net_profit:
+        pf_equity.append(_annotate_proforma_row(
+            {
+                'code': retained_code or '—',
+                'name': retained_name,
+                'type': 'equity',
+            },
+            Decimal('0.00'),
+            net_profit,
+            net_profit,
+            before_close=Decimal('0.00'),
+            close_amount=net_profit,
+            proforma_note='โอนจากงบกำไรขาดทุนเสมือนปิดงบ',
+        ))
+
+    def _keep(row):
+        return bool(row.get('opening_balance') or row.get('period_movement') or row.get('remaining'))
+
+    pf_assets = [row for row in pf_assets if _keep(row)]
+    pf_liab = [row for row in pf_liab if _keep(row)]
+    pf_equity = [row for row in pf_equity if _keep(row)]
+
+    total_assets_opening = _sum_proforma(pf_assets, 'opening_balance')
+    total_assets_period = _sum_proforma(pf_assets, 'period_movement')
+    total_assets = _sum_proforma(pf_assets, 'remaining')
+    total_liab_opening = _sum_proforma(pf_liab, 'opening_balance')
+    total_liab_period = _sum_proforma(pf_liab, 'period_movement')
+    total_liab = _sum_proforma(pf_liab, 'remaining')
+    total_equity_opening = _sum_proforma(pf_equity, 'opening_balance')
+    total_equity_period = _sum_proforma(pf_equity, 'period_movement')
+    total_equity = _sum_proforma(pf_equity, 'remaining')
+    financing_opening = total_liab_opening + total_equity_opening
+    financing_period = total_liab_period + total_equity_period
+    financing = total_liab + total_equity
+    difference_opening = (total_assets_opening - financing_opening).quantize(Decimal('0.01'))
+    difference_period = (total_assets_period - financing_period).quantize(Decimal('0.01'))
+    difference = (total_assets - financing).quantize(Decimal('0.01'))
+    re_after = (re_before + net_profit).quantize(Decimal('0.01'))
+
+    return {
+        'proforma_assets': pf_assets,
+        'proforma_liabilities': pf_liab,
+        'proforma_equity': pf_equity,
+        'proforma_total_assets_opening': total_assets_opening,
+        'proforma_total_assets_period': total_assets_period,
+        'proforma_total_assets': total_assets,
+        'proforma_total_liabilities_opening': total_liab_opening,
+        'proforma_total_liabilities_period': total_liab_period,
+        'proforma_total_liabilities': total_liab,
+        'proforma_total_equity_opening': total_equity_opening,
+        'proforma_total_equity_period': total_equity_period,
+        'proforma_total_equity': total_equity,
+        'proforma_financing_opening': financing_opening,
+        'proforma_financing_period': financing_period,
+        'proforma_financing_total': financing,
+        'proforma_difference_opening': difference_opening,
+        'proforma_difference_period': difference_period,
+        'proforma_difference': difference,
+        'proforma_is_balanced': difference == Decimal('0.00'),
+        'proforma_net_profit_closed': net_profit,
+        'proforma_retained_code': retained_code,
+        'proforma_retained_name': retained_name,
+        'proforma_retained_before': re_before,
+        'proforma_retained_after': re_after,
     }
 
 

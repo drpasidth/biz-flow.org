@@ -3,6 +3,27 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+<style>
+    #salesTable thead th a.sales-sort {
+        color: #fff;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: .2rem;
+        white-space: nowrap;
+    }
+    #salesTable thead th a.sales-sort:hover { color: #fff; text-decoration: underline; }
+    #salesTable thead th.sales-sort-col { cursor: pointer; }
+    #salesTable.dataTable thead th.sorting:before,
+    #salesTable.dataTable thead th.sorting:after,
+    #salesTable.dataTable thead th.sorting_asc:before,
+    #salesTable.dataTable thead th.sorting_asc:after,
+    #salesTable.dataTable thead th.sorting_desc:before,
+    #salesTable.dataTable thead th.sorting_desc:after {
+        color: #fff !important;
+        opacity: .85;
+    }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -61,19 +82,90 @@
     {% if selected_cash_account %}
     <input type="hidden" name="cash_account" value="{{ selected_cash_account }}">
     {% endif %}
+    {% if sort_by %}<input type="hidden" name="sort_by" value="{{ sort_by }}">{% endif %}
+    {% if sort_dir %}<input type="hidden" name="sort_dir" value="{{ sort_dir }}">{% endif %}
 </form>
+
+{% if pending_online_orders %}
+<div class="alert alert-warning border-0 shadow-sm mb-3">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <strong>มีออเดอร์ออนไลน์รอจัดการ {{ pending_online_orders|length }} รายการ</strong>
+            <div class="small mb-0">คำสั่งซื้อจากร้าน E-Shop ยังไม่ลงประวัติการขาย จนกว่าจะตรวจสลิปและอนุมัติ</div>
+        </div>
+        <a href="{% tenant_url 'accounting:online_orders' %}" class="btn btn-warning btn-sm">ไปอนุมัติออเดอร์ออนไลน์</a>
+    </div>
+    <div class="table-responsive mt-3">
+        <table class="table table-sm table-bordered bg-white mb-0">
+            <thead>
+                <tr>
+                    <th>เลขที่</th>
+                    <th>วันที่</th>
+                    <th>ลูกค้า</th>
+                    <th>สถานะ</th>
+                    <th>สลิป</th>
+                    <th class="text-end">ยอด</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for order in pending_online_orders %}
+                <tr>
+                    <td class="fw-semibold">{{ order.order_no }}</td>
+                    <td>{{ order.created_at|date:'d/m/Y H:i' }}</td>
+                    <td>{{ order.customer_name|default:'—' }}</td>
+                    <td>{{ order.get_status_display }}</td>
+                    <td>{% if order.payment_slip %}มี{% else %}—{% endif %}</td>
+                    <td class="text-end">{{ order.total|currency }}</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:online_payment' order.id %}">ตรวจสลิป / อนุมัติ</a>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
 
 <div class="card panel p-4">
     <div class="table-responsive">
         <table id="salesTable" class="table table-striped table-hover align-middle mb-0">
-            <thead><tr><th>เลขที่</th><th>วันที่</th><th>ลูกค้า</th><th>สถานะ</th><th>รวม</th><th>เอกสาร</th></tr></thead>
+            <thead><tr>
+                <th class="sales-sort-col">
+                    <a class="sales-sort" href="?{{ sort_query }}{% if sort_query %}&{% endif %}sort_by=inv_no&sort_dir={% if sort_by == 'inv_no' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}" title="คลิกเพื่อเรียง">
+                        เลขที่{% if sort_by == 'inv_no' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                    </a>
+                </th>
+                <th class="sales-sort-col">
+                    <a class="sales-sort" href="?{{ sort_query }}{% if sort_query %}&{% endif %}sort_by=idate&sort_dir={% if sort_by == 'idate' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}" title="คลิกเพื่อเรียง">
+                        วันที่{% if sort_by == 'idate' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                    </a>
+                </th>
+                <th class="sales-sort-col">
+                    <a class="sales-sort" href="?{{ sort_query }}{% if sort_query %}&{% endif %}sort_by=customer&sort_dir={% if sort_by == 'customer' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}" title="คลิกเพื่อเรียง">
+                        ลูกค้า{% if sort_by == 'customer' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                    </a>
+                </th>
+                <th class="sales-sort-col">
+                    <a class="sales-sort" href="?{{ sort_query }}{% if sort_query %}&{% endif %}sort_by=status&sort_dir={% if sort_by == 'status' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}" title="คลิกเพื่อเรียง">
+                        สถานะ{% if sort_by == 'status' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                    </a>
+                </th>
+                <th class="sales-sort-col">
+                    <a class="sales-sort" href="?{{ sort_query }}{% if sort_query %}&{% endif %}sort_by=total&sort_dir={% if sort_by == 'total' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}" title="คลิกเพื่อเรียง">
+                        รวม{% if sort_by == 'total' %} {% if sort_dir == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
+                    </a>
+                </th>
+                <th class="no-sort">เอกสาร</th>
+            </tr></thead>
             <tbody>
             {% for invoice in sales_invoices %}
                 <tr>
-                    <td>{{ invoice.inv_no }}</td>
-                    <td>{{ invoice.idate }}</td>
-                    <td>{{ invoice.customer.name }}</td>
-                    <td>
+                    <td data-order="{{ invoice.inv_no }}">{{ invoice.inv_no }}</td>
+                    <td data-order="{{ invoice.idate|date:'Y-m-d' }}">{{ invoice.idate }}</td>
+                    <td data-order="{{ invoice.customer.name }}">{{ invoice.customer.name }}</td>
+                    <td data-order="{{ invoice.status }}">
                         {% if invoice.status == 'voided' %}
                             <span class="badge text-bg-secondary">ยกเลิก</span>
                         {% elif invoice.status == 'paid' %}
@@ -82,7 +174,7 @@
                             <span class="badge text-bg-warning">ค้างชำระ</span>
                         {% endif %}
                     </td>
-                    <td>{{ invoice.total|currency }}</td>
+                    <td class="text-end" data-order="{{ invoice.total }}">{{ invoice.total|currency }}</td>
                     <td>
                         <div class="d-flex flex-wrap gap-2">
                             {% if invoice.status != 'voided' %}
@@ -121,15 +213,15 @@
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDelete({{ invoice.id }}, '{{ invoice.inv_no }}')" title="Cancel">ยกเลิก</button>
                             {% endif %}
-                            <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:billing_note_print' invoice.id %}" target="_blank">ใบวางบิล</a>
-                            <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}" target="_blank">ใบส่งของ</a>
-                            <a class="btn btn-sm btn-outline-teal" href="{% tenant_url 'accounting:warehouse_issue_print' invoice.id %}" target="_blank" style="border-color:#0f766e;color:#0f766e;">ใบเบิกของ</a>
-                            <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:invoice_print' invoice.id %}" target="_blank">ใบกำกับภาษี</a>
-                            <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:abb_tax_invoice_print' invoice.id %}" target="_blank" title="ใบกำกับภาษีอย่างย่อ">ใบกำกับอย่างย่อ</a>
+                            <a class="btn btn-sm btn-outline-dark" href="{% tenant_url 'accounting:billing_note_print' invoice.id %}?back=sales_history" target="_blank">ใบวางบิล</a>
+                            <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:delivery_note_print' invoice.id %}?back=sales_history" target="_blank">ใบส่งของ</a>
+                            <a class="btn btn-sm btn-outline-teal" href="{% tenant_url 'accounting:warehouse_issue_print' invoice.id %}?back=sales_history" target="_blank" style="border-color:#0f766e;color:#0f766e;">ใบเบิกของ</a>
+                            <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:invoice_print' invoice.id %}?back=sales_history" target="_blank">ใบกำกับภาษี</a>
+                            <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:abb_tax_invoice_print' invoice.id %}?back=sales_history" target="_blank" title="ใบกำกับภาษีอย่างย่อ">ใบกำกับอย่างย่อ</a>
                             {% with receipt=invoice.receipt_set.first %}
                                 {% if receipt %}
-                                    <a class="btn btn-sm btn-success" href="{% tenant_url 'accounting:receipt_voucher_print' receipt.id %}?back=sales_history" target="_blank" title="พิมพ์ใบสำคัญรับเงิน">ใบสำคัญรับเงิน</a>
-                                    <a class="btn btn-sm btn-outline-success" href="{% tenant_url 'accounting:receipt_print' receipt.id %}" target="_blank">ใบเสร็จรับเงิน</a>
+                                    <a class="btn btn-sm btn-success" href="{% tenant_url 'accounting:sales_receipt_voucher_print' receipt.id %}?back=sales_history" target="_blank" title="พิมพ์ใบสำคัญรับเงิน">ใบสำคัญรับเงิน</a>
+                                    <a class="btn btn-sm btn-outline-success" href="{% tenant_url 'accounting:receipt_print' receipt.id %}?back=sales_history" target="_blank">ใบเสร็จรับเงิน</a>
                                     {% if not receipt.journal %}
                                     <form method="post" class="d-inline">
                                         {% csrf_token %}
@@ -410,8 +502,9 @@ function calculateDeductions(invoiceId, source) {
 <script>
 $(document).ready(function () {
     $('#salesTable').DataTable({
-        order: [[0, 'desc']],
-        columnDefs: [{ orderable: false, targets: [5] }],
+        ordering: false,
+        order: [],
+        columnDefs: [{ orderable: false, targets: '_all' }],
         language: {
             search: 'ค้นหา:',
             lengthMenu: 'แสดง _MENU_ รายการ',

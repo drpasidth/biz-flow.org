@@ -13,6 +13,7 @@ from .activity_log import CAT_PACKAGE, log_activity
 from .package_rules import (
     can_select_package,
     is_in_choice_window,
+    is_unpaid_trial,
     package_card_state,
     resolve_billing,
 )
@@ -45,7 +46,7 @@ def package_renew_view(request):
 
     packages = list(Package.objects.filter(is_active=True).order_by('sort_order', 'id'))
     current_package = tenant.package
-    current_is_free = bool(current_package and current_package.is_free_tier)
+    current_is_free = is_unpaid_trial(tenant)
     package_cards = [package_card_state(tenant, pkg) for pkg in packages]
 
     if request.method == 'POST':

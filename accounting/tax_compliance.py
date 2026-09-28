@@ -180,7 +180,7 @@ def build_goods_materials_report(tenant, month_value=None):
         opening_value = (opening_qty * unit_cost).quantize(Decimal('0.01'))
         closing_value = (closing_qty * unit_cost).quantize(Decimal('0.01'))
 
-        if opening_qty == 0 and qty_in == 0 and qty_out == 0 and qty_adjust == 0:
+        if opening_qty == 0 and qty_in == 0 and qty_out == 0 and qty_adjust == 0 and (product.qty or Decimal('0')) == 0:
             continue
         rows.append({
             'product': product,

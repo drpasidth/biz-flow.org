@@ -4,7 +4,7 @@ from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
 from .models import (
-    Account, AIChatSetting, AppVersion, ConsentRecord, Customer, CustomerDeposit, FixedAsset,
+    Account, AIChatQAEntry, AIChatSetting, AppVersion, ConsentRecord, Customer, CustomerDeposit, FixedAsset,
     Invoice, InvoiceItem, JobCost, JobOrder, JobOrderEmployee, Journal, JournalLine,
     OverheadPool, Package, Payment, Product, Purchase, PurchaseItem, QuickTutorial,
     Receipt, SecurityIncident, StockBalance, StockMove, Supplier, Tenant, UserProfile, UserTwoFactor,
@@ -127,6 +127,14 @@ class AIChatSettingAdmin(admin.ModelAdmin):
         'created_at',
         'updated_at',
     )
+    readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(AIChatQAEntry)
+class AIChatQAEntryAdmin(admin.ModelAdmin):
+    list_display = ('title', 'tenant', 'created_by', 'created_at')
+    list_filter = ('tenant',)
+    search_fields = ('title', 'question', 'answer')
     readonly_fields = ('created_at', 'updated_at')
 
 

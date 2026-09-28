@@ -558,6 +558,7 @@ class CompanySettingForm(forms.ModelForm):
             'ai_advisor_icon',
             'delivery_note_color', 'billing_note_color', 'tax_invoice_color', 'receipt_color',
             'customer_deposit_color', 'payment_voucher_color', 'receipt_voucher_color', 'vendor_deposit_color',
+            'pos_print_font_color', 'pos_print_font_size',
             'job_costing_link_gl',
             'virtual_journal_enabled',
             'date_display_format',
@@ -624,6 +625,10 @@ class CompanySettingForm(forms.ModelForm):
             'payment_voucher_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'receipt_voucher_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
             'vendor_deposit_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
+            'pos_print_font_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100'}),
+            'pos_print_font_size': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': '10', 'max': '20', 'step': '1',
+            }),
             'job_costing_link_gl': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'virtual_journal_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'date_display_format': forms.Select(attrs={'class': 'form-select'}),
@@ -687,6 +692,22 @@ class CompanySettingForm(forms.ModelForm):
             value = 72
         return max(24, min(200, value))
 
+    def clean_pos_print_font_size(self):
+        value = self.cleaned_data.get('pos_print_font_size') or 13
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            value = 13
+        return max(10, min(20, value))
+
+    def clean_pos_print_font_color(self):
+        value = (self.cleaned_data.get('pos_print_font_color') or '#000000').strip()
+        if len(value) == 7 and value.startswith('#') and all(
+            ch in '0123456789abcdefABCDEF' for ch in value[1:]
+        ):
+            return value.lower()
+        return '#000000'
+
     def clean_branch_code(self):
         from .tax_compliance import normalize_branch_code
         return normalize_branch_code(self.cleaned_data.get('branch_code'))
@@ -738,6 +759,7 @@ class AppSettingForm(forms.ModelForm):
             'billing_tenant', 'package_quotation_tenant',
             'contact_phone', 'contact_email', 'contact_website', 'contact_line', 'contact_facebook', 'contact_hours',
             'rd_software_notice',
+            'show_rd_software_notice',
             'privacy_document', 'privacy_document_version',
             'terms_document', 'terms_document_version',
             'security_alert_emails', 'security_telegram_bot_token', 'security_telegram_chat_id',
@@ -781,8 +803,9 @@ class AppSettingForm(forms.ModelForm):
             'rd_software_notice': forms.Textarea(attrs={
                 'class': 'form-control',
                 'rows': 4,
-                'placeholder': 'ข้อความรับรองซอฟต์แวร์ตามมาตรฐานกรมสรรพากร (แสดงท้ายหน้า Home)',
+                'placeholder': 'ข้อความรับรองซอฟต์แวร์ตามมาตรฐานกรมสรรพากร',
             }),
+            'show_rd_software_notice': forms.RadioSelect(choices=[(True, 'Show'), (False, 'No Show')]),
             'privacy_document': forms.ClearableFileInput(attrs={
                 'class': 'form-control',
                 'accept': '.pdf,.doc,.docx,.txt,.odt,application/pdf',
@@ -977,12 +1000,17 @@ class EcommerceSettingForm(forms.ModelForm):
 
     # Editorial renders hero typography + 4 banner tiles + "our world"; Fresh Market does not.
     EDITORIAL_ONLY_PREFIXES = ('hero_', 'banner_', 'world_', 'newsletter_')
-    # Fresh Market renders a Bootstrap carousel; Editorial has no carousel.
     FRESH_ONLY_PREFIXES = ('carousel_',)
+    SOFTWARE_DROP_PREFIXES = ('carousel_', 'banner_', 'world_', 'newsletter_')
 
     @classmethod
     def fields_for_style(cls, style):
-        drop = cls.FRESH_ONLY_PREFIXES if style != 'fresh_market' else cls.EDITORIAL_ONLY_PREFIXES
+        if style == 'fresh_market':
+            drop = cls.EDITORIAL_ONLY_PREFIXES
+        elif style == 'software':
+            drop = cls.SOFTWARE_DROP_PREFIXES
+        else:
+            drop = cls.FRESH_ONLY_PREFIXES
         return [f for f in cls.Meta.fields if not f.startswith(drop)]
 
     def __init__(self, *args, storefront_style=None, **kwargs):

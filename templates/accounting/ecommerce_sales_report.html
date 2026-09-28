@@ -221,7 +221,7 @@
                         {% endif %}
                     </td>
                     <td class="text-end">
-                        <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:online_payment' order.id %}">เปิด</a>
+                        <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:online_payment' order.id %}">{% if order.status == 'approved' %}เปิด{% else %}ตรวจสลิป / อนุมัติ{% endif %}</a>
                     </td>
                 </tr>
             {% empty %}

@@ -6,6 +6,7 @@ from . import analysis_views
 from . import user_management_views
 from . import activity_log_views
 from . import audit_trail_views
+from . import rd_views
 from . import package_renewal_views
 from . import package_payment_views
 from . import contact_views
@@ -41,6 +42,7 @@ urlpatterns = [
     path('company-settings/privacy-rights/', dsar_views.dsar_rights_view, name='dsar_rights'),
     path('ecommerce/settings/', views.ecommerce_settings_view, name='ecommerce_settings'),
     path('ecommerce/inbox/', views.ecommerce_inbox_view, name='ecommerce_inbox'),
+    path('ecommerce/orders/', views.online_orders_admin_view, name='online_orders'),
     path('ecommerce/products/', views.ecommerce_products_manage_view, name='ecommerce_products_manage'),
     path('ecommerce/sales-report/', analysis_views.ecommerce_sales_report_view, name='ecommerce_sales_report'),
     path('company-settings/export-sql/', views.company_settings_export_sql_view, name='company_settings_export_sql'),
@@ -49,6 +51,8 @@ urlpatterns = [
     path('activity-log/', activity_log_views.activity_log_view, name='activity_log'),
     path('security/incidents/', security_views.security_incidents_view, name='security_incidents'),
     path('audit-trail/', audit_trail_views.audit_trail_view, name='audit_trail'),
+    path('system-flowchart/', rd_views.system_flowchart_view, name='system_flowchart'),
+    path('editor-password/', rd_views.editor_password_view, name='editor_password'),
     path('set-language/', views.set_language_view, name='set_language'),
     path('support/', contact_views.tenant_support_view, name='support_feedback'),
     path('accounts/', views.accounts_view, name='accounts'),
@@ -111,7 +115,7 @@ urlpatterns = [
     path('sales/history/<int:invoice_id>/delivery-note/', views.delivery_note_print_view, name='delivery_note_print'),
     path('sales/history/<int:invoice_id>/warehouse-issue/', views.warehouse_issue_print_view, name='warehouse_issue_print'),
     path('sales/history/<int:receipt_id>/receipt-print/', views.receipt_print_view, name='receipt_print'),
-    path('receipts/<int:receipt_id>/voucher-print/', views.receipt_voucher_print_view, name='receipt_voucher_print'),
+    path('receipts/<int:receipt_id>/voucher-print/', views.receipt_voucher_print_view, name='sales_receipt_voucher_print'),
     path('payroll/<int:payment_id>/slip-print/', views.payroll_slip_print_view, name='payroll_slip_print'),
     path('purchases/', views.purchases_view, name='purchases'),
     path('purchase-orders/', views.purchase_orders_view, name='purchase_orders'),
@@ -190,6 +194,8 @@ urlpatterns = [
     path('documents/upload/', views.document_upload_view, name='document_upload'),
     path('app-version/', views.app_version_view, name='app_version'),
     path('ai-chat/', views.ai_chat_view, name='ai_chat'),
+    path('ai-chat/library/', views.ai_chat_qa_library_view, name='ai_chat_qa_library'),
+    path('ai-chat/library/<int:pk>/', views.ai_chat_qa_library_item_view, name='ai_chat_qa_library_item'),
     path('ai-chat/post-journal/', views.ai_post_journal_view, name='ai_post_journal'),
     path('ai-ocr/journal/', ai_ocr_views.ai_ocr_journal_view, name='ai_ocr_journal'),
     path('ai-ocr/journal/qr.png', ai_ocr_views.ai_ocr_journal_qr_view, name='ai_ocr_journal_qr'),
@@ -201,6 +207,7 @@ urlpatterns = [
     path('reports/income-statement.pdf', views.export_income_statement_pdf_view, name='export_income_statement_pdf'),
     path('reports/balance-sheet.xlsx', views.export_balance_sheet_excel_view, name='export_balance_sheet_excel'),
     path('reports/balance-sheet.pdf', views.export_balance_sheet_pdf_view, name='export_balance_sheet_pdf'),
+    path('reports/balance-sheet-proforma.xlsx', views.export_proforma_balance_sheet_excel_view, name='export_proforma_balance_sheet_excel'),
     path('reports/cash-flow.xlsx', views.export_cash_flow_excel_view, name='export_cash_flow_excel'),
     path('reports/monthly-vat.xlsx', views.export_monthly_vat_excel_view, name='export_monthly_vat_excel'),
     path('reports/monthly-vat/sales.pdf', views.export_monthly_sales_vat_pdf_view, name='export_monthly_sales_vat_pdf'),

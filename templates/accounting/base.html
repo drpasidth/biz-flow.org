@@ -462,6 +462,98 @@
             border-radius: .75rem;
             padding: 1rem;
         }
+        .ai-chat-layout {
+            display: flex;
+            gap: .85rem;
+            align-items: stretch;
+        }
+        .ai-qa-library {
+            width: 260px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #dbe4ef;
+            border-radius: .75rem;
+            background: #fff;
+            min-height: 0;
+            max-height: 520px;
+        }
+        .ai-qa-library-header {
+            padding: .7rem .85rem .45rem;
+            border-bottom: 1px solid #edf2f7;
+        }
+        .ai-qa-library-list {
+            overflow-y: auto;
+            flex: 1;
+            padding: .4rem;
+        }
+        .ai-qa-library-item {
+            width: 100%;
+            text-align: left;
+            border: 1px solid transparent;
+            border-radius: .55rem;
+            background: #f8fafc;
+            padding: .5rem .55rem;
+            margin-bottom: .35rem;
+            display: block;
+        }
+        .ai-qa-library-item:hover {
+            border-color: #c5d4e6;
+            background: #fff;
+        }
+        .ai-qa-library-item.active {
+            border-color: #17385d;
+            background: #eef4fb;
+        }
+        .ai-qa-library-item-title {
+            font-size: .82rem;
+            font-weight: 600;
+            color: #17385d;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .ai-qa-library-item-meta {
+            font-size: .7rem;
+            color: #64748b;
+            margin-top: .2rem;
+            display: flex;
+            justify-content: space-between;
+            gap: .35rem;
+        }
+        .ai-qa-library-empty {
+            color: #64748b;
+            font-size: .82rem;
+            padding: .85rem .6rem;
+            text-align: center;
+        }
+        .ai-chat-main {
+            flex: 1;
+            min-width: 0;
+        }
+        .ai-chat-message-text {
+            white-space: pre-wrap;
+        }
+        .ai-qa-save-wrap {
+            white-space: normal;
+            margin-top: .45rem;
+        }
+        .ai-qa-save-btn {
+            font-size: .75rem;
+        }
+        @media (max-width: 767.98px) {
+            .ai-chat-layout {
+                flex-direction: column;
+            }
+            .ai-qa-library {
+                width: 100%;
+                max-height: 210px;
+            }
+            .ai-chat-messages {
+                height: 280px;
+            }
+        }
         .ai-chat-message {
             max-width: 88%;
             border-radius: .75rem;
@@ -709,6 +801,7 @@
                         {% if nav_can.installment_plans %}<a href="{% tenant_url 'accounting:installment_plans' %}" class="nav-link {% if section == 'installment_plans' %}active{% endif %}">{% ui_nav_item "nav.installment_plans" %}</a>{% endif %}
                         {% if nav_can.quotations %}<a href="{% tenant_url 'accounting:quotations' %}" class="nav-link {% if section == 'quotations' %}active{% endif %}">{% ui_nav_item "nav.quotations" %}</a>{% endif %}
                         {% if nav_can.sales_history %}<a href="{% tenant_url 'accounting:sales_history' %}" class="nav-link {% if section == 'sales_history' %}active{% endif %}">{% ui_nav_item "nav.sales_history" %}</a>{% endif %}
+                        {% if nav_can.ecommerce_settings %}<a href="{% tenant_url 'accounting:online_orders' %}" class="nav-link {% if section == 'online_orders' %}active{% endif %}">🛒 ออเดอร์ออนไลน์{% if ecommerce_orders_pending %} <span class="badge rounded-pill text-bg-warning text-dark">{{ ecommerce_orders_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.credit_debit_notes %}<a href="{% tenant_url 'accounting:credit_debit_notes' %}" class="nav-link {% if section == 'credit_debit_notes' %}active{% endif %}">{% ui_nav_item "nav.credit_debit_notes" %}</a>{% endif %}
                         {% if nav_can.tax_reports %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui_nav_item "nav.tax_reports_sales" %}</a>{% endif %}
                     </div>
@@ -722,6 +815,10 @@
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.ecommerce" %}</div>
+                        <a href="{% tenant_url 'accounting:online_orders' %}" class="nav-link {% if section == 'online_orders' %}active{% endif %}">
+                            🛒 ออเดอร์ออนไลน์
+                            {% if ecommerce_orders_pending %}<span class="badge rounded-pill text-bg-warning text-dark ms-1">{{ ecommerce_orders_pending }}</span>{% endif %}
+                        </a>
                         <a href="{% tenant_url 'accounting:ecommerce_settings' %}" class="nav-link {% if section == 'ecommerce_settings' %}active{% endif %}">⚙️ ตั้งค่า Ecommerce</a>
                         <a href="{% tenant_url 'accounting:ecommerce_inbox' %}" class="nav-link {% if section == 'ecommerce_inbox' %}active{% endif %}">
                             📬 Inbox E-Shop
@@ -797,6 +894,7 @@
                         {% if nav_can.ap_aging %}<a href="{% tenant_url 'accounting:ap_aging' %}" class="nav-link {% if analysis_subsection == 'ap_aging' %}active{% endif %}">{% ui_nav_item "nav.ap_aging" %}</a>{% endif %}
                         {% if nav_can.budget_analysis %}<a href="{% tenant_url 'accounting:budget_analysis' %}" class="nav-link {% if analysis_subsection == 'budget_analysis' %}active{% endif %}">{% ui_nav_item "nav.budget_analysis" %}</a>{% endif %}
                         {% if nav_can.reports %}<a href="{% tenant_url 'accounting:reports' %}" class="nav-link {% if section == 'reports' %}active{% endif %}">{% ui_nav_item "nav.reports" %}</a>{% endif %}
+                        <a href="{% tenant_url 'accounting:system_flowchart' %}" class="nav-link {% if section == 'system_flowchart' %}active{% endif %}">ผังการทำงานระบบ (สรรพากร)</a>
                         {% if nav_can.auditor_pack %}<a href="{% tenant_url 'accounting:auditor_pack' %}" class="nav-link {% if section == 'auditor_pack' %}active{% endif %}">{% ui_nav_item "nav.auditor_pack" %}</a>{% endif %}
                         {% if nav_can.dbd_xbrl %}<a href="{% tenant_url 'accounting:dbd_xbrl' %}" class="nav-link {% if section == 'dbd_xbrl' %}active{% endif %}">{% ui_nav_item "nav.dbd_xbrl" %}</a>{% endif %}
                         {% if nav_can.job_cost_report %}<a href="{% tenant_url 'accounting:job_cost_report' %}" class="nav-link {% if section == 'job_cost_report' %}active{% endif %}">{% ui_nav_item "nav.job_cost_report" %}</a>{% endif %}
@@ -882,6 +980,31 @@
                 </button>
             </div>
             <main class="p-4 pt-3">
+            {% if rd_software_notice %}
+            <div class="alert alert-secondary py-2 small mb-2">
+                <strong>คุณสมบัติซอฟต์แวร์ (กรมสรรพากร)</strong><br>
+                {{ rd_software_notice|linebreaksbr }}
+            </div>
+            {% endif %}
+            {% if current_tenant and user.is_authenticated and staff_access %}
+            <div class="alert alert-light border py-2 small mb-2 d-flex flex-wrap justify-content-between gap-2">
+                <div>
+                    ระดับการปฏิบัติงานของคุณ: <strong>{{ staff_access.current_level|default:"-" }}</strong>
+                    · อ่านได้ {{ staff_access.read_count }} คน
+                    · บันทึกได้ {{ staff_access.record_count }} คน
+                    · แก้ไขได้ {{ staff_access.edit_count }} คน
+                    {% if virtual_journal_enabled %}
+                    · สมุดรายวันเสมือน: เปิด (Post แล้วจึงล็อกเอกสาร)
+                    {% else %}
+                    · สมุดรายวันเสมือน: ปิด (ลงบัญชีแยกประเภททันที)
+                    {% endif %}
+                </div>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:editor_password' %}">รหัสผ่านผู้แก้ไข</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:system_flowchart' %}">ผังระบบ</a>
+                </div>
+            </div>
+            {% endif %}
             {% if current_tenant and tenant_package %}
                 {% if not tenant_package_entitled %}
                 <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -961,9 +1084,20 @@
                     <a href="{% tenant_url 'accounting:accounts' %}">ไปอัปโหลดผังบัญชีเข้า AI</a>
                 </div>
                 {% endif %}
+                <div class="ai-chat-layout">
+                    <aside class="ai-qa-library" aria-label="Q&amp;A Library">
+                        <div class="ai-qa-library-header">
+                            <div class="fw-semibold small mb-2"><i class="bi bi-bookmark-star"></i> {% ui_t %}Q&A Library{% endui_t %}</div>
+                            <input type="search" id="aiQaLibrarySearch" class="form-control form-control-sm" placeholder="{% ui_t %}ค้นหาในคลัง...{% endui_t %}" autocomplete="off">
+                        </div>
+                        <div id="aiQaLibraryList" class="ai-qa-library-list">
+                            <div class="ai-qa-library-empty">{% ui_t %}กำลังโหลดคลัง Q&A...{% endui_t %}</div>
+                        </div>
+                    </aside>
+                    <div class="ai-chat-main">
                 <div id="aiChatMessages" class="ai-chat-messages mb-3">
                     <div class="ai-chat-message assistant">
-                        สวัสดีครับ ผมเป็น AI Accounting Advisor ถามเรื่องการลงบัญชี ภาษี หรืองบการเงินได้เลย
+                        <div class="ai-chat-message-text">สวัสดีครับ ผมเป็น AI Accounting Advisor ถามเรื่องการลงบัญชี ภาษี หรืองบการเงินได้เลย</div>
                     </div>
                 </div>
                 <form id="aiChatForm">
@@ -978,8 +1112,10 @@
                         </button>
                         <button type="submit" id="aiChatSendBtn" class="btn btn-primary">ส่ง</button>
                     </div>
-                    <div class="form-text">พิมพ์ หรือกดไมค์ครั้งเดียวเพื่อพูด · กดปุ่มหยุดเพื่อปิดไมค์ · คำถามจะถูกส่งไปยัง n8n webhook พร้อมผังบัญชีที่ใช้งานอยู่</div>
+                    <div class="form-text">{% ui_t %}พิมพ์ หรือกดไมค์ครั้งเดียวเพื่อพูด · กดปุ่มหยุดเพื่อปิดไมค์ · คำถามจะถูกส่งไปยัง n8n webhook พร้อมผังบัญชีที่ใช้งานอยู่ · กดบันทึกที่คำตอบเพื่อเก็บเข้าคลัง Q&A ด้านซ้าย{% endui_t %}</div>
                 </form>
+                    </div>
+                </div>
                 <div id="aiJournalDraftPanel" class="card mt-3 d-none">
                     <div class="card-header bg-warning fw-semibold">ตรวจสอบรายการบัญชีจาก AI ก่อนบันทึกจริง</div>
                     <div class="card-body">
@@ -1851,6 +1987,7 @@ document.getElementById('aiConfirmJournalBtn')?.addEventListener('click', async 
     }
 });
 </script>
+{% include 'accounting/includes/ai_chat_qa_library.html' %}
 
 {% block extra_scripts %}{% endblock %}
 {% include 'accounting/partials/idle_session.html' %}

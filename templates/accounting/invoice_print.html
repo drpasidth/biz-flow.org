@@ -118,17 +118,23 @@
         </div>
     </div>
 
-    <div class="document document-copy card border-0 shadow-sm page-break">
+    <div class="document document-copy card border-0 shadow-sm {% if not single_tax_copy %}page-break{% endif %}">
         <div class="card-body p-4 p-lg-5">
+            {% if single_tax_copy %}
+            {% include "accounting/_invoice_print_copy.html" with copy_label=copy_label copy_label_en=copy_label_en %}
+            {% else %}
             {% include "accounting/_invoice_print_copy.html" with copy_label="ต้นฉบับ" copy_label_en="Original" %}
+            {% endif %}
         </div>
     </div>
 
+    {% if not single_tax_copy %}
     <div class="document document-copy card border-0 shadow-sm">
         <div class="card-body p-4 p-lg-5">
             {% include "accounting/_invoice_print_copy.html" with copy_label="สำเนา" copy_label_en="Copy" %}
         </div>
     </div>
+    {% endif %}
 </div>
 {% if autoprint %}
 <script>window.addEventListener('load', function(){ window.print(); });</script>

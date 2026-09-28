@@ -127,7 +127,7 @@
                                 <div class="d-flex gap-1 justify-content-center">
                                     <button type="button" class="btn btn-sm btn-outline-primary js-edit-contact"
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
-                                            data-type="customer" data-id="{{ c.id }}"
+                                            data-type="customer" data-id="{{ c.id }}" data-name="{{ c.name }}"
                                             data-payload="{{ contacts_edit_json.customer|dict_get:c.id|as_json_attr }}">
                                         แก้ไข
                                     </button>
@@ -234,7 +234,7 @@
                                 <div class="d-flex gap-1 justify-content-center">
                                     <button type="button" class="btn btn-sm btn-outline-primary js-edit-contact"
                                             data-bs-toggle="modal" data-bs-target="#editContactModal"
-                                            data-type="supplier" data-id="{{ s.id }}"
+                                            data-type="supplier" data-id="{{ s.id }}" data-name="{{ s.name }}"
                                             data-payload="{{ contacts_edit_json.supplier|dict_get:s.id|as_json_attr }}">
                                         แก้ไข
                                     </button>
@@ -629,30 +629,41 @@ $(document).ready(function () {
 </script>
 <script>
 (function () {
+    function normalizeEditMap(raw) {
+        var out = { customer: {}, supplier: {} };
+        if (!raw || typeof raw !== 'object') return out;
+        ['customer', 'supplier'].forEach(function (type) {
+            var src = raw[type] || {};
+            Object.keys(src).forEach(function (k) {
+                out[type][String(k)] = src[k];
+            });
+        });
+        return out;
+    }
     var contactsEditMap = { customer: {}, supplier: {} };
     var mapEl = document.getElementById('contacts-edit-data');
     if (mapEl) {
-        try { contactsEditMap = JSON.parse(mapEl.textContent) || contactsEditMap; } catch (e) {}
+        try { contactsEditMap = normalizeEditMap(JSON.parse(mapEl.textContent)); } catch (e) {}
     }
     var lastEditBtn = null;
 
     function setInputValue(id, value) {
-        var el = document.getElementById(id);
+        var modal = document.getElementById('editContactModal');
+        var el = (modal && modal.querySelector('#' + id)) || document.getElementById(id);
         if (el) el.value = (value == null ? '' : value);
     }
 
     function parsePayload(button) {
         if (!button) return null;
-        var raw = button.getAttribute('data-payload');
-        if (raw) {
-            try { return JSON.parse(raw); } catch (e) {}
-        }
         var type = button.getAttribute('data-type') || 'customer';
         var id = String(button.getAttribute('data-id') || '');
         var data = ((contactsEditMap[type] || {})[id]) || null;
         if (data) return data;
-        data = ((contactsEditMap.supplier || {})[id]) || ((contactsEditMap.customer || {})[id]) || null;
-        return data;
+        var raw = button.getAttribute('data-payload');
+        if (raw) {
+            try { return JSON.parse(raw); } catch (e) {}
+        }
+        return null;
     }
 
     function fillEditContactModal(button) {
@@ -661,14 +672,13 @@ $(document).ready(function () {
         var type = button.getAttribute('data-type') || 'customer';
         var id = String(button.getAttribute('data-id') || '');
         var data = parsePayload(button) || {};
-        if (data && data.id && !type) type = 'supplier';
 
         var title = document.getElementById('editContactTitle');
         if (title) title.textContent = type === 'supplier' ? 'แก้ไขซัพพลายเออร์ / คู่ค้า' : 'แก้ไขลูกค้า';
         setInputValue('editOriginalContactType', type);
         setInputValue('editContactType', type);
         setInputValue('editContactId', id || String(data.id || ''));
-        setInputValue('editContactName', data.name || '');
+        setInputValue('editContactName', data.name || button.getAttribute('data-name') || '');
         setInputValue('editContactContactName', data.contact_name || '');
         setInputValue('editContactTaxId', data.tax_id || '');
         setInputValue('editContactPhone', data.phone || '');

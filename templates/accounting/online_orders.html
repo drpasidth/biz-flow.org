@@ -1,0 +1,139 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">🛒 ออเดอร์ออนไลน์</h1>
+        <small class="text-muted">
+            คำสั่งซื้อจากร้าน E-Shop — ตรวจสลิปแล้วอนุมัติ จึงจะลงประวัติการขายและบัญชี
+        </small>
+    </div>
+    <a href="{% tenant_url 'accounting:ecommerce_sales_report' %}?view=orders" class="btn btn-outline-secondary btn-sm">รายงานขาย Ecommerce</a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card panel p-3 h-100">
+            <div class="text-muted small">รออนุมัติ (มีสลิป/ส่งแล้ว)</div>
+            <div class="fs-4 fw-bold text-warning">{{ pending_approval }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card panel p-3 h-100">
+            <div class="text-muted small">รอชำระ / ยังไม่มีสลิป</div>
+            <div class="fs-4 fw-bold">{{ waiting_payment }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card panel p-3 h-100">
+            <div class="text-muted small">วิธีใช้</div>
+            <div class="small mb-0">กด <strong>ตรวจสลิป / อนุมัติ</strong> → ตรวจหลักฐาน → บันทึกขาย ใบกำกับจะไปอยู่ที่ประวัติการขาย</div>
+        </div>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-3 gap-1 flex-wrap">
+    <li class="nav-item">
+        <a class="nav-link {% if status_filter == 'open' %}active{% endif %}" href="{% tenant_url 'accounting:online_orders' %}">รอจัดการ</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if status_filter == 'pending_approval' %}active{% endif %}" href="{% tenant_url 'accounting:online_orders' %}?status=pending_approval">รออนุมัติ{% if pending_approval %} <span class="badge text-bg-warning text-dark">{{ pending_approval }}</span>{% endif %}</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if status_filter == 'pending' %}active{% endif %}" href="{% tenant_url 'accounting:online_orders' %}?status=pending">รอชำระ</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if status_filter == 'approved' %}active{% endif %}" href="{% tenant_url 'accounting:online_orders' %}?status=approved">อนุมัติแล้ว</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if status_filter == 'cancelled' %}active{% endif %}" href="{% tenant_url 'accounting:online_orders' %}?status=cancelled">ยกเลิก</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if status_filter == 'all' %}active{% endif %}" href="{% tenant_url 'accounting:online_orders' %}?status=all">ทั้งหมด</a>
+    </li>
+</ul>
+
+<div class="card panel p-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>เลขที่</th>
+                    <th>วันที่</th>
+                    <th>ลูกค้า</th>
+                    <th>โทร / อีเมล</th>
+                    <th>สถานะ</th>
+                    <th>สลิป</th>
+                    <th class="text-end">ยอด</th>
+                    <th>ใบขาย</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for order in orders %}
+                <tr class="{% if order.status == 'pending_approval' %}table-warning{% endif %}">
+                    <td class="fw-semibold">{{ order.order_no }}</td>
+                    <td>{{ order.created_at|date:'d/m/Y H:i' }}</td>
+                    <td>
+                        {{ order.customer_name|default:'—' }}
+                        {% if order.customer_address %}<div class="small text-muted">{{ order.customer_address|truncatechars:60 }}</div>{% endif %}
+                    </td>
+                    <td class="small">
+                        {{ order.customer_phone|default:'—' }}<br>
+                        {{ order.customer_email|default:'' }}
+                    </td>
+                    <td>
+                        {% if order.status == 'approved' %}
+                        <span class="badge text-bg-success">{{ order.get_status_display }}</span>
+                        {% elif order.status == 'pending_approval' %}
+                        <span class="badge text-bg-warning text-dark">{{ order.get_status_display }}</span>
+                        {% elif order.status == 'cancelled' %}
+                        <span class="badge text-bg-danger">{{ order.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">{{ order.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if order.payment_slip %}
+                        <span class="badge text-bg-success">มีสลิป</span>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">{{ order.total|currency }}</td>
+                    <td>
+                        {% if order.approved_invoice_id %}
+                        <a href="{% tenant_url 'accounting:invoice_print' order.approved_invoice_id %}">{{ order.approved_invoice.inv_no }}</a>
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        {% if can_approve_online_order and order.status != 'approved' and order.status != 'cancelled' %}
+                        <form method="post" class="d-inline" action="{% tenant_url 'accounting:online_payment' order.id %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="approve_order_preview">
+                            <button type="submit" class="btn btn-sm btn-success">อนุมัติ</button>
+                        </form>
+                        <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิกออเดอร์ {{ order.order_no }} ?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="cancel_order">
+                            <input type="hidden" name="order_id" value="{{ order.id }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">ยกเลิก</button>
+                        </form>
+                        {% endif %}
+                        <a class="btn btn-sm {% if order.status == 'pending_approval' %}btn-warning{% else %}btn-outline-primary{% endif %}"
+                           href="{% tenant_url 'accounting:online_payment' order.id %}">
+                            {% if order.status == 'approved' %}เปิดออเดอร์{% elif order.status == 'cancelled' %}ดูออเดอร์{% else %}ตรวจสลิป{% endif %}
+                        </a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="9" class="text-center text-muted py-4">ยังไม่มีออเดอร์ออนไลน์ในมุมมองนี้</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

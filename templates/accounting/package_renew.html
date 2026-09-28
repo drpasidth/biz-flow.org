@@ -84,8 +84,12 @@
                 </div>
                 {% if card.billing and card.billing.is_upgrade_diff %}
                 <div class="small text-primary mb-2">
-                    ชำระส่วนต่าง {{ card.billing.amount|floatformat:0 }} บาท
-                    {% if card.billing.label %} — {{ card.billing.label }}{% endif %}
+                    ชำระ {{ card.billing.amount|floatformat:0 }} บาท
+                    (หักยอดเหลือแพ็กเกจเดิม {{ card.billing.credit|floatformat:0 }} บาท)
+                </div>
+                {% elif current_is_free_tier and card.is_upgrade and card.billing %}
+                <div class="small text-muted mb-2">
+                    ช่วงทดลองใช้ — ชำระราคาเต็ม ไม่หักเครดิตแพ็กเกจทดลองใช้
                 </div>
                 {% elif pkg.price_note %}
                 <div class="small text-muted mb-2">{{ pkg.price_note }}</div>

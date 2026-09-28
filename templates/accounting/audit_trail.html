@@ -96,6 +96,9 @@
                 <th style="width:8rem">การทำรายการ</th>
                 <th style="width:9rem">ขอบเขต</th>
                 <th style="width:7rem">ผู้ใช้</th>
+                <th style="width:8rem">เลขเอกสาร</th>
+                <th style="width:5rem">จำนวนรายการ</th>
+                <th style="width:7rem">จำนวนเงินที่เปลี่ยน</th>
                 <th>สรุป</th>
                 <th style="width:10rem">เอกสาร</th>
                 <th style="width:4rem"></th>
@@ -112,6 +115,9 @@
                     {% empty %}—{% endfor %}
                 </td>
                 <td class="small">{{ row.entry.username|default:"—" }}</td>
+                <td class="small">{{ row.doc_no|default:"—" }}</td>
+                <td class="small text-end">{{ row.item_count|default:"—" }}</td>
+                <td class="small text-end">{% if row.amount_changed is not None %}{{ row.amount_changed }}{% else %}—{% endif %}</td>
                 <td>
                     <div>{{ row.entry.summary }}</div>
                     {% if row.entry.reason %}
@@ -127,7 +133,7 @@
             </tr>
             {% if row.before_json or row.after_json %}
             <tr class="collapse" id="audit-{{ row.entry.id }}">
-                <td colspan="7" class="bg-light">
+                <td colspan="10" class="bg-light">
                     <div class="row g-3 p-2">
                         {% if row.before_json %}
                         <div class="col-md-6">

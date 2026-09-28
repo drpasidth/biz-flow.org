@@ -74,15 +74,36 @@ def fiscal_year(request):
     app_title = 'Managerial Accounting'
     app_subtitle = 'Management Accounting System'
     rd_software_notice = ''
+    show_rd_software_notice = True
     try:
         from .ui_i18n import get_request_language
         app_setting = AppSetting.get_singleton()
         branding = app_setting.branding(get_request_language(request))
         app_title = branding['title']
         app_subtitle = branding['subtitle']
+        show_rd_software_notice = bool(getattr(app_setting, 'show_rd_software_notice', True))
         rd_software_notice = (getattr(app_setting, 'rd_software_notice', None) or '').strip()
     except (ProgrammingError, Exception):
         pass
+    if not show_rd_software_notice:
+        rd_software_notice = ''
+    elif not rd_software_notice:
+        rd_software_notice = (
+            'ซอฟต์แวร์นี้พัฒนาโดยห้างหุ้นส่วนจำกัด พีเอส อีโวลูชั่น '
+            '(PS Evolution Limited Partnership) เป็นซอฟต์แวร์ตามมาตรฐานซอฟต์แวร์เพื่อภาษีสรรพากร '
+            'ของกรมสรรพากร ชนิด ก. สำหรับรายงานภาษีขาย รายงานภาษีซื้อ และรายงานสินค้าและวัตถุดิบ ตามมาตรา 87'
+        )
+    staff_access = {'read_count': 0, 'record_count': 0, 'edit_count': 0, 'current_level': ''}
+    editor_password_set = False
+    editor_session_ok = False
+    if tenant and request.user.is_authenticated:
+        try:
+            from .rd_compliance import editor_password_is_set, editor_session_ok as _editor_ok, staff_access_summary
+            staff_access = staff_access_summary(tenant, request.user)
+            editor_password_set = editor_password_is_set(request.user, tenant)
+            editor_session_ok = _editor_ok(request)
+        except (ProgrammingError, Exception):
+            pass
     pending_payment = None
     if tenant:
         try:
@@ -99,14 +120,20 @@ def fiscal_year(request):
         except (ProgrammingError, Exception):
             pending_payment = None
     ecommerce_inbox_unread = 0
+    ecommerce_orders_pending = 0
     if tenant and request.user.is_authenticated:
         try:
-            from .models import EcommerceContactMessage
+            from .models import EcommerceContactMessage, OnlineOrder
             ecommerce_inbox_unread = EcommerceContactMessage.objects.filter(
                 tenant=tenant, is_read=False,
             ).count()
+            ecommerce_orders_pending = OnlineOrder.objects.filter(
+                tenant=tenant,
+                status=OnlineOrder.STATUS_PENDING_APPROVAL,
+            ).count()
         except (ProgrammingError, Exception):
             ecommerce_inbox_unread = 0
+            ecommerce_orders_pending = 0
     virtual_journal_enabled = bool(
         company_setting and getattr(company_setting, 'virtual_journal_enabled', False)
     )
@@ -154,6 +181,9 @@ def fiscal_year(request):
         'app_title': app_title,
         'app_subtitle': app_subtitle,
         'rd_software_notice': rd_software_notice,
+        'staff_access': staff_access,
+        'editor_password_set': editor_password_set,
+        'editor_session_ok': editor_session_ok,
         'tenant_package': getattr(tenant, 'package', None) if tenant else None,
         'tenant_package_entitled': tenant.is_package_entitled if tenant else True,
         'tenant_trial_ends_at': getattr(tenant, 'trial_ends_at', None) if tenant else None,
@@ -163,6 +193,7 @@ def fiscal_year(request):
         'tenant_package_locked': tenant.is_package_locked() if tenant else False,
         'tenant_needs_expiry_warning': tenant.needs_expiry_warning() if tenant else False,
         'ecommerce_inbox_unread': ecommerce_inbox_unread,
+        'ecommerce_orders_pending': ecommerce_orders_pending,
         'virtual_journal_enabled': virtual_journal_enabled,
         'virtual_journal_pending': virtual_journal_pending,
         'virtual_journal_stale': virtual_journal_stale,

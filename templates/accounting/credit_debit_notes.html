@@ -203,13 +203,13 @@
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="note_type" id="typeCN" value="credit" checked>
                             <label class="form-check-label fw-semibold" for="typeCN">
-                                <span class="badge bg-danger me-1">CN</span>เครดิตโน้ต (ลดยอดหนี้)
+                                <span class="badge bg-danger me-1">CN</span>ใบลดหนี้
                             </label>
                         </div>
                         <div class="form-check form-check-inline">
                             <input class="form-check-input" type="radio" name="note_type" id="typeDN" value="debit">
                             <label class="form-check-label fw-semibold" for="typeDN">
-                                <span class="badge bg-primary me-1">DN</span>เดบิตโน้ต (เพิ่มยอดหนี้)
+                                <span class="badge bg-primary me-1">DN</span>ใบเพิ่มหนี้
                             </label>
                         </div>
                     </div>
@@ -229,9 +229,9 @@
                             <input type="date" name="ndate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label fw-semibold">อ้างอิงใบกำกับ (ถ้ามี)</label>
-                            <select name="ref_invoice_id" id="noteRefInvoiceSelect" class="form-select">
-                                <option value="">-- ไม่อ้างอิง --</option>
+                            <label class="form-label fw-semibold">อ้างอิงใบกำกับภาษีเดิม <span class="text-danger">*</span></label>
+                            <select name="ref_invoice_id" id="noteRefInvoiceSelect" class="form-select" required>
+                                <option value="">-- เลือกใบกำกับภาษีเดิม --</option>
                                 {% for inv in invoices %}
                                     <option value="{{ inv.id }}" data-customer-id="{{ inv.customer_id }}">
                                         {{ inv.inv_no }} — {{ inv.customer.name }} ({{ inv.idate|date:'d/m/Y' }})
@@ -241,8 +241,8 @@
                             <div class="form-text">เลือกใบกำกับเพื่อยกรายการสินค้ามาใส่ด้านล่าง — แก้ไขรายละเอียด/จำนวน/ราคาได้</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-semibold">เหตุผล / รายละเอียด</label>
-                            <input type="text" name="reason" class="form-control" placeholder="ระบุเหตุผลในการออกเอกสาร">
+                            <label class="form-label fw-semibold">สาเหตุการออกใบลดหนี้/ใบเพิ่มหนี้ <span class="text-danger">*</span></label>
+                            <input type="text" name="reason" class="form-control" placeholder="ระบุสาเหตุตามมาตรา 86/9 หรือ 86/10" required>
                         </div>
                         <div class="col-md-3 d-flex align-items-end">
                             <div class="form-check">

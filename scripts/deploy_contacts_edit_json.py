@@ -14,9 +14,7 @@ LOCAL = Path(r'E:\accounting_2-pos')
 SERVICE = 'gunicorn-accounting_ecommerce.service'
 FILES = [
     'accounting/views.py',
-    'accounting/templatetags/accounting_extras.py',
     'templates/accounting/contacts.html',
-    'templates/accounting/withholding_tax_certificate_form.html',
 ]
 
 
@@ -44,8 +42,10 @@ def main():
             remote = f'{REMOTE}/{rel}'
             print(f'upload {rel}')
             scp.put(str(local), remote)
-    run(ssh, f'systemctl restart {SERVICE}')
-    run(ssh, 'sleep 2; curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3014/')
+    run(ssh, f'chown www-data:www-data {" ".join(f"{REMOTE}/{r}" for r in FILES)}')
+    run(ssh, f'cd {REMOTE} && ./venv/bin/python manage.py check')
+    run(ssh, f'systemctl restart {SERVICE} && sleep 2 && systemctl is-active {SERVICE}')
+    run(ssh, 'curl -s -o /dev/null -w %{http_code} http://127.0.0.1:3014/login/')
     ssh.close()
     print('\nOK')
 

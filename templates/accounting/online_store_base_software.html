@@ -1,0 +1,161 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="{{ ui_language|default:'th' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block page_title %}{% if ecommerce_setting and ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}{% else %}Software{% endif %}{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --sw-navy: #0b3a73; --sw-blue: #1d6fbf; --sw-sky: #e8f3fc; }
+        body { font-family: "Noto Sans Thai", system-ui, sans-serif; color: #1b2838; }
+        .sw-topbar { background: var(--sw-navy); color: #d6e6f5; font-size: 14px; }
+        .sw-topbar a { color: #fff; text-decoration: none; }
+        .sw-nav { background: #fff; border-bottom: 1px solid #e6eef6; }
+        .sw-nav .navbar-brand { color: var(--sw-navy); font-weight: 700; }
+        .sw-nav .nav-link { color: #234; font-weight: 600; }
+        .sw-nav .nav-link:hover { color: var(--sw-blue); }
+        .btn-trial { background: var(--sw-blue); color: #fff; border-radius: 999px; font-weight: 700; padding: 8px 18px; }
+        .btn-trial:hover { background: var(--sw-navy); color: #fff; }
+        .sw-hero { background: linear-gradient(115deg, #f4f9fd 0%, #fff 48%, #e7f2fb 100%); }
+        .sw-kicker { color: var(--sw-blue); font-weight: 700; letter-spacing: .04em; }
+        .sw-hero h1 { color: var(--sw-navy); font-weight: 700; line-height: 1.25; }
+        .sw-module { background: #fff; border: 1px solid #e6eef6; border-radius: 16px; height: 100%; padding: 22px; }
+        .sw-module:hover { box-shadow: 0 10px 28px rgba(11,58,115,.08); }
+        .sw-price { border: 1px solid #d7e6f5; border-radius: 18px; background: #fff; height: 100%; }
+        .sw-price .head { background: var(--sw-navy); color: #fff; border-radius: 18px 18px 0 0; padding: 18px; }
+        .cart-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1040; display: none; }
+        .cart-sidebar { position: fixed; top: 0; right: 0; width: 380px; max-width: 100%; height: 100%; background: #fff; z-index: 1050; transform: translateX(100%); transition: transform .25s; overflow-y: auto; }
+        .cart-sidebar.open { transform: translateX(0); }
+        .messages { list-style: none; margin: 0; padding: 12px 16px 0; }
+        .messages li { background: #e8f6ee; border: 1px solid #b7e4c7; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+        .messages .error { background: #fdeCEC; border-color: #f5c2c7; }
+        label { font-weight: 600; font-size: 14px; }
+        input[type="text"], input[type="email"], input[type="tel"], textarea, select {
+            width: 100%; padding: 10px 12px; border: 1px solid #ced4da; border-radius: 8px; font: inherit;
+        }
+        footer.sw-foot { background: #08284f; color: #d5e4f2; }
+        footer.sw-foot a { color: #fff; text-decoration: none; }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <div class="sw-topbar py-2">
+        <div class="container d-flex flex-wrap justify-content-between gap-2">
+            <span>
+                {% if ecommerce_setting and ecommerce_setting.display_announcement %}
+                    {{ ecommerce_setting.display_announcement }}
+                {% elif ecommerce_setting and ecommerce_setting.display_contact_text %}
+                    {{ ecommerce_setting.display_contact_text|truncatechars:80 }}
+                {% else %}
+                    ซอฟต์แวร์สำหรับธุรกิจ ใช้งานออนไลน์ได้ทุกที่
+                {% endif %}
+            </span>
+            <span>{% if current_company_setting and current_company_setting.phone %}{{ current_company_setting.phone }}{% endif %}</span>
+        </div>
+    </div>
+    <nav class="navbar navbar-expand-lg sw-nav sticky-top">
+        <div class="container">
+            <a class="navbar-brand d-inline-flex align-items-center gap-2" href="{% tenant_url 'accounting:online_products' %}">
+                {% if ecommerce_setting and ecommerce_setting.logo %}
+                <img src="{{ ecommerce_setting.logo.url }}" alt="" style="height:{% firstof ecommerce_setting.logo_height 36 %}px;width:auto;">
+                {% endif %}
+                <span>
+                    {% if ecommerce_setting and ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}
+                    {% elif current_company_setting and current_company_setting.company_name %}{{ current_company_setting.company_name }}
+                    {% else %}Software{% endif %}
+                </span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#swNav"><span class="navbar-toggler-icon"></span></button>
+            <div class="collapse navbar-collapse" id="swNav">
+                <ul class="navbar-nav mx-auto">
+                    <li class="nav-item"><a class="nav-link" href="{% tenant_url 'accounting:online_products' %}">หน้าหลัก</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% tenant_url 'accounting:online_products' %}#features">คุณสมบัติ</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% tenant_url 'accounting:online_products' %}#pricing">ราคาและบริการ</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{% tenant_url 'accounting:online_products' %}#contact">ติดต่อเรา</a></li>
+                </ul>
+                <div class="d-flex align-items-center gap-2">
+                    <a class="btn-trial text-decoration-none" href="{% tenant_url 'accounting:online_products' %}#pricing">ทดลองใช้งาน / สั่งซื้อ</a>
+                    <button class="btn btn-outline-primary position-relative" type="button" onclick="toggleCart()">
+                        <i class="fas fa-shopping-cart"></i>
+                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ cart_count|default:0 }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="cart-overlay" id="cartOverlay" onclick="toggleCart()"></div>
+    <div class="cart-sidebar" id="cartSidebar">
+        <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">รายการสั่งซื้อ</h5>
+            <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleCart()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="p-3">
+            {% for row in drawer_cart_rows %}
+            <div class="d-flex justify-content-between gap-2 border-bottom py-2">
+                <div>
+                    <div class="fw-semibold">{{ row.product.display_name|default:row.product.name }}</div>
+                    <small class="text-muted">{{ row.qty }} × {{ row.unit_price|currency }}</small>
+                </div>
+                <div class="text-end">
+                    <div class="fw-bold">{{ row.amount|currency }}</div>
+                    <form method="post" action="{% tenant_url 'accounting:online_cart' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="update">
+                        <button class="btn btn-sm btn-link text-danger p-0" name="remove_pid" value="{{ row.product.id }}">ลบ</button>
+                    </form>
+                </div>
+            </div>
+            {% empty %}
+            <p class="text-muted text-center">ยังไม่มีแพ็กเกจในรายการ</p>
+            {% endfor %}
+            <div class="d-flex justify-content-between mt-3"><strong>รวม</strong><strong>{{ drawer_cart_total|currency }}</strong></div>
+            <a class="btn btn-primary w-100 mt-3" href="{% tenant_url 'accounting:online_checkout' %}">ชำระเงิน</a>
+        </div>
+    </div>
+
+    {% if messages %}
+    <ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
+    {% endif %}
+
+    <main>{% block content %}{% endblock %}</main>
+
+    <footer class="sw-foot py-5 mt-5">
+        <div class="container">
+            <div class="row g-4">
+                <div class="col-md-5">
+                    <h5>{% if ecommerce_setting and ecommerce_setting.display_store_name %}{{ ecommerce_setting.display_store_name }}{% else %}Software{% endif %}</h5>
+                    <p class="mb-0">{% if ecommerce_setting and ecommerce_setting.display_footer_note %}{{ ecommerce_setting.display_footer_note }}{% else %}ซอฟต์แวร์สำหรับบริหารธุรกิจ ใช้งานผ่านอินเทอร์เน็ต{% endif %}</p>
+                </div>
+                <div class="col-md-3">
+                    <h6>เมนู</h6>
+                    <ul class="list-unstyled mb-0">
+                        <li><a href="{% tenant_url 'accounting:online_products' %}#features">คุณสมบัติ</a></li>
+                        <li><a href="{% tenant_url 'accounting:online_products' %}#pricing">ราคาและบริการ</a></li>
+                        <li><a href="{% tenant_url 'accounting:online_products' %}#contact">ติดต่อเรา</a></li>
+                    </ul>
+                </div>
+                <div class="col-md-4">
+                    <h6>ติดต่อ</h6>
+                    <p class="mb-0">{% if ecommerce_setting and ecommerce_setting.display_contact_text %}{{ ecommerce_setting.display_contact_text|linebreaksbr }}{% else %}-{% endif %}</p>
+                </div>
+            </div>
+            <hr class="border-secondary my-4">
+            <div class="small">{% if ecommerce_setting and ecommerce_setting.display_copyright %}{{ ecommerce_setting.display_copyright }}{% else %}&copy; {% now "Y" %}{% endif %}</div>
+        </div>
+    </footer>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function toggleCart() {
+            var sidebar = document.getElementById('cartSidebar');
+            var overlay = document.getElementById('cartOverlay');
+            var open = sidebar.classList.toggle('open');
+            overlay.style.display = open ? 'block' : 'none';
+        }
+    </script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

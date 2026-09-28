@@ -45,9 +45,12 @@ def compute_applicant_status(tenant) -> str:
         return PackageApplicant.STATUS_EXPIRED
     if days is not None and 0 <= days <= 60:
         return PackageApplicant.STATUS_EXPIRING
+    from .package_rules import is_unpaid_trial, tenant_has_paid_subscription
     package = tenant.package
-    if package and getattr(package, 'is_free_tier', False):
+    if is_unpaid_trial(tenant) or (package and getattr(package, 'is_free_tier', False)):
         return PackageApplicant.STATUS_ACTIVE_TRIAL
+    if package and tenant_has_paid_subscription(tenant):
+        return PackageApplicant.STATUS_ACTIVE_PAID
     if package:
         return PackageApplicant.STATUS_ACTIVE_PAID
     return PackageApplicant.STATUS_ACTIVE_TRIAL
@@ -187,7 +190,10 @@ def record_applicant_approved(*, tenant, approved_by=None):
         package_name=applicant.package_name,
         created_by=approved_by,
     )
-    if applicant.package_id and getattr(applicant.package, 'is_free_tier', False):
+    from .package_rules import is_unpaid_trial
+    if applicant.package_id and (
+        is_unpaid_trial(tenant) or getattr(applicant.package, 'is_free_tier', False)
+    ):
         add_applicant_event(
             applicant,
             PackageApplicantEvent.EVENT_TRIAL_STARTED,

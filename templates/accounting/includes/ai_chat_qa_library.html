@@ -1,0 +1,240 @@
+{% load accounting_extras %}
+<script>
+(function () {
+    const messages = document.getElementById('aiChatMessages');
+    const list = document.getElementById('aiQaLibraryList');
+    const searchInput = document.getElementById('aiQaLibrarySearch');
+    if (!messages || !list) return;
+
+    const libraryUrl = "{% tenant_url 'accounting:ai_chat_qa_library' %}";
+    const LABELS = {
+        save: '{% ui_t %}บันทึกเข้าคลัง{% endui_t %}',
+        saved: '{% ui_t %}บันทึกแล้ว{% endui_t %}',
+        saving: '{% ui_t %}กำลังบันทึก...{% endui_t %}',
+        loading: '{% ui_t %}กำลังโหลดคลัง Q&A...{% endui_t %}',
+        empty: '{% ui_t %}ยังไม่มีรายการในคลัง{% endui_t %}',
+        notFound: '{% ui_t %}ไม่พบรายการในคลัง{% endui_t %}',
+        remove: '{% ui_t %}ลบ{% endui_t %}',
+    };
+    const SKIP_ANSWERS = new Set([
+        'กำลังถาม AI...',
+        'Asking AI...',
+        'สวัสดีครับ ผมเป็น AI Accounting Advisor ถามเรื่องการลงบัญชี ภาษี หรืองบการเงินได้เลย',
+        'Hello, I am an AI Accounting Advisor. You can ask about accounting, taxes, or financial statements.',
+    ]);
+
+    let itemsById = {};
+    let searchTimer = null;
+
+    function itemUrl(id) {
+        return libraryUrl.replace(/\/?$/, '/') + encodeURIComponent(id) + '/';
+    }
+
+    function formatWhen(value) {
+        if (!value) return '';
+        const dt = new Date(value);
+        if (Number.isNaN(dt.getTime())) return String(value);
+        return dt.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function bubbleText(bubble) {
+        if (!bubble) return '';
+        const textEl = bubble.querySelector('.ai-chat-message-text');
+        if (textEl) return (textEl.textContent || '').trim();
+        const clone = bubble.cloneNode(true);
+        clone.querySelectorAll('.ai-qa-save-wrap').forEach(function (el) { el.remove(); });
+        return (clone.textContent || '').trim();
+    }
+
+    function shouldOfferSave(answer) {
+        return Boolean(answer) && !SKIP_ANSWERS.has(answer);
+    }
+
+    function precedingUserQuestion(assistantBubble) {
+        const prev = assistantBubble.previousElementSibling;
+        if (!prev || !prev.classList.contains('user')) return '';
+        return bubbleText(prev);
+    }
+
+    async function saveQa(question, answer, btn) {
+        btn.disabled = true;
+        btn.textContent = LABELS.saving;
+        try {
+            const response = await fetch(libraryUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': getCsrfToken(),
+                },
+                body: JSON.stringify({ question: question, answer: answer }),
+            });
+            const data = await parseFetchJson(response);
+            if (!response.ok) {
+                throw new Error(data.error || LABELS.save);
+            }
+            btn.textContent = LABELS.saved;
+            await loadLibrary(searchInput ? searchInput.value : '');
+        } catch (error) {
+            btn.disabled = false;
+            btn.textContent = LABELS.save;
+            btn.title = (error && error.message) || LABELS.save;
+        }
+    }
+
+    function attachSaveButton(bubble) {
+        if (!bubble || !bubble.classList.contains('assistant')) return;
+        if (bubble.dataset.fromLibrary === '1') return;
+        if (bubble.querySelector('.ai-qa-save-wrap')) return;
+        const question = precedingUserQuestion(bubble);
+        const answer = bubbleText(bubble);
+        if (!question || !shouldOfferSave(answer)) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'ai-qa-save-wrap';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-outline-primary btn-sm ai-qa-save-btn';
+        btn.textContent = LABELS.save;
+        btn.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            saveQa(question, answer, btn);
+        });
+        wrap.appendChild(btn);
+        bubble.appendChild(wrap);
+    }
+
+    function enhanceAssistantBubbles() {
+        messages.querySelectorAll('.ai-chat-message.assistant').forEach(attachSaveButton);
+    }
+
+    function appendLibraryPair(item) {
+        const question = item.question || '';
+        const answer = item.answer || '';
+        const qBubble = appendAiChatMessage('user', question);
+        const aBubble = appendAiChatMessage('assistant', answer);
+        if (qBubble) qBubble.dataset.fromLibrary = '1';
+        if (aBubble) {
+            aBubble.dataset.fromLibrary = '1';
+            aBubble.querySelector('.ai-qa-save-wrap')?.remove();
+        }
+    }
+
+    function renderItems(items, query) {
+        if (!items.length) {
+            list.innerHTML = `<div class="ai-qa-library-empty">${escapeHtml(query ? LABELS.notFound : LABELS.empty)}</div>`;
+            return;
+        }
+        list.innerHTML = items.map(function (item) {
+            const when = formatWhen(item.created_at);
+            return `
+                <div class="ai-qa-library-item" data-id="${escapeHtml(item.id)}" role="button" tabindex="0">
+                    <div class="ai-qa-library-item-title">${escapeHtml(item.title || item.question || '')}</div>
+                    <div class="ai-qa-library-item-meta">
+                        <span>${escapeHtml(when)}</span>
+                        <button type="button" class="btn btn-link btn-sm text-danger p-0 ai-qa-library-delete" data-id="${escapeHtml(item.id)}" title="${escapeHtml(LABELS.remove)}" aria-label="${escapeHtml(LABELS.remove)}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                </div>`;
+        }).join('');
+    }
+
+    async function loadLibrary(query) {
+        const q = (query || '').trim();
+        list.innerHTML = `<div class="ai-qa-library-empty">${escapeHtml(LABELS.loading)}</div>`;
+        try {
+            const url = q ? `${libraryUrl}?q=${encodeURIComponent(q)}` : libraryUrl;
+            const response = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRFToken': getCsrfToken(),
+                },
+            });
+            const data = await parseFetchJson(response);
+            if (!response.ok) {
+                throw new Error(data.error || LABELS.loading);
+            }
+            const items = Array.isArray(data.items) ? data.items : [];
+            itemsById = {};
+            items.forEach(function (item) {
+                itemsById[String(item.id)] = item;
+            });
+            renderItems(items, q);
+        } catch (error) {
+            list.innerHTML = `<div class="ai-qa-library-empty">${escapeHtml((error && error.message) || LABELS.empty)}</div>`;
+        }
+    }
+
+    async function deleteItem(id) {
+        if (!id) return;
+        try {
+            const response = await fetch(itemUrl(id), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRFToken': getCsrfToken(),
+                },
+                body: JSON.stringify({ action: 'delete' }),
+            });
+            const data = await parseFetchJson(response);
+            if (!response.ok) {
+                throw new Error(data.error || LABELS.remove);
+            }
+            await loadLibrary(searchInput ? searchInput.value : '');
+        } catch (error) {
+            list.innerHTML = `<div class="ai-qa-library-empty">${escapeHtml((error && error.message) || LABELS.remove)}</div>`;
+        }
+    }
+
+    list.addEventListener('click', function (event) {
+        const del = event.target.closest('.ai-qa-library-delete');
+        if (del) {
+            event.preventDefault();
+            event.stopPropagation();
+            deleteItem(del.dataset.id);
+            return;
+        }
+        const itemEl = event.target.closest('.ai-qa-library-item');
+        if (!itemEl) return;
+        const item = itemsById[String(itemEl.dataset.id)];
+        if (!item) return;
+        list.querySelectorAll('.ai-qa-library-item.active').forEach(function (el) {
+            el.classList.remove('active');
+        });
+        itemEl.classList.add('active');
+        appendLibraryPair(item);
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function () {
+                loadLibrary(searchInput.value);
+            }, 250);
+        });
+        searchInput.addEventListener('search', function () {
+            loadLibrary(searchInput.value);
+        });
+    }
+
+    document.getElementById('aiChatModal')?.addEventListener('shown.bs.modal', function () {
+        loadLibrary(searchInput ? searchInput.value : '');
+        enhanceAssistantBubbles();
+    });
+
+    const observer = new MutationObserver(function () {
+        enhanceAssistantBubbles();
+    });
+    observer.observe(messages, { childList: true, subtree: true, characterData: true });
+
+    enhanceAssistantBubbles();
+    loadLibrary(searchInput ? searchInput.value : '');
+})();
+</script>

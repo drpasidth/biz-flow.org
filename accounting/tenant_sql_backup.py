@@ -3,7 +3,7 @@ Per-tenant SQL backup / restore for shared-database multi-tenancy.
 
 Export produces a PostgreSQL-compatible .sql file with DELETE + INSERT statements
 for every row belonging to one tenant (including child tables without a tenant FK).
-Filename convention: ``{tenant_name}{ddmmyyyy}.sql``.
+Filename convention: ``{tenant_name}_backup.sql``.
 """
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from django.apps import apps
 from django.db import connection, transaction
 from django.db.models import Model, QuerySet
 from django.utils import timezone
-from django.utils.text import get_valid_filename
 
 
 BACKUP_FORMAT = 'ACCOUNTING2_TENANT_SQL_BACKUP'
@@ -85,16 +84,24 @@ def _resolve_model(label: str) -> type[Model]:
     return apps.get_model(label)
 
 
-def backup_filename(tenant, when: Optional[date] = None) -> str:
-    """Return ``{tenant_name}{ddmmyyyy}.sql`` (filesystem-safe)."""
-    when = when or timezone.localdate()
-    raw_name = (tenant.name or tenant.slug or 'tenant').strip()
-    safe = get_valid_filename(raw_name).replace(' ', '_')
-    safe = safe.strip('._-')
+def backup_filename(tenant) -> str:
+    """Return ``{tenant_name}_backup.sql``, keeping Thai characters."""
+    raw_name = (getattr(tenant, 'name', None) or getattr(tenant, 'slug', None) or 'tenant').strip()
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', raw_name)
+    safe = re.sub(r'\s+', ' ', safe).strip(' .')
     if not safe:
-        safe = get_valid_filename(tenant.slug) or 'tenant'
-        safe = safe.strip('._-') or 'tenant'
-    return f'{safe}{when.strftime("%d%m%Y")}.sql'
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', (getattr(tenant, 'slug', None) or 'tenant')).strip(' .') or 'tenant'
+    return f'{safe}_backup.sql'
+
+
+def content_disposition_attachment(filename: str) -> str:
+    """Attachment header that keeps a Unicode tenant name in the download."""
+    from urllib.parse import quote
+    ascii_name = filename.encode('ascii', 'ignore').decode().strip('._') or 'backup.sql'
+    if not ascii_name.lower().endswith('.sql'):
+        ascii_name = 'backup.sql'
+    encoded = quote(filename, safe='')
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{encoded}"
 
 
 def _concrete_columns(model: type[Model]) -> List[str]:
@@ -169,6 +176,34 @@ def _sql_literal_for_field(field, value: Any) -> str:
 
 def _queryset_for(tenant, model: type[Model], filter_path: str) -> QuerySet:
     return model.objects.filter(**{filter_path: tenant}).order_by('pk')
+
+
+def _raw_wipe_tenant(cursor, tenant_id: int) -> None:
+    """Delete this tenant's backup tables on the same connection that will INSERT."""
+    tid = int(tenant_id)
+    for label, filter_path in reversed(EXPORT_TABLES):
+        model = _resolve_model(label)
+        table = model._meta.db_table
+        if filter_path == 'tenant':
+            cursor.execute(
+                f'DELETE FROM {_quote_ident(table)} WHERE {_quote_ident("tenant_id")} = %s',
+                [tid],
+            )
+            continue
+        parent_field = filter_path.split('__')[0]
+        parent_model_field = model._meta.get_field(parent_field)
+        parent_model = parent_model_field.related_model
+        parent_table = parent_model._meta.db_table
+        fk_col = parent_model_field.column
+        rest = '__'.join(filter_path.split('__')[1:])
+        if rest != 'tenant':
+            continue
+        cursor.execute(
+            f'DELETE FROM {_quote_ident(table)} WHERE {_quote_ident(fk_col)} IN '
+            f'(SELECT {_quote_ident("id")} FROM {_quote_ident(parent_table)} '
+            f'WHERE {_quote_ident("tenant_id")} = %s)',
+            [tid],
+        )
 
 
 def wipe_tenant_backup_tables(tenant) -> None:
@@ -422,6 +457,228 @@ def _split_sql_statements(sql_text: str) -> List[str]:
     return stmts
 
 
+_INSERT_RE = re.compile(
+    r'^INSERT INTO "([^"]+)" \(([^)]+)\) VALUES \((.*)\)\s*;?\s*$',
+    re.S,
+)
+
+
+def _split_csv_values(values: str) -> List[str]:
+    parts: List[str] = []
+    buf: List[str] = []
+    in_str = False
+    i = 0
+    while i < len(values):
+        ch = values[i]
+        if in_str:
+            buf.append(ch)
+            if ch == "'":
+                if i + 1 < len(values) and values[i + 1] == "'":
+                    buf.append(values[i + 1])
+                    i += 2
+                    continue
+                in_str = False
+            i += 1
+            continue
+        if ch == "'":
+            in_str = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ',':
+            parts.append(''.join(buf).strip())
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf or values.endswith(','):
+        parts.append(''.join(buf).strip())
+    return parts
+
+
+def _parse_insert_statement(stmt: str):
+    match = _INSERT_RE.match(stmt.strip())
+    if not match:
+        return None
+    table = match.group(1)
+    columns = [col.strip().strip('"') for col in match.group(2).split(',')]
+    parts = _split_csv_values(match.group(3))
+    if len(parts) != len(columns):
+        return None
+    return table, columns, parts
+
+
+def _model_by_table() -> dict:
+    found = {}
+    for label, _filter_path in EXPORT_TABLES:
+        model = _resolve_model(label)
+        found[model._meta.db_table] = model
+    return found
+
+
+def _fk_columns(model):
+    found = []
+    for field in model._meta.local_fields:
+        if not getattr(field, 'many_to_one', False) or not field.column:
+            continue
+        remote = field.related_model
+        if remote is None:
+            continue
+        found.append((field.column, remote._meta.db_table))
+    return found
+
+
+def _alloc_new_ids(cursor, table: str, pk_col: str, count: int) -> List[int]:
+    cursor.execute(
+        f'SELECT COALESCE(MAX({_quote_ident(pk_col)}), 0) FROM {_quote_ident(table)}'
+    )
+    start = int(cursor.fetchone()[0] or 0)
+    return list(range(start + 1, start + 1 + count))
+
+
+def _execute_remapped_inserts(cursor, statements: List[str], target_tenant_id: int) -> int:
+    """Insert backup rows with fresh primary keys so another tenant's ids do not collide."""
+    parsed = []
+    for stmt in statements:
+        if not stmt.lstrip().upper().startswith('INSERT'):
+            continue
+        item = _parse_insert_statement(stmt)
+        if item is None:
+            raise TenantBackupError(f'อ่านคำสั่ง INSERT ไม่ได้: {stmt[:160]}')
+        parsed.append(item)
+
+    _raw_wipe_tenant(cursor, target_tenant_id)
+    models = _model_by_table()
+    one_to_one_tenant_tables = set()
+    for model in models.values():
+        for field in model._meta.local_fields:
+            if field.column == 'tenant_id' and getattr(field, 'one_to_one', False):
+                one_to_one_tenant_tables.add(model._meta.db_table)
+    if one_to_one_tenant_tables:
+        kept = []
+        seen_one = set()
+        for item in reversed(parsed):
+            table = item[0]
+            if table in one_to_one_tenant_tables:
+                if table in seen_one:
+                    continue
+                seen_one.add(table)
+            kept.append(item)
+        parsed = list(reversed(kept))
+    id_map: dict = {}
+    grouped: dict = {}
+    for table, columns, parts in parsed:
+        grouped.setdefault(table, []).append((columns, parts))
+    for table, rows in grouped.items():
+        model = models.get(table)
+        pk_col = model._meta.pk.column if model is not None and model._meta.pk is not None else 'id'
+        if pk_col not in rows[0][0]:
+            continue
+        idx = rows[0][0].index(pk_col)
+        new_ids = _alloc_new_ids(cursor, table, pk_col, len(rows))
+        for (_columns, parts), new_id in zip(rows, new_ids):
+            old = parts[idx]
+            if old.isdigit():
+                id_map[(table, int(old))] = new_id
+
+    inserted_keys = set()
+    deferred = []
+    inserted = 0
+    for table, columns, parts in parsed:
+        model = models.get(table)
+        pk_col = model._meta.pk.column if model is not None and model._meta.pk is not None else 'id'
+        parts = list(parts)
+        pk_idx = columns.index(pk_col) if pk_col in columns else None
+        old_pk = int(parts[pk_idx]) if pk_idx is not None and parts[pk_idx].isdigit() else None
+        new_pk = id_map.get((table, old_pk)) if old_pk is not None else None
+        if new_pk is not None and pk_idx is not None:
+            parts[pk_idx] = str(new_pk)
+
+        for col, target_table in (_fk_columns(model) if model is not None else []):
+            if col not in columns:
+                continue
+            idx = columns.index(col)
+            if col == 'tenant_id':
+                parts[idx] = str(int(target_tenant_id))
+                continue
+            raw = parts[idx]
+            if raw == 'NULL' or not raw.lstrip('-').isdigit():
+                continue
+            if target_table not in models:
+                continue
+            old_fk = int(raw)
+            mapped = id_map.get((target_table, old_fk))
+            if mapped is None:
+                parts[idx] = 'NULL'
+                continue
+            if (target_table, old_fk) in inserted_keys:
+                parts[idx] = str(mapped)
+            else:
+                parts[idx] = 'NULL'
+                if new_pk is not None:
+                    deferred.append((table, pk_col, new_pk, col, mapped))
+
+        col_sql = ', '.join(_quote_ident(col) for col in columns)
+        if table in one_to_one_tenant_tables and pk_col:
+            cursor.execute(
+                f'DELETE FROM {_quote_ident(table)} WHERE {_quote_ident("tenant_id")} = %s',
+                [int(target_tenant_id)],
+            )
+        sql = f'INSERT INTO {_quote_ident(table)} ({col_sql}) VALUES ({", ".join(parts)});'
+        try:
+            sid = transaction.savepoint() if table in one_to_one_tenant_tables else None
+            cursor.execute(sql)
+            if sid is not None:
+                transaction.savepoint_commit(sid)
+        except Exception as exc:
+            message = str(exc)
+            if sid is not None and 'tenant_id_key' in message and pk_col:
+                transaction.savepoint_rollback(sid)
+                assignments = ', '.join(
+                    f'{_quote_ident(col)} = {part}'
+                    for col, part in zip(columns, parts)
+                    if col != pk_col
+                )
+                sql = (
+                    f'UPDATE {_quote_ident(table)} SET {assignments} '
+                    f'WHERE {_quote_ident("tenant_id")} = {int(target_tenant_id)}'
+                )
+                try:
+                    cursor.execute(sql)
+                except Exception as update_exc:
+                    raise TenantBackupError(
+                        f'นำเข้าไม่สำเร็จใกล้คำสั่ง: {sql[:160]}… — {update_exc}'
+                    ) from update_exc
+            else:
+                raise TenantBackupError(
+                    f'นำเข้าไม่สำเร็จใกล้คำสั่ง: {sql[:160]}… — {exc}'
+                ) from exc
+        inserted += 1
+        if old_pk is not None:
+            inserted_keys.add((table, old_pk))
+
+    for table, pk_col, new_pk, col, mapped in deferred:
+        cursor.execute(
+            f'UPDATE {_quote_ident(table)} SET {_quote_ident(col)} = %s WHERE {_quote_ident(pk_col)} = %s',
+            [mapped, new_pk],
+        )
+
+    seen = set()
+    for table, model in models.items():
+        if table in seen:
+            continue
+        seen.add(table)
+        pk = model._meta.pk
+        if pk is None or pk.get_internal_type() not in ('AutoField', 'BigAutoField', 'SmallAutoField'):
+            continue
+        cursor.execute(
+            f"SELECT setval(pg_get_serial_sequence('{table}', '{pk.column}'), "
+            f"COALESCE((SELECT MAX({_quote_ident(pk.column)}) FROM {_quote_ident(table)}), 1))"
+        )
+    return inserted
+
+
 def import_tenant_sql(tenant, sql_text: str, *, wipe_first: bool = True) -> dict:
     """
     Restore a tenant SQL backup into ``tenant``.
@@ -429,7 +686,7 @@ def import_tenant_sql(tenant, sql_text: str, *, wipe_first: bool = True) -> dict
     - Validates backup header
     - Optionally wipes current tenant business data (recommended)
     - Rewrites tenant_id from the dump to the target tenant
-    - Executes INSERT/SELECT setval statements (skips DELETE; wipe handles that)
+    - Assigns new primary keys so a copy into another company does not collide
     """
     meta = _parse_header(sql_text)
     if meta.get('format') != BACKUP_FORMAT:
@@ -441,37 +698,14 @@ def import_tenant_sql(tenant, sql_text: str, *, wipe_first: bool = True) -> dict
     except (TypeError, ValueError) as exc:
         raise TenantBackupError('ไม่พบ tenant_id ใน header ของไฟล์ backup') from exc
 
-    rewritten = _rewrite_tenant_ids(sql_text, source_tenant_id, int(tenant.pk))
-    statements = _split_sql_statements(rewritten)
-
-    # Prefer INSERT + sequence reset only; Django wipe is safer than dump DELETEs
-    # when target tenant_id differs from source.
-    runnable = []
-    for stmt in statements:
-        upper = stmt.lstrip().upper()
-        if upper.startswith('BEGIN') or upper.startswith('COMMIT') or upper.startswith('ROLLBACK'):
-            continue
-        if upper.startswith('DELETE'):
-            continue
-        if upper.startswith('INSERT') or upper.startswith('SELECT SETVAL') or upper.startswith('SELECT SETVAL'.lower()):
-            runnable.append(stmt)
-        elif upper.startswith('SELECT') and 'SETVAL' in upper:
-            runnable.append(stmt)
+    statements = _split_sql_statements(sql_text)
 
     inserted = 0
     with transaction.atomic():
         if wipe_first:
             wipe_tenant_backup_tables(tenant)
         with connection.cursor() as cursor:
-            for stmt in runnable:
-                try:
-                    cursor.execute(stmt)
-                except Exception as exc:
-                    raise TenantBackupError(
-                        f'นำเข้าไม่สำเร็จใกล้คำสั่ง: {stmt[:160]}… — {exc}'
-                    ) from exc
-                if stmt.lstrip().upper().startswith('INSERT'):
-                    inserted += 1
+            inserted = _execute_remapped_inserts(cursor, statements, int(tenant.pk))
 
     return {
         'source_tenant_id': source_tenant_id,

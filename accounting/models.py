@@ -261,7 +261,12 @@ class AppSetting(models.Model):
             'เป็นซอฟต์แวร์เลขที่ ก-0001 และเป็นซอฟต์แวร์ตามมาตรฐานซอฟต์แวร์เพื่อภาษีสรรพากรของกรมสรรพากร ชนิด ก.'
         ),
         verbose_name='ข้อความรับรองซอฟต์แวร์ (กรมสรรพากร)',
-        help_text='แสดงที่ท้ายหน้า Home — ว่าง = ไม่แสดง',
+        help_text='แสดงที่หน้าแรกและแถบด้านบนของระบบเมื่อเปิด Show',
+    )
+    show_rd_software_notice = models.BooleanField(
+        default=True,
+        verbose_name='แสดงเลขประจำตัวซอฟต์แวร์เฮ้าส์',
+        help_text='Show = แสดงข้อความรับรองบนหน้าจอ, No Show = ไม่แสดง',
     )
     privacy_document = models.FileField(
         upload_to='legal/privacy/',
@@ -455,6 +460,41 @@ class AIChatSetting(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class AIChatQAEntry(models.Model):
+    tenant = models.ForeignKey(
+        'Tenant',
+        on_delete=models.CASCADE,
+        related_name='ai_chat_qa_entries',
+        null=True,
+        blank=True,
+        verbose_name='Tenant',
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='ai_chat_qa_entries',
+        verbose_name='ผู้บันทึก',
+    )
+    title = models.CharField(max_length=200, verbose_name='หัวข้อ')
+    question = models.TextField(verbose_name='คำถาม')
+    answer = models.TextField(verbose_name='คำตอบ')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'AI Chat Q&A Library'
+        verbose_name_plural = 'AI Chat Q&A Library'
+        indexes = [
+            models.Index(fields=['tenant', '-created_at']),
+        ]
+
+    def __str__(self):
+        return self.title or self.question[:80]
 
 
 class Journal(models.Model):
@@ -771,10 +811,12 @@ class OnlineOrder(models.Model):
     STATUS_PENDING = 'pending'
     STATUS_PENDING_APPROVAL = 'pending_approval'
     STATUS_APPROVED = 'approved'
+    STATUS_CANCELLED = 'cancelled'
     STATUS_CHOICES = [
         (STATUS_PENDING, 'รอชำระเงิน'),
         (STATUS_PENDING_APPROVAL, 'รออนุมัติ'),
         (STATUS_APPROVED, 'อนุมัติแล้ว'),
+        (STATUS_CANCELLED, 'ยกเลิก'),
     ]
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='online_orders')
     order_no = models.CharField(max_length=30, db_index=True)
@@ -828,6 +870,7 @@ class EcommerceSetting(models.Model):
     STOREFRONT_STYLE_CHOICES = [
         ('editorial', 'Editorial / Luxury (รูปแบบเดิม)'),
         ('fresh_market', 'Fresh Market (ตามแบบ 137.184.86.182:8001)'),
+        ('software', 'Software Sales (ขายซอฟต์แวร์)'),
     ]
     HERO_FONT_CHOICES = [
         ('Cormorant Garamond', 'Cormorant Garamond'),
@@ -2152,6 +2195,13 @@ class UserProfile(models.Model):
         verbose_name='รหัสผ่าน (สำเนาสำหรับ Superuser)',
         help_text='เก็บเพื่อให้ Superuser ดู/ช่วยเหลือลูกค้าได้ — อัปเดตเมื่อสร้างหรือเปลี่ยนรหัสผ่าน',
     )
+    editor_password = models.CharField(
+        max_length=128,
+        blank=True,
+        default='',
+        verbose_name='รหัสผ่านผู้แก้ไข (แฮช)',
+        help_text='รหัสสำหรับบันทึก/แก้ไขรายการภาษีและบัญชี แยกจากรหัสเข้าสู่ระบบ ตามประกาศกรมสรรพากรฉบับที่ 89',
+    )
 
     class Meta:
         verbose_name = 'โปรไฟล์ผู้ใช้ Tenant'
@@ -2442,6 +2492,17 @@ class CompanySetting(models.Model):
         max_length=7, default='#6366F1',
         verbose_name='สีใบจ่ายเงินมัดจำ',
     )
+    pos_print_font_color = models.CharField(
+        max_length=7,
+        default='#000000',
+        verbose_name='สีตัวอักษรพิมพ์ POS 80 มม.',
+        help_text='เครื่องพิมพ์สลิปมักไม่พิมพ์สีและเทา — แนะนำสีดำ',
+    )
+    pos_print_font_size = models.PositiveSmallIntegerField(
+        default=13,
+        verbose_name='ขนาดตัวอักษรพิมพ์ POS 80 มม. (px)',
+        help_text='ขนาดตัวอักษรหลักของใบกำกับภาษีอย่างย่อเมื่อพิมพ์ม้วน 80 มม. (แนะนำ 12–16)',
+    )
     theme_preset = models.CharField(max_length=30, choices=WEB_THEME_PRESETS, default='classic')
     sidebar_color = models.CharField(max_length=7, default='#17385d')
     sidebar_text_color = models.CharField(max_length=7, default='#ffffff')
@@ -2600,6 +2661,14 @@ class Invoice(models.Model):
         help_text='แสดงตรายางบริษัทบนใบกำกับ ใบวางบิล ใบส่งของ และใบเสร็จ',
     )
     note = models.TextField(blank=True)
+    tax_invoice_print_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name='จำนวนครั้งที่เปิดพิมพ์ใบกำกับภาษี',
+    )
+    tax_invoice_original_printed_at = models.DateTimeField(
+        null=True, blank=True,
+        verbose_name='เวลาที่พิมพ์ต้นฉบับใบกำกับภาษี',
+    )
 
     class Meta:
         ordering = ['-id']
@@ -3285,7 +3354,7 @@ class WithholdingTaxCertificate(models.Model):
 
 
 class CreditDebitNote(models.Model):
-    NOTE_TYPE_CHOICES = [('credit', 'เครดิตโน้ต'), ('debit', 'เดบิตโน้ต')]
+    NOTE_TYPE_CHOICES = [('credit', 'ใบลดหนี้'), ('debit', 'ใบเพิ่มหนี้')]
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='credit_debit_notes', verbose_name='Tenant', null=True, blank=True)
     note_no = models.CharField(max_length=30)
     note_type = models.CharField(max_length=10, choices=NOTE_TYPE_CHOICES, default='credit')
@@ -3296,6 +3365,13 @@ class CreditDebitNote(models.Model):
     subtotal = models.DecimalField(max_digits=14, decimal_places=2)
     vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     total = models.DecimalField(max_digits=14, decimal_places=2)
+    ref_inv_no = models.CharField(max_length=30, blank=True, default='', verbose_name='เลขที่ใบกำกับเดิม')
+    ref_inv_date = models.DateField(null=True, blank=True, verbose_name='วันที่ใบกำกับเดิม')
+    ref_subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'), verbose_name='มูลค่าตามใบกำกับเดิม')
+    ref_vat = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'), verbose_name='ภาษีตามใบกำกับเดิม')
+    ref_total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'), verbose_name='ยอดรวมตามใบกำกับเดิม')
+    print_count = models.PositiveIntegerField(default=0, verbose_name='จำนวนครั้งที่เปิดพิมพ์')
+    original_printed_at = models.DateTimeField(null=True, blank=True, verbose_name='เวลาที่พิมพ์ต้นฉบับ')
     journal = models.ForeignKey('Journal', null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:

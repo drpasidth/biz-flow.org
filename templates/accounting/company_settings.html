@@ -730,6 +730,42 @@
         </div>
     </div>
 
+    <!-- POS 80mm print Card -->
+    <div class="card panel mb-4">
+        <div class="card-header d-flex align-items-center gap-2">
+            <span style="font-size:1.2rem;">🖨️</span>
+            <strong>พิมพ์ใบกำกับภาษีอย่างย่อ (POS 80 มม.)</strong>
+            <small class="text-muted ms-2">เครื่องพิมพ์สลิปมักไม่เห็นหมึกสีและเทา</small>
+        </div>
+        <div class="card-body">
+            <div class="row g-4 align-items-start">
+                <div class="col-md-3 col-6">
+                    <label class="form-label fw-semibold d-block" for="id_pos_print_font_color">สีตัวอักษร</label>
+                    {{ form.pos_print_font_color }}
+                    <div class="form-text">แนะนำสีดำ เพื่อให้หมึกติดชัดบนสลิป</div>
+                </div>
+                <div class="col-md-4 col-12">
+                    <label class="form-label fw-semibold" for="id_pos_print_font_size">ขนาดตัวอักษร</label>
+                    <div class="input-group">
+                        {{ form.pos_print_font_size }}
+                        <span class="input-group-text">px</span>
+                    </div>
+                    <div class="form-text">ขนาดหลัก 10–20 (ค่าเริ่มต้น 13)</div>
+                    <input type="range" class="form-range mt-2" id="posPrintFontSizeRange" min="10" max="20" step="1"
+                           value="{{ form.instance.pos_print_font_size|default:13 }}">
+                </div>
+                <div class="col-md-5 col-12">
+                    <label class="form-label fw-semibold d-block">ตัวอย่าง</label>
+                    <div id="posPrintPreview" class="border rounded p-3 bg-white"
+                         style="color:{{ form.instance.pos_print_font_color|default:'#000000' }}; font-size:{{ form.instance.pos_print_font_size|default:13 }}px; font-weight:600; line-height:1.4;">
+                        ใบกำกับภาษีอย่างย่อ<br>
+                        เลขที่ INV00001 · รวมทั้งสิ้น 1,070.00
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {% if user.is_superuser and app_form %}
     <div class="card panel mb-4 border-warning">
         <div class="card-header d-flex align-items-center gap-2">
@@ -1069,12 +1105,22 @@
                 </div>
             </div>
             <hr class="my-4">
-            <h3 class="h6 fw-bold mb-3">ข้อความรับรองซอฟต์แวร์ (หน้า Home)</h3>
+            <h3 class="h6 fw-bold mb-3">ข้อความรับรองซอฟต์แวร์ (เลขประจำตัวซอฟต์แวร์เฮ้าส์)</h3>
             <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label fw-semibold d-block">แสดงบนหน้าจอ</label>
+                    <div class="btn-group" role="group" aria-label="แสดงเลขประจำตัวซอฟต์แวร์เฮ้าส์">
+                        <input type="radio" class="btn-check" name="show_rd_software_notice" id="rdSoftwareShow" value="True" {% if app_form.show_rd_software_notice.value != False and app_form.show_rd_software_notice.value != 'False' %}checked{% endif %}>
+                        <label class="btn btn-outline-success" for="rdSoftwareShow">Show</label>
+                        <input type="radio" class="btn-check" name="show_rd_software_notice" id="rdSoftwareHide" value="False" {% if app_form.show_rd_software_notice.value == False or app_form.show_rd_software_notice.value == 'False' %}checked{% endif %}>
+                        <label class="btn btn-outline-secondary" for="rdSoftwareHide">No Show</label>
+                    </div>
+                    <div class="form-text">Show = แสดงเลขประจำตัวซอฟต์แวร์เฮ้าส์บนหน้าแรกและแถบด้านบน · No Show = ไม่แสดง</div>
+                </div>
                 <div class="col-12">
                     <label class="form-label fw-semibold" for="id_rd_software_notice">ข้อความตามมาตรฐานกรมสรรพากร</label>
                     {{ app_form.rd_software_notice }}
-                    <div class="form-text">แสดงท้ายหน้า Home — ว่างไว้ถ้าไม่ต้องการแสดง · แก้เลขซอฟต์แวร์เฮ้าส์ / ก-0001 ได้ที่นี่</div>
+                    <div class="form-text">แก้เลขซอฟต์แวร์เฮ้าส์ได้ที่นี่ ข้อความนี้จะแสดงเมื่อเลือก Show</div>
                 </div>
             </div>
         </div>
@@ -1552,6 +1598,31 @@
     if (logoHeightRange) {
         logoHeightRange.addEventListener('input', function () { syncLogoHeight(this.value); });
     }
+
+    const posFontColorInput = document.getElementById('id_pos_print_font_color');
+    const posFontSizeInput = document.getElementById('id_pos_print_font_size');
+    const posFontSizeRange = document.getElementById('posPrintFontSizeRange');
+    const posPrintPreview = document.getElementById('posPrintPreview');
+    function syncPosPrintPreview() {
+        let size = parseInt(posFontSizeInput && posFontSizeInput.value, 10);
+        if (isNaN(size)) size = 13;
+        size = Math.max(10, Math.min(20, size));
+        if (posFontSizeInput) posFontSizeInput.value = size;
+        if (posFontSizeRange) posFontSizeRange.value = size;
+        if (posPrintPreview) {
+            posPrintPreview.style.fontSize = size + 'px';
+            posPrintPreview.style.color = (posFontColorInput && posFontColorInput.value) || '#000000';
+        }
+    }
+    if (posFontColorInput) posFontColorInput.addEventListener('input', syncPosPrintPreview);
+    if (posFontSizeInput) {
+        posFontSizeInput.addEventListener('input', syncPosPrintPreview);
+        posFontSizeInput.addEventListener('change', syncPosPrintPreview);
+    }
+    if (posFontSizeRange) posFontSizeRange.addEventListener('input', function () {
+        if (posFontSizeInput) posFontSizeInput.value = this.value;
+        syncPosPrintPreview();
+    });
 
     const dateFormatExamples = {
         dmy_slash: '30/08/2026',

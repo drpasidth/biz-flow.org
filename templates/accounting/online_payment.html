@@ -5,45 +5,71 @@
 
 {% block extra_head %}
 <style>
-    .payment-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 100;
-        background: rgba(0,0,0,.45);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
-    }
-    .payment-modal {
-        width: min(960px, 100%);
-        max-height: 90vh;
-        overflow: auto;
-        background: #fff;
-        border: 1px solid var(--line);
-        box-shadow: 0 18px 48px rgba(0,0,0,.12);
-    }
-    .payment-modal-header,
-    .payment-modal-footer {
+    .staff-review-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+        padding: 16px 18px;
+        border: 1px solid #f0c000;
+        background: #fff8db;
+    }
+    .staff-review-bar .review-actions,
+    .confirm-footer .review-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .btn-approve,
+    .btn-cancel-order {
+        text-transform: none;
+        letter-spacing: 0;
+        font-weight: 600;
+        font-size: 15px;
+        min-width: 120px;
+        padding: 12px 20px;
+    }
+    .btn-approve { background: #0f766e; border-color: #0f766e; color: #fff; }
+    .btn-cancel-order {
+        background: #fff;
+        border: 1px solid #b42318;
+        color: #b42318;
+    }
+    .btn-update-accounts {
+        text-transform: none;
+        letter-spacing: 0;
+        background: #fff;
+        color: inherit;
+    }
+    .confirm-page { padding-bottom: 24px; }
+    .confirm-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
         gap: 16px;
-        padding: 20px 24px;
-        border-bottom: 1px solid var(--line);
+        margin-bottom: 20px;
     }
-    .payment-modal-footer {
-        border-bottom: 0;
+    .confirm-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 24px;
+        padding: 16px 0;
+        background: #fff;
         border-top: 1px solid var(--line);
-        justify-content: flex-end;
     }
-    .payment-modal-body { padding: 24px; }
-    .payment-modal-close {
-        font-size: 28px;
-        line-height: 1;
-        opacity: .55;
+    .confirm-slip {
+        max-width: min(560px, 100%);
+        width: 100%;
+        border: 1px solid var(--line);
     }
-    .payment-modal-close:hover { opacity: 1; }
     .preview-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -75,8 +101,179 @@
 {% endblock %}
 
 {% block content %}
+{% if approve_preview %}
+<div class="page confirm-page" style="padding-top:28px;">
+    <form method="post" id="approveConfirmForm">
+        {% csrf_token %}
+        <div class="confirm-header">
+            <div>
+                <h1 class="section-title" style="margin:0;">ยืนยันการบันทึกขาย</h1>
+                <p class="muted mb-0">เลื่อนดูทั้งหน้าได้ตามปกติ — ปุ่มยกเลิก / อนุมัติอยู่ด้านล่าง</p>
+            </div>
+            <a href="{% tenant_url 'accounting:online_payment' order.id %}" class="btn btn-cancel-order">กลับ</a>
+        </div>
+
+        <div class="panel mb-3">
+            <div class="grid-2">
+                <div>
+                    <p class="mb-1"><strong>ออเดอร์:</strong> {{ approve_preview.order.order_no }}</p>
+                    <p class="mb-1"><strong>ลูกค้า:</strong> {{ approve_preview.order.customer_name|default:'Online Customer' }}</p>
+                    {% if approve_preview.order.customer_email %}
+                    <p class="mb-1"><strong>อีเมล:</strong> {{ approve_preview.order.customer_email }}</p>
+                    {% endif %}
+                    {% if approve_preview.order.customer_tax_id %}
+                    <p class="mb-1"><strong>เลขประจำตัวนิติบุคคล:</strong> {{ approve_preview.order.customer_tax_id }}</p>
+                    {% endif %}
+                    <p class="mb-0"><strong>วันที่ลงบัญชี:</strong> {{ approve_preview.post_date }}</p>
+                </div>
+                <div>
+                    <p class="mb-1"><strong>VAT:</strong> {{ approve_preview.vat_mode|upper }} ({{ approve_preview.vat_rate_percent }}%)</p>
+                    <p class="mb-1"><strong>ยอดก่อน VAT:</strong> {{ approve_preview.payment_subtotal_ex_vat|currency }}</p>
+                    <p class="mb-1"><strong>VAT:</strong> {{ approve_preview.payment_vat|currency }}</p>
+                    <p class="mb-0"><strong>ยอดรวม:</strong> {{ approve_preview.payment_total|currency }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel mb-3">
+            <h2 class="section-title" style="font-size:22px;">รายการสินค้า</h2>
+            <div class="table-responsive">
+            <table class="store-table mb-0">
+                <thead>
+                    <tr>
+                        <th>สินค้า</th>
+                        <th>จำนวน</th>
+                        <th>หน่วย</th>
+                        <th>ราคา</th>
+                        <th class="text-end">รวม</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in approve_preview.items %}
+                    <tr>
+                        <td>{{ item.product_code }} — {{ item.product_name }}</td>
+                        <td>{{ item.qty }}</td>
+                        <td>{{ item.unit|default:'-' }}</td>
+                        <td>{{ item.unit_price|currency }}</td>
+                        <td class="text-end">{{ item.amount|currency }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div>
+
+        <div class="panel mb-3">
+            <h2 class="section-title" style="font-size:22px;">ไฟล์แนบ (สลิปโอนเงิน)</h2>
+            {% if approve_preview.has_payment_slip %}
+            <div class="mb-0" style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
+                <img src="{{ approve_preview.payment_slip_url }}" alt="สลิปโอนเงิน" class="confirm-slip">
+                <div>
+                    <p class="mb-1"><strong>ชื่อไฟล์:</strong> {{ approve_preview.payment_slip_name }}</p>
+                    <p class="muted mb-0" style="font-size:13px;">เมื่ออนุมัติ ระบบจะแนบสลิปโอนเงินนี้เข้ากับรายการบัญชีขายออนไลน์</p>
+                </div>
+            </div>
+            {% else %}
+            <div class="messages mb-0"><li class="warning">ยังไม่มีสลิปโอนเงินแนบ — แนะนำให้อัพโหลดก่อนอนุมัติ</li></div>
+            {% endif %}
+        </div>
+
+        <div class="panel mb-3">
+            <h2 class="section-title" style="font-size:22px;">แก้ไขบัญชีเดบิต / เครดิต</h2>
+            <div class="account-edit-grid mb-0">
+                {% for field in approve_preview.account_fields %}
+                <div class="account-edit-field">
+                    <label for="{{ field.field_name }}">{{ field.label }}{% if field.required %} *{% endif %}</label>
+                    <select id="{{ field.field_name }}" name="{{ field.field_name }}" {% if field.required %}required{% endif %}>
+                        <option value="">-- เลือกบัญชี --</option>
+                        {% for acc in field.accounts %}
+                        <option value="{{ acc.code }}" {% if field.suggested_code == acc.code %}selected{% endif %}>
+                            {{ acc.code }} — {{ acc.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="preview-grid mb-3">
+            <div class="panel">
+                <h2 class="section-title" style="font-size:22px;">รายการลงบัญชีที่แนะนำ</h2>
+                <div class="table-responsive">
+                <table class="store-table">
+                    <thead>
+                        <tr>
+                            <th>บัญชี</th>
+                            <th>เดบิต</th>
+                            <th>เครดิต</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for line in approve_preview.journal_lines %}
+                        <tr>
+                            <td>{{ line.account_code }} — {{ line.account_name }}</td>
+                            <td>{% if line.debit %}{{ line.debit|currency }}{% else %}-{% endif %}</td>
+                            <td>{% if line.credit %}{{ line.credit|currency }}{% else %}-{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+                <p class="muted mt-2" style="font-size:13px;">{{ approve_preview.journal_description }}</p>
+                <p class="muted mb-0" style="font-size:12px;">เปลี่ยนบัญชีด้านบน แล้วกด “อัปเดตรายการบัญชี” เพื่อดูผลก่อนอนุมัติ</p>
+            </div>
+            <div class="panel">
+                <h2 class="section-title" style="font-size:22px;">ผลกระทบสต็อก</h2>
+                {% if approve_preview.stock_rows %}
+                <div class="table-responsive">
+                <table class="store-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>สินค้า</th>
+                            <th>ก่อนขาย</th>
+                            <th>ขายออก</th>
+                            <th>หลังขาย</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in approve_preview.stock_rows %}
+                        <tr>
+                            <td>{{ row.product.code }} — {{ row.product.display_name|default:row.product.name }}</td>
+                            <td>{{ row.before_qty }}</td>
+                            <td>{{ row.qty }}</td>
+                            <td>{{ row.after_qty }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                </div>
+                {% else %}
+                <p class="muted mb-0">ไม่มีรายการสินค้าที่ตัดสต็อก</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="confirm-footer">
+            <a href="{% tenant_url 'accounting:online_payment' order.id %}" class="btn btn-cancel-order">ยกเลิก</a>
+            <div class="review-actions">
+                <button type="submit" class="btn btn-update-accounts" name="action" value="approve_order_preview">อัปเดตรายการบัญชี</button>
+                <button type="submit" class="btn btn-approve" name="action" value="approve_order_confirm">อนุมัติ</button>
+            </div>
+        </div>
+    </form>
+</div>
+{% else %}
 <div class="page" style="padding-top:28px;">
 <h1 class="section-title">{% ui "eshop.payment" %}</h1>
+{% if order.status == 'pending_approval' %}
+<div class="messages mb-3">
+    <li class="success">ได้รับหลักฐานแล้ว — ออเดอร์ {{ order.order_no }} รอร้านอนุมัติ จึงจะออกใบกำกับภาษีและลงประวัติการขาย</li>
+</div>
+{% endif %}
+{% if can_approve_online_order %}
+<p class="mb-3"><a class="section-link" href="{% tenant_url 'accounting:online_orders' %}">← รายการออเดอร์ออนไลน์</a></p>
+{% endif %}
 <p class="muted mb-3">{% ui "eshop.payment_intro" %}</p>
 
 <div class="grid-2 mb-3">
@@ -148,7 +345,35 @@
 </div>
 
 <div class="panel">
-    {% if order.status != 'approved' %}
+    {% if order.status == 'cancelled' %}
+    <div class="messages mb-3"><li class="warning">ออเดอร์นี้ถูกยกเลิกแล้ว</li></div>
+    {% if order.payment_slip %}
+    <div class="mb-3">
+        <h2 class="section-title" style="font-size:20px;">{% ui "eshop.transfer_slip" %}</h2>
+        <img src="{{ order.payment_slip.url }}" alt="Transfer slip" style="max-width:320px;width:100%;border:1px solid var(--line);">
+    </div>
+    {% endif %}
+    {% elif order.status != 'approved' %}
+    {% if can_approve_online_order %}
+    <div class="staff-review-bar">
+        <div>
+            <strong>ตรวจสลิป</strong>
+            <div class="muted" style="font-size:13px;">อนุมัติแล้วจะบันทึกขาย / กดยกเลิกหากสลิปไม่ถูกต้อง</div>
+        </div>
+        <div class="review-actions">
+            <form method="post" onsubmit="return confirm('ยกเลิกออเดอร์ {{ order.order_no }} ?');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="cancel_order">
+                <button type="submit" class="btn btn-cancel-order">ยกเลิก</button>
+            </form>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="approve_order_preview">
+                <button type="submit" class="btn btn-approve">อนุมัติ</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
     {% if order.payment_slip %}
     <div class="mb-3">
         <h2 class="section-title" style="font-size:20px;">{% ui "eshop.transfer_slip" %}</h2>
@@ -172,17 +397,12 @@
         </div>
         <button type="submit" class="btn">{% ui "eshop.upload_slip" %}</button>
     </form>
+    {% if not can_approve_online_order %}
     <form method="post" class="stack-row mb-3">
         {% csrf_token %}
         <input type="hidden" name="action" value="mark_for_approval">
         <input type="text" name="payment_note" placeholder="{% ui "eshop.payment_note_ph" %}" style="max-width:320px;" value="{{ order.payment_note }}">
         <button type="submit" class="btn secondary">{% ui "eshop.submit_approval" %}</button>
-    </form>
-    {% if is_tenant_admin %}
-    <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="approve_order_preview">
-        <button type="submit" class="btn">Approve &amp; post sale</button>
     </form>
     {% endif %}
     {% else %}
@@ -206,168 +426,5 @@
     {% endif %}
 </div>
 </div>
-
-{% if approve_preview %}
-<div class="payment-modal-backdrop" id="approveConfirmModal" role="dialog" aria-modal="true">
-    <div class="payment-modal">
-        <form method="post" id="approveConfirmForm">
-            {% csrf_token %}
-            <div class="payment-modal-header">
-                <h2 class="section-title" style="font-size:24px;margin:0;">ยืนยันการบันทึกขาย</h2>
-                <a href="{% tenant_url 'accounting:online_payment' order.id %}" class="payment-modal-close" aria-label="Close">&times;</a>
-            </div>
-            <div class="payment-modal-body">
-                <div class="grid-2 mb-3">
-                    <div>
-                        <p class="mb-1"><strong>ออเดอร์:</strong> {{ approve_preview.order.order_no }}</p>
-                        <p class="mb-1"><strong>ลูกค้า:</strong> {{ approve_preview.order.customer_name|default:'Online Customer' }}</p>
-                        {% if approve_preview.order.customer_email %}
-                        <p class="mb-1"><strong>อีเมล:</strong> {{ approve_preview.order.customer_email }}</p>
-                        {% endif %}
-                        {% if approve_preview.order.customer_tax_id %}
-                        <p class="mb-1"><strong>เลขประจำตัวนิติบุคคล:</strong> {{ approve_preview.order.customer_tax_id }}</p>
-                        {% endif %}
-                        <p class="mb-1"><strong>วันที่ลงบัญชี:</strong> {{ approve_preview.post_date }}</p>
-                    </div>
-                    <div>
-                        <p class="mb-1"><strong>VAT:</strong> {{ approve_preview.vat_mode|upper }} ({{ approve_preview.vat_rate_percent }}%)</p>
-                        <p class="mb-1"><strong>ยอดก่อน VAT:</strong> {{ approve_preview.payment_subtotal_ex_vat|currency }}</p>
-                        <p class="mb-1"><strong>VAT:</strong> {{ approve_preview.payment_vat|currency }}</p>
-                        <p class="mb-0"><strong>ยอดรวม:</strong> {{ approve_preview.payment_total|currency }}</p>
-                    </div>
-                </div>
-
-                <h3 class="section-title" style="font-size:18px;">รายการสินค้า</h3>
-                <table class="store-table mb-3">
-                    <thead>
-                        <tr>
-                            <th>สินค้า</th>
-                            <th>จำนวน</th>
-                            <th>หน่วย</th>
-                            <th>ราคา</th>
-                            <th class="text-end">รวม</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in approve_preview.items %}
-                        <tr>
-                            <td>{{ item.product_code }} — {{ item.product_name }}</td>
-                            <td>{{ item.qty }}</td>
-                            <td>{{ item.unit|default:'-' }}</td>
-                            <td>{{ item.unit_price|currency }}</td>
-                            <td class="text-end">{{ item.amount|currency }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-
-                <h3 class="section-title" style="font-size:18px;">ไฟล์แนบ (สลิปโอนเงิน)</h3>
-                {% if approve_preview.has_payment_slip %}
-                <div class="mb-3" style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;">
-                    <img src="{{ approve_preview.payment_slip_url }}" alt="สลิปโอนเงิน" style="max-width:220px;width:100%;border:1px solid var(--line);">
-                    <div>
-                        <p class="mb-1"><strong>ชื่อไฟล์:</strong> {{ approve_preview.payment_slip_name }}</p>
-                        <p class="muted mb-0" style="font-size:13px;">เมื่อ Confirm Post ระบบจะแนบสลิปโอนเงินนี้เข้ากับรายการบัญชีขายออนไลน์</p>
-                    </div>
-                </div>
-                {% else %}
-                <div class="messages mb-3"><li class="warning">ยังไม่มีสลิปโอนเงินแนบ — แนะนำให้อัพโหลดก่อนอนุมัติ</li></div>
-                {% endif %}
-
-                <h3 class="section-title" style="font-size:18px;">แก้ไขบัญชีเดบิต / เครดิต</h3>
-                <div class="account-edit-grid mb-3">
-                    {% for field in approve_preview.account_fields %}
-                    <div class="account-edit-field">
-                        <label for="{{ field.field_name }}">{{ field.label }}{% if field.required %} *{% endif %}</label>
-                        <select id="{{ field.field_name }}" name="{{ field.field_name }}" {% if field.required %}required{% endif %}>
-                            <option value="">-- เลือกบัญชี --</option>
-                            {% for acc in field.accounts %}
-                            <option value="{{ acc.code }}" {% if field.suggested_code == acc.code %}selected{% endif %}>
-                                {{ acc.code }} — {{ acc.name }}
-                            </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    {% endfor %}
-                </div>
-
-                <div class="preview-grid">
-                    <div>
-                        <h3 class="section-title" style="font-size:18px;">รายการลงบัญชีที่แนะนำ</h3>
-                        <table class="store-table">
-                            <thead>
-                                <tr>
-                                    <th>บัญชี</th>
-                                    <th>เดบิต</th>
-                                    <th>เครดิต</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for line in approve_preview.journal_lines %}
-                                <tr>
-                                    <td>{{ line.account_code }} — {{ line.account_name }}</td>
-                                    <td>{% if line.debit %}{{ line.debit|currency }}{% else %}-{% endif %}</td>
-                                    <td>{% if line.credit %}{{ line.credit|currency }}{% else %}-{% endif %}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                        <p class="muted mt-2" style="font-size:13px;">{{ approve_preview.journal_description }}</p>
-                        <p class="muted" style="font-size:12px;">เปลี่ยนบัญชีด้านบน แล้วกด “อัปเดตรายการบัญชี” เพื่อดูผลก่อน Confirm Post</p>
-                    </div>
-                    <div>
-                        <h3 class="section-title" style="font-size:18px;">ผลกระทบสต็อก</h3>
-                        {% if approve_preview.stock_rows %}
-                        <table class="store-table">
-                            <thead>
-                                <tr>
-                                    <th>สินค้า</th>
-                                    <th>ก่อนขาย</th>
-                                    <th>ขายออก</th>
-                                    <th>หลังขาย</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for row in approve_preview.stock_rows %}
-                                <tr>
-                                    <td>{{ row.product.code }} — {{ row.product.display_name|default:row.product.name }}</td>
-                                    <td>{{ row.before_qty }}</td>
-                                    <td>{{ row.qty }}</td>
-                                    <td>{{ row.after_qty }}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                        {% else %}
-                        <p class="muted">ไม่มีรายการสินค้าที่ตัดสต็อก</p>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-            <div class="payment-modal-footer">
-                <a href="{% tenant_url 'accounting:online_payment' order.id %}" class="btn secondary">ยกเลิก</a>
-                <button type="submit" class="btn secondary" name="action" value="approve_order_preview">อัปเดตรายการบัญชี</button>
-                <button type="submit" class="btn" name="action" value="approve_order_confirm">Confirm Post</button>
-            </div>
-        </form>
-    </div>
-</div>
-{% endif %}
-{% endblock %}
-
-{% block extra_scripts %}
-{% if approve_preview %}
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    document.body.style.overflow = 'hidden';
-    var backdrop = document.getElementById('approveConfirmModal');
-    if (!backdrop) return;
-    backdrop.addEventListener('click', function (event) {
-        if (event.target === backdrop) {
-            window.location.href = "{% tenant_url 'accounting:online_payment' order.id %}";
-        }
-    });
-});
-</script>
 {% endif %}
 {% endblock %}

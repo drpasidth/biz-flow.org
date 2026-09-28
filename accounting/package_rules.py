@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
-
-from django.utils import timezone
+from decimal import Decimal, ROUND_HALF_UP
 
 from .models import Package
 
 # Billing kinds stored on PackagePayment
 BILLING_FULL = 'full'
 BILLING_UPGRADE_DIFF = 'upgrade_diff'
+TWOPLACES = Decimal('0.01')
 
 PACKAGE_RANK = {
     Package.CODE_STARTER: 0,
@@ -45,6 +44,66 @@ def is_same_package(current, target) -> bool:
     if current is None or target is None:
         return False
     return current.id == target.id
+
+
+def tenant_has_paid_subscription(tenant) -> bool:
+    """True when this tenant has actually paid (or admin applied a paid term)."""
+    if tenant is None:
+        return False
+    cached = getattr(tenant, '_has_paid_subscription', None)
+    if cached is not None:
+        return cached
+
+    from .models import PackageApplicant, PackagePayment
+
+    paid = PackagePayment.objects.filter(
+        tenant=tenant,
+        status=PackagePayment.STATUS_APPROVED,
+    ).exists()
+    if not paid:
+        paid = PackageApplicant.objects.filter(
+            tenant=tenant,
+            last_renewed_at__isnull=False,
+        ).exists()
+    tenant._has_paid_subscription = paid
+    return paid
+
+
+def is_unpaid_trial(tenant) -> bool:
+    """Free-trial tenant: package is in use but nothing has been paid yet."""
+    if tenant is None:
+        return False
+    return not tenant_has_paid_subscription(tenant)
+
+
+def leftover_paid_credit(tenant) -> Decimal:
+    """
+    Unused prepaid value of the current paid package.
+
+    Free trial has no leftover (paid amount is 0). Remaining days of a paid
+    subscription are credited against a mid-cycle upgrade.
+    """
+    if tenant is None or is_unpaid_trial(tenant):
+        return Decimal('0.00')
+    current = getattr(tenant, 'package', None)
+    if current is None or getattr(current, 'is_free_tier', False):
+        return Decimal('0.00')
+    days_left = tenant.days_until_package_expiry()
+    if days_left is None or days_left <= 0:
+        return Decimal('0.00')
+    period = int(current.billing_period_days() or 365)
+    if period <= 0:
+        return Decimal('0.00')
+    price = package_price(current)
+    if price <= 0:
+        return Decimal('0.00')
+    usable_days = min(int(days_left), period)
+    credit = (price * Decimal(usable_days) / Decimal(period)).quantize(
+        TWOPLACES, rounding=ROUND_HALF_UP,
+    )
+    if credit > price:
+        return price
+    return credit
 
 
 def is_in_choice_window(tenant) -> bool:
@@ -94,8 +153,9 @@ def resolve_billing(tenant, target) -> dict:
     """
     Decide charge amount and whether approving extends the subscription period.
 
-    - Mid-cycle upgrade (higher tier, still active before last day): pay price difference, keep expiry
-    - Same package renew, or any change in choice window, or no current package: pay full list price, extend
+    - Free trial → paid: charge full list price (no leftover from the trial package)
+    - Mid-cycle upgrade from a paid package: deduct leftover unused prepaid value, keep expiry
+    - Same package renew, choice window, or no current package: pay full list price, extend
     """
     list_price = package_price(target)
     current = getattr(tenant, 'package', None)
@@ -103,16 +163,18 @@ def resolve_billing(tenant, target) -> dict:
     kind = BILLING_FULL
     extend = True
     label = f'ราคาเต็ม {list_price:,.2f} บาท'
+    on_trial = is_unpaid_trial(tenant)
 
+    leftover = leftover_paid_credit(tenant)
     if (
         current
-        and not current.is_free_tier
+        and leftover > 0
+        and not on_trial
+        and not getattr(current, 'is_free_tier', False)
         and is_upgrade(current, target)
         and not is_in_choice_window(tenant)
-        and tenant.days_until_package_expiry() is not None
-        and tenant.days_until_package_expiry() > 0
     ):
-        credit = package_price(current)
+        credit = leftover
         amount = list_price - credit
         if amount < 0:
             amount = Decimal('0.00')
@@ -120,7 +182,7 @@ def resolve_billing(tenant, target) -> dict:
         extend = False
         label = (
             f'อัปเกรดจ่ายส่วนต่าง {amount:,.2f} บาท '
-            f'(จาก {current.name} {credit:,.2f} → {target.name} {list_price:,.2f})'
+            f'(หักยอดเหลือ {credit:,.2f} จาก {current.name} → {target.name} {list_price:,.2f})'
         )
         return {
             'amount': amount,
@@ -135,7 +197,13 @@ def resolve_billing(tenant, target) -> dict:
     if current and is_same_package(current, target):
         label = f'ต่ออายุ {target.name} {list_price:,.2f} บาท'
     elif current and is_upgrade(current, target):
-        label = f'อัปเกรดเป็น {target.name} {list_price:,.2f} บาท'
+        if on_trial:
+            label = (
+                f'อัปเกรดจากทดลองใช้เป็น {target.name} {list_price:,.2f} บาท '
+                f'(ไม่หักเครดิตช่วงทดลองใช้)'
+            )
+        else:
+            label = f'อัปเกรดเป็น {target.name} {list_price:,.2f} บาท'
     elif current and is_downgrade(current, target):
         label = f'เปลี่ยนเป็น {target.name} {list_price:,.2f} บาท (ช่วงเลือกแพ็กเกจใหม่)'
 

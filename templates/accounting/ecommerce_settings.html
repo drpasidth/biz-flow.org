@@ -94,7 +94,7 @@
             </a>
         </div>
         <div class="row g-3">
-            <div class="col-md-6">
+            <div class="col-lg-4">
                 <a class="style-pick-card {% if edit_style == 'editorial' %}is-selected{% endif %}"
                    href="?style=editorial">
                     <div class="style-pick-preview style-pick-editorial">
@@ -113,7 +113,7 @@
                     </div>
                 </a>
             </div>
-            <div class="col-md-6">
+            <div class="col-lg-4">
                 <a class="style-pick-card {% if edit_style == 'fresh_market' %}is-selected{% endif %}"
                    href="?style=fresh_market">
                     <div class="style-pick-preview style-pick-fresh">
@@ -132,11 +132,30 @@
                     </div>
                 </a>
             </div>
+            <div class="col-lg-4">
+                <a class="style-pick-card {% if edit_style == 'software' %}is-selected{% endif %}"
+                   href="?style=software">
+                    <div class="style-pick-preview" style="background:linear-gradient(160deg,#0b3a73,#1d6fbf);color:#fff;">
+                        <div class="style-pick-nav">หน้าหลัก · คุณสมบัติ · ราคา</div>
+                        <div class="style-pick-hero">SOFTWARE</div>
+                        <div class="style-pick-cards">
+                            <span></span><span></span><span></span>
+                        </div>
+                    </div>
+                    <div class="style-pick-meta">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <div class="fw-semibold">3. Software Sales</div>
+                            {% if active_style == 'software' %}<span class="badge text-bg-success">ใช้งานอยู่</span>{% endif %}
+                        </div>
+                        <div class="small text-muted">ขายซอฟต์แวร์อย่างเดียว — หน้าแนะนำ ชุดคุณสมบัติ และแพ็กเกจราคา</div>
+                    </div>
+                </a>
+            </div>
         </div>
         <div class="d-flex align-items-center gap-2 mt-3">
             <strong>
                 กำลังแก้ไข:
-                {% if edit_style == 'fresh_market' %}Fresh Market{% else %}Editorial / Luxury{% endif %}
+                {% if edit_style == 'fresh_market' %}Fresh Market{% elif edit_style == 'software' %}Software Sales{% else %}Editorial / Luxury{% endif %}
             </strong>
             {% if active_style != edit_style %}
             <button type="submit" name="action" value="activate_style" class="btn btn-sm btn-primary" formnovalidate>
@@ -591,7 +610,7 @@
     <div class="d-flex gap-2 mb-4">
         <button type="submit" class="btn btn-success">
             💾 บันทึกการตั้งค่า
-            {% if edit_style == 'fresh_market' %}Fresh Market{% else %}Editorial / Luxury{% endif %}
+            {% if edit_style == 'fresh_market' %}Fresh Market{% elif edit_style == 'software' %}Software Sales{% else %}Editorial / Luxury{% endif %}
         </button>
         <a href="{% tenant_url 'accounting:online_products' %}" class="btn btn-outline-primary" target="_blank" rel="noopener">ดูตัวอย่างหน้า E-Shop</a>
     </div>

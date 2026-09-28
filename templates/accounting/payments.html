@@ -612,7 +612,7 @@
                                         </form>
                                         {% endif %}
                                         <a class="btn btn-sm btn-success"
-                                           href="{% tenant_url 'accounting:receipt_voucher_print' receipt.id %}?back=payments"
+                                           href="{% tenant_url 'accounting:sales_receipt_voucher_print' receipt.id %}?back=payments"
                                            target="_blank"
                                            title="พิมพ์ใบสำคัญรับเงิน">🖨️ ใบสำคัญรับเงิน</a>
                                         <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:receipt_print' receipt.id %}" target="_blank" title="พิมพ์ใบเสร็จรับเงิน">ใบเสร็จ</a>
