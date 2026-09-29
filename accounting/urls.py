@@ -13,6 +13,11 @@ from . import contact_views
 from . import combined_docs_views
 from . import installment_views
 from . import petty_cash_views
+from . import bank_recon_views
+from . import sales_order_views
+from . import goods_receipt_views
+from . import currency_views
+from . import etax_views
 from . import payment_voucher_views
 from . import receipt_voucher_views
 from . import auditor_pack_views
@@ -31,7 +36,19 @@ urlpatterns = [
     path('quotations/<int:quot_id>/edit/', views.edit_quotation_view, name='edit_quotation'),
     path('quotations/<int:quot_id>/duplicate/', views.duplicate_quotation_view, name='duplicate_quotation'),
     path('quotations/<int:quot_id>/convert/', views.convert_quotation_to_invoice_view, name='convert_quotation_to_invoice'),
+    path('quotations/<int:quot_id>/convert-to-sales-order/', sales_order_views.convert_quotation_to_sales_order_view, name='convert_quotation_to_sales_order'),
     path('quotations/<int:quot_id>/print/', views.quotation_print_view, name='quotation_print'),
+    path('sales-orders/', sales_order_views.sales_orders_view, name='sales_orders'),
+    path('sales-orders/<int:so_id>/', sales_order_views.sales_order_detail_view, name='sales_order_detail'),
+    path('sales-orders/<int:so_id>/delivery-note/', sales_order_views.create_delivery_note_from_so_view, name='create_delivery_note_from_so'),
+    path('sales-orders/<int:so_id>/convert-to-invoice/', sales_order_views.convert_sales_order_to_invoice_view, name='convert_sales_order_to_invoice'),
+    path('delivery-notes/', sales_order_views.delivery_notes_view, name='delivery_notes'),
+    path('delivery-notes/<int:dn_id>/', sales_order_views.delivery_note_detail_view, name='delivery_note_detail'),
+    path('delivery-notes/<int:dn_id>/print/', sales_order_views.delivery_note_print_standalone_view, name='delivery_note_print_standalone'),
+    path('goods-receipts/', goods_receipt_views.goods_receipts_view, name='goods_receipts'),
+    path('goods-receipts/from-purchase/<int:purchase_id>/', goods_receipt_views.create_grn_from_purchase_view, name='create_grn_from_purchase'),
+    path('goods-receipts/<int:grn_id>/', goods_receipt_views.goods_receipt_detail_view, name='goods_receipt_detail'),
+    path('goods-receipts/<int:grn_id>/print/', goods_receipt_views.goods_receipt_print_view, name='goods_receipt_print'),
     path('fiscal-years/', views.fiscal_years_view, name='fiscal_years'),
     path('fiscal-years/<int:fy_id>/select/', views.select_fiscal_year_view, name='select_fiscal_year'),
     path('fiscal-years/<int:fy_id>/clear-transactions/', views.clear_transactions_view, name='clear_transactions'),
@@ -39,6 +56,7 @@ urlpatterns = [
     path('', views.dashboard_view, name='dashboard'),
     path('api/charts/', views.dashboard_charts_api, name='dashboard_charts_api'),
     path('company-settings/', views.company_settings_view, name='company_settings'),
+    path('currencies/', currency_views.currencies_view, name='currencies'),
     path('company-settings/privacy-rights/', dsar_views.dsar_rights_view, name='dsar_rights'),
     path('ecommerce/settings/', views.ecommerce_settings_view, name='ecommerce_settings'),
     path('ecommerce/inbox/', views.ecommerce_inbox_view, name='ecommerce_inbox'),
@@ -142,6 +160,8 @@ urlpatterns = [
         petty_cash_views.petty_cash_voucher_edit_qr_view,
         name='petty_cash_voucher_edit_qr',
     ),
+    path('bank-reconciliation/', bank_recon_views.bank_recon_list_view, name='bank_reconciliation'),
+    path('bank-reconciliation/<int:recon_id>/', bank_recon_views.bank_recon_detail_view, name='bank_recon_detail'),
     path('payment-vouchers/', payment_voucher_views.payment_vouchers_view, name='payment_vouchers'),
     path('payment-vouchers/<int:voucher_id>/print/', payment_voucher_views.payment_voucher_print_view, name='payment_voucher_print'),
     path(
@@ -177,6 +197,10 @@ urlpatterns = [
     path('reports/xbrl/', views.dbd_xbrl_view, name='dbd_xbrl'),
     path('reports/xbrl/dbd-xbrl.zip', views.export_dbd_xbrl_zip_view, name='export_dbd_xbrl_zip'),
     path('reports/tax/', views.tax_reports_view, name='tax_reports'),
+    path('etax/', etax_views.etax_documents_view, name='etax_documents'),
+    path('etax/<int:doc_id>/xml/', etax_views.etax_download_xml_view, name='etax_download_xml'),
+    path('etax/<int:doc_id>/pdf/', etax_views.etax_download_pdf_view, name='etax_download_pdf'),
+    path('etax/<int:doc_id>/preview/', etax_views.etax_preview_view, name='etax_preview'),
     path('reports/wht/', views.wht_reports_view, name='wht_reports'),
     path('reports/inventory/', views.inventory_reports_view, name='inventory_reports'),
     path('business-analysis/', analysis_views.business_analysis_view, name='business_analysis'),
@@ -209,6 +233,8 @@ urlpatterns = [
     path('reports/balance-sheet.pdf', views.export_balance_sheet_pdf_view, name='export_balance_sheet_pdf'),
     path('reports/balance-sheet-proforma.xlsx', views.export_proforma_balance_sheet_excel_view, name='export_proforma_balance_sheet_excel'),
     path('reports/cash-flow.xlsx', views.export_cash_flow_excel_view, name='export_cash_flow_excel'),
+    path('reports/financial-ratios.xlsx', views.export_financial_ratios_excel_view, name='export_financial_ratios_excel'),
+    path('reports/financial-ratios.pdf', views.export_financial_ratios_pdf_view, name='export_financial_ratios_pdf'),
     path('reports/monthly-vat.xlsx', views.export_monthly_vat_excel_view, name='export_monthly_vat_excel'),
     path('reports/monthly-vat/sales.pdf', views.export_monthly_sales_vat_pdf_view, name='export_monthly_sales_vat_pdf'),
     path('reports/monthly-vat/purchases.pdf', views.export_monthly_purchase_vat_pdf_view, name='export_monthly_purchase_vat_pdf'),

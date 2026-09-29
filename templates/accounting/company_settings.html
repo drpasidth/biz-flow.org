@@ -375,6 +375,11 @@
                     <label class="form-label fw-semibold" for="id_social_security_max">เพดานประกันสังคมสูงสุด (บาท)</label>
                     {{ form.social_security_max }}
                 </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold" for="id_base_currency">สกุลเงินหลัก (Base)</label>
+                    {{ form.base_currency }}
+                    <div class="form-text"><a href="{% tenant_url 'accounting:currencies' %}">จัดการอัตราแลกเปลี่ยน →</a></div>
+                </div>
             </div>
             <div class="alert alert-info small mt-3 mb-0">
                 <strong>ข้อกำหนดกรมสรรพากร (ใบกำกับภาษี):</strong>

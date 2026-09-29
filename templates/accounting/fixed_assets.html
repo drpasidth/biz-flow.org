@@ -5,11 +5,135 @@
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
         <h1 class="mb-0">🏗️ ทะเบียนสินทรัพย์</h1>
-        <small class="text-muted">ลงทะเบียนสินทรัพย์และคำนวณค่าเสื่อมราคาแบบเส้นตรง</small>
+        <small class="text-muted">ลงทะเบียนสินทรัพย์ · คำนวณค่าเสื่อมเส้นตรง · บันทึก Journal ประจำเดือน</small>
     </div>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAssetModal">
-        + ลงทะเบียนสินทรัพย์
-    </button>
+    <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#depPostPanel">
+            บันทึกค่าเสื่อมประจำเดือน
+        </button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAssetModal">
+            + ลงทะเบียนสินทรัพย์
+        </button>
+    </div>
+</div>
+
+<div class="collapse mb-4 show" id="depPostPanel">
+    <div class="card panel p-3 border border-primary">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+            <div>
+                <h2 class="h5 mb-1">บันทึกค่าเสื่อมราคาประจำเดือน</h2>
+                <div class="small text-muted">
+                    Dr
+                    {% if dep_expense_account %}<strong>{{ dep_expense_account.code }} {{ dep_expense_account.name }}</strong>{% else %}<span class="text-danger">ยังไม่มีบัญชีค่าเสื่อม</span>{% endif %}
+                    · Cr
+                    {% if dep_accum_account %}<strong>{{ dep_accum_account.code }} {{ dep_accum_account.name }}</strong>{% else %}<span class="text-danger">ยังไม่มีบัญชีค่าเสื่อมสะสม</span>{% endif %}
+                </div>
+            </div>
+            <form method="get" class="d-flex gap-2 align-items-end flex-wrap">
+                <div>
+                    <label class="form-label small mb-0">เดือน</label>
+                    <select name="dep_month" class="form-select form-select-sm">
+                        {% for m in dep_months %}
+                        <option value="{{ m }}" {% if m == dep_month %}selected{% endif %}>{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small mb-0">ปี</label>
+                    <input type="number" name="dep_year" class="form-control form-control-sm" style="width:6rem"
+                           value="{{ dep_year }}" min="2000" max="2100">
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline-secondary">ดูตัวอย่าง</button>
+            </form>
+        </div>
+
+        {% if dep_preview.blocking_reason and not dep_preview.can_post %}
+        <div class="alert alert-warning py-2 small mb-3">{{ dep_preview.blocking_reason }}</div>
+        {% endif %}
+
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>รหัส</th>
+                        <th>สินทรัพย์</th>
+                        <th class="text-end">ค่าเสื่อม/เดือน</th>
+                        <th class="text-end">สะสมก่อนหน้า</th>
+                        <th class="text-end">ยอดงวดนี้</th>
+                        <th class="text-end">มูลค่าหลังตัด</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in dep_preview.lines %}
+                    <tr>
+                        <td><span class="badge bg-secondary">{{ row.asset.asset_code }}</span></td>
+                        <td>{{ row.asset.name }}</td>
+                        <td class="text-end">{{ row.asset.monthly_depreciation|currency }}</td>
+                        <td class="text-end text-muted">{{ row.posted_before|currency }}</td>
+                        <td class="text-end fw-semibold text-primary">{{ row.amount|currency }}</td>
+                        <td class="text-end text-success">{{ row.book_value_after|currency }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6" class="text-center text-muted py-3">ไม่มีรายการในงวดนี้</td></tr>
+                {% endfor %}
+                </tbody>
+                {% if dep_preview.lines %}
+                <tfoot>
+                    <tr class="fw-bold">
+                        <td colspan="4" class="text-end">รวม {{ dep_preview.asset_count }} รายการ</td>
+                        <td class="text-end text-primary">{{ dep_preview.total_amount|currency }}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+
+        {% if dep_preview.can_post %}
+        <form method="post" class="row g-2 align-items-end"
+              onsubmit="return confirm('ยืนยันบันทึกค่าเสื่อมงวด {{ dep_month }}/{{ dep_year }} รวม {{ dep_preview.total_amount }} บาท?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="post_depreciation">
+            <input type="hidden" name="period_year" value="{{ dep_year }}">
+            <input type="hidden" name="period_month" value="{{ dep_month }}">
+            <div class="col-md-3">
+                <label class="form-label small">วันที่ลงบัญชี</label>
+                <input type="date" name="jdate" class="form-control form-control-sm"
+                       value="{{ dep_preview.jdate|date:'Y-m-d' }}" required>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small">หมายเหตุ</label>
+                <input type="text" name="note" class="form-control form-control-sm" placeholder="ไม่บังคับ">
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary w-100">
+                    บันทึก Journal ค่าเสื่อม {{ dep_month }}/{{ dep_year }}
+                </button>
+            </div>
+        </form>
+        {% elif dep_preview.existing_run %}
+        <div class="small text-success">
+            บันทึกแล้ว · JV
+            {% if dep_preview.existing_run.journal %}{{ dep_preview.existing_run.journal.entry_no }}{% else %}-{% endif %}
+            · ยอด {{ dep_preview.existing_run.total_amount|currency }}
+        </div>
+        {% endif %}
+
+        {% if dep_runs %}
+        <hr>
+        <h3 class="h6">ประวัติรอบตัดค่าเสื่อมล่าสุด</h3>
+        <ul class="list-unstyled small mb-0">
+            {% for run in dep_runs %}
+            <li class="d-flex justify-content-between gap-2 py-1 border-bottom">
+                <span>{{ run.period_label }} · {{ run.jdate|date:'d/m/Y' }}
+                    {% if run.journal %}· {{ run.journal.entry_no }}{% endif %}
+                </span>
+                <span class="fw-semibold">{{ run.total_amount|currency }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
 </div>
 
 {% if form.errors %}

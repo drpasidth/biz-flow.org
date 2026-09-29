@@ -675,7 +675,7 @@ def copy_petty_cash_attachments_to_journal(voucher):
 
 @transaction.atomic
 @transaction.atomic
-def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False, force_virtual=False):
+def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal_year=None, tenant=None, *, user=None, force_posted=False, force_virtual=False, fx_note=''):
     """
     Create a journal entry.
 
@@ -685,6 +685,7 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
     Year-end and reverse entries are always posted immediately.
     Pass ``force_virtual=True`` to stage in the virtual book even if the setting is off
     (used by auto journal / quick entry).
+    ``fx_note`` stores multi-currency conversion text (GL amounts remain base currency).
     """
     from django.utils import timezone
     from .models import Account, FiscalYear, JobOrder
@@ -756,6 +757,7 @@ def post_journal(jdate, description, lines, ref_type='manual', ref_id='', fiscal
         posted_at=now if immediate else None,
         posted_by=user if immediate else None,
         created_by=user,
+        fx_note=(fx_note or '')[:255],
     )
     JournalLine.objects.bulk_create([
         JournalLine(

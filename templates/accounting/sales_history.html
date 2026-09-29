@@ -162,7 +162,12 @@
             <tbody>
             {% for invoice in sales_invoices %}
                 <tr>
-                    <td data-order="{{ invoice.inv_no }}">{{ invoice.inv_no }}</td>
+                    <td data-order="{{ invoice.inv_no }}">
+                        {{ invoice.inv_no }}
+                        {% if invoice.currency_id and invoice.exchange_rate and invoice.exchange_rate != 1 %}
+                        <div class="small text-muted">{{ invoice.currency.code }} {{ invoice.foreign_total }} @ {{ invoice.exchange_rate }}</div>
+                        {% endif %}
+                    </td>
                     <td data-order="{{ invoice.idate|date:'Y-m-d' }}">{{ invoice.idate }}</td>
                     <td data-order="{{ invoice.customer.name }}">{{ invoice.customer.name }}</td>
                     <td data-order="{{ invoice.status }}">

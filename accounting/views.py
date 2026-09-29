@@ -371,6 +371,16 @@ def wipe_tenant_business_data(tenant):
     Payment.objects.filter(**tenant_filter).delete()
     InvoiceItem.objects.filter(invoice__tenant=tenant).delete()
     Invoice.objects.filter(**tenant_filter).delete()
+    from .models import (
+        DeliveryNoteItem, DeliveryNote, SalesOrderItem, SalesOrder,
+        GoodsReceiptItem, GoodsReceiptNote,
+    )
+    DeliveryNoteItem.objects.filter(delivery_note__tenant=tenant).delete()
+    DeliveryNote.objects.filter(**tenant_filter).delete()
+    SalesOrderItem.objects.filter(sales_order__tenant=tenant).delete()
+    SalesOrder.objects.filter(**tenant_filter).delete()
+    GoodsReceiptItem.objects.filter(goods_receipt__tenant=tenant).delete()
+    GoodsReceiptNote.objects.filter(**tenant_filter).delete()
     PurchaseItem.objects.filter(purchase__tenant=tenant).delete()
     Purchase.objects.filter(**tenant_filter).delete()
     QuotationItem.objects.filter(quotation__tenant=tenant).delete()
@@ -381,11 +391,18 @@ def wipe_tenant_business_data(tenant):
     Employee.objects.filter(**tenant_filter).delete()
     StockMove.objects.filter(**tenant_filter).delete()
     ElectricityBill.objects.filter(**tenant_filter).delete()
+    from .models import DepreciationRunLine, DepreciationRun
+    DepreciationRunLine.objects.filter(run__tenant=tenant).delete()
+    DepreciationRun.objects.filter(**tenant_filter).delete()
     FixedAsset.objects.filter(**tenant_filter).delete()
     Budget.objects.filter(**tenant_filter).delete()
     FinancialStatementMapping.objects.filter(**tenant_filter).delete()
     # Journals (and lines) before accounts — JournalLine.account is PROTECT
     from .models import JournalAttachment, JournalLine
+    from .models import BankClearedLine, BankReconciliationAdjustment, BankReconciliation
+    BankClearedLine.objects.filter(reconciliation__tenant=tenant).delete()
+    BankReconciliationAdjustment.objects.filter(reconciliation__tenant=tenant).delete()
+    BankReconciliation.objects.filter(**tenant_filter).delete()
     JournalAttachment.objects.filter(journal__tenant=tenant).delete()
     JournalLine.objects.filter(journal__tenant=tenant).delete()
     Journal.objects.filter(**tenant_filter).delete()
@@ -741,7 +758,7 @@ def company_settings_import_sql_view(request):
 
 
 from .account_picker import account_field, pick_account_code
-from .exports import VAT_FORM_LAYOUTS, export_account_ledger_excel, export_account_ledger_pdf, export_account_ledgers_excel, export_account_ledgers_pdf, export_balance_sheet_excel, export_proforma_balance_sheet_excel, export_cash_flow_excel, export_electricity_bill_pdf, export_electricity_bills_pdf, export_income_statement_excel, export_journal_entries_excel, export_journal_entries_pdf, export_journal_entry_excel, export_journal_entry_pdf, export_monthly_vat_excel, export_product_detail_pdf, export_rd_prep_vat_csv, export_rd_prep_vat_summary_txt, export_rd_prep_vat_txt, export_rd_prep_vat_zip, export_simple_statement_pdf, export_stock_moves_excel, export_trial_balance_excel, export_trial_balance_pdf, export_vat_form_pdf
+from .exports import VAT_FORM_LAYOUTS, export_account_ledger_excel, export_account_ledger_pdf, export_account_ledgers_excel, export_account_ledgers_pdf, export_balance_sheet_excel, export_proforma_balance_sheet_excel, export_cash_flow_excel, export_electricity_bill_pdf, export_electricity_bills_pdf, export_financial_ratios_excel, export_financial_ratios_pdf, export_income_statement_excel, export_journal_entries_excel, export_journal_entries_pdf, export_journal_entry_excel, export_journal_entry_pdf, export_monthly_vat_excel, export_product_detail_pdf, export_rd_prep_vat_csv, export_rd_prep_vat_summary_txt, export_rd_prep_vat_txt, export_rd_prep_vat_zip, export_simple_statement_pdf, export_stock_moves_excel, export_trial_balance_excel, export_trial_balance_pdf, export_vat_form_pdf
 from .wht_exports import (
     INCOME_TYPE_RD_LABELS,
     export_rd_prep_combined_zip,
@@ -755,7 +772,7 @@ from .wht_exports import (
 )
 from .activity_log import CAT_ACCOUNT, CAT_DOCUMENT, CAT_USER, log_activity, log_document_tax_audit
 from .forms import AccountForm, AppSettingForm, ApplyCustomerDepositForm, ApplyVendorDepositForm, CancelCustomerDepositForm, CancelVendorDepositForm, CompanySettingForm, CustomerDepositForm, CustomerForm, EcommerceSettingForm, FixedAssetForm, JournalHeaderForm, PaymentForm, ProductForm, QuickCashEntryForm, ReceiptForm, RefundCustomerDepositForm, RefundVendorDepositForm, StockAdjustmentForm, SupplierForm, VendorDepositForm, WithholdingTaxCertificateForm
-from .models import Account, AIChatQAEntry, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FiscalMonthClose, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, PAYMENT_METHODS, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WITHHOLDING_FORM_TYPES, WithholdingTaxCertificate
+from .models import Account, AIChatQAEntry, AIChatSetting, AppVersion, Budget, CompanySetting, CreditDebitNote, CreditDebitNoteItem, Customer, CustomerDeposit, CustomerDepositApplication, DEFAULT_PRODUCT_UNITS, DepreciationRun, DepreciationRunLine, EcommerceProductCategory, EcommerceSetting, ElectricityBill, Employee, FinancialStatementMapping, FiscalYear, FiscalMonthClose, FixedAsset, FIXED_ASSET_DEFAULT_LIFE_YEARS, Invoice, InvoiceItem, JobOrder, Journal, JournalAttachment, JournalLine, OnlineOrder, OnlineOrderItem, PAYMENT_METHODS, Payment, PayrollPayment, PayrollPeriod, PayrollRecord, Product, ProductImage, ProductUnit, Purchase, PurchaseItem, Quotation, QuotationItem, Receipt, StockBalance, StockMove, Supplier, VAT_RATE, VendorDeposit, VendorDepositApplication, Warehouse, WITHHOLDING_FORM_TYPES, WithholdingTaxCertificate
 from .promptpay import promptpay_qr_data_uri
 from .services import (
     _fy_filter, account_balance, dashboard_metrics, get_balances, next_no,
@@ -2213,6 +2230,31 @@ def build_report_context(fiscal_year=None, tenant=None, use_mapping=True, compar
         )
     )
 
+    from .financial_ratios import build_financial_ratios
+    ratios = build_financial_ratios(
+        revenue=revenue,
+        cogs=cogs,
+        expenses=expenses,
+        gross_profit=gross_profit,
+        net_profit=net_profit,
+        total_assets=total_assets,
+        total_liabilities=total_liabilities,
+        total_equity=total_equity,
+        total_cash=total_cash,
+        assets=assets,
+        liabilities=liabilities,
+        prior_revenue=prior_revenue,
+        prior_cogs=prior_cogs,
+        prior_expenses=prior_expenses,
+        prior_gross_profit=prior_gross_profit,
+        prior_net_profit=prior_net_profit,
+        prior_total_assets=prior_total_assets,
+        prior_total_liabilities=prior_total_liabilities,
+        prior_total_equity=prior_total_equity,
+        prior_total_cash=prior_total_cash,
+        compare_enabled=bool(compare_fy),
+    )
+
     return {
         'balances': balances,
         'revenue': revenue,
@@ -2292,6 +2334,7 @@ def build_report_context(fiscal_year=None, tenant=None, use_mapping=True, compar
         'yoy_net_cf': yoy_net_cf,
         'yoy_total_cash': yoy_total_cash,
         **proforma,
+        **ratios,
     }
 
 
@@ -5038,6 +5081,63 @@ def create_sales_invoice(request):
     if job_order_id:
         from .models import JobOrder
         job_order = JobOrder.objects.filter(pk=job_order_id, tenant=tenant).first()
+
+    from .currency_fx import apply_fx_to_amounts, fx_journal_note, resolve_document_fx
+    fx_currency, fx_rate, is_foreign = resolve_document_fx(
+        tenant,
+        currency_code=request.POST.get('currency_code'),
+        exchange_rate=request.POST.get('exchange_rate'),
+        doc_date=sale_date,
+    )
+    # Line amounts above are in document currency; convert totals to base for GL fields.
+    foreign_subtotal = subtotal_before_discount
+    foreign_vat = vat
+    foreign_total = total
+    base_subtotal_before, base_vat, base_total, foreign_subtotal, foreign_vat, foreign_total = apply_fx_to_amounts(
+        foreign_subtotal=foreign_subtotal,
+        foreign_vat=foreign_vat,
+        foreign_total=foreign_total,
+        rate=fx_rate,
+        is_foreign=is_foreign,
+    )
+    fx_note_text = ''
+    if is_foreign:
+        # Convert discount / WHT / fees and line amounts to base for storage
+        discount = apply_fx_to_amounts(
+            foreign_subtotal=discount, foreign_vat=0, foreign_total=discount,
+            rate=fx_rate, is_foreign=True,
+        )[0]
+        withholding_tax = apply_fx_to_amounts(
+            foreign_subtotal=withholding_tax, foreign_vat=0, foreign_total=withholding_tax,
+            rate=fx_rate, is_foreign=True,
+        )[0]
+        other_fees = apply_fx_to_amounts(
+            foreign_subtotal=other_fees, foreign_vat=0, foreign_total=other_fees,
+            rate=fx_rate, is_foreign=True,
+        )[0]
+        converted_rows = []
+        for product, line_desc, qty_value, price_value, amount, line_warehouse, unit_val in item_rows:
+            base_amount = apply_fx_to_amounts(
+                foreign_subtotal=amount, foreign_vat=0, foreign_total=amount,
+                rate=fx_rate, is_foreign=True,
+            )[0]
+            base_price = apply_fx_to_amounts(
+                foreign_subtotal=price_value, foreign_vat=0, foreign_total=price_value,
+                rate=fx_rate, is_foreign=True,
+            )[0]
+            converted_rows.append(
+                (product, line_desc, qty_value, base_price, base_amount, line_warehouse, unit_val)
+            )
+        item_rows = converted_rows
+        subtotal_before_discount = base_subtotal_before
+        vat = base_vat
+        total = base_total
+        # Revenue amount for journal must be base (after discount)
+        subtotal = (subtotal_before_discount - discount).quantize(Decimal('0.01'))
+        fx_note_text = fx_journal_note(fx_currency, fx_rate, foreign_total, base_total)
+        note = (note or '').strip()
+        note = f'{note} | FX: {fx_note_text}'.strip(' |') if note else f'FX: {fx_note_text}'
+
     invoice = Invoice.objects.create(
         tenant=tenant,
         inv_no=next_no('INV', Invoice, 'inv_no', tenant),
@@ -5063,6 +5163,11 @@ def create_sales_invoice(request):
         print_stamp=print_stamp,
         note=note,
         payment_date=sale_date if status == 'paid' else None,
+        currency=fx_currency,
+        exchange_rate=fx_rate,
+        foreign_subtotal=foreign_subtotal,
+        foreign_vat=foreign_vat,
+        foreign_total=foreign_total,
     )
     for product, line_desc, qty_value, price_value, amount, line_warehouse, unit_val in item_rows:
         InvoiceItem.objects.create(
@@ -5080,7 +5185,10 @@ def create_sales_invoice(request):
         tenant, invoice, subtotal, post_data=request.POST, sale_mode=sale_mode,
         withholding_tax=withholding_tax, other_fees=other_fees,
     )
-    journal = post_journal(sale_date, f'ขาย: {customer.name} | {invoice.inv_no}', lines, 'sale', invoice.inv_no, tenant=tenant)
+    journal = post_journal(
+        sale_date, f'ขาย: {customer.name} | {invoice.inv_no}', lines, 'sale', invoice.inv_no,
+        tenant=tenant, fx_note=fx_note_text,
+    )
     invoice.journal = journal
     invoice.save(update_fields=['journal'])
     receipt = None
@@ -6708,6 +6816,8 @@ def _reset_tenant_transactions(tenant):
     _del('รอบจัดสรรโสหุ้ย', OverheadAllocationRun.objects.filter(tenant=tenant))
     _del('รายการสต็อก', StockMove.objects.filter(tenant=tenant))
     _del('ยอดคงเหลือคลัง', StockBalance.objects.filter(tenant=tenant))
+    _del('รายการตัดค่าเสื่อม', DepreciationRunLine.objects.filter(run__tenant=tenant))
+    _del('รอบตัดค่าเสื่อม', DepreciationRun.objects.filter(tenant=tenant))
     _del('ทะเบียนสินทรัพย์', FixedAsset.objects.filter(tenant=tenant))
     _del('งบประมาณ', Budget.objects.filter(tenant=tenant))
     _del('ไฟล์แนบสมุดรายวัน', JournalAttachment.objects.filter(journal__tenant=tenant))
@@ -6759,6 +6869,11 @@ def clear_transactions_view(request, fy_id):
         calculation_date_range=(start, end),
     )
     ElectricityBill.objects.filter(tenant=tenant, bill_date__range=(start, end)).delete()
+    dep_asset_ids = list(
+        FixedAsset.objects.filter(tenant=tenant, purchase_date__range=(start, end))
+        .values_list('id', flat=True)
+    )
+    DepreciationRunLine.objects.filter(asset_id__in=dep_asset_ids).delete()
     FixedAsset.objects.filter(tenant=tenant, purchase_date__range=(start, end)).delete()
     StockMove.objects.filter(tenant=tenant, sdate__range=(start, end)).delete()
     Journal.objects.filter(tenant=tenant, fiscal_year=fy).delete()
@@ -8334,10 +8449,61 @@ def fixed_assets_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
     tenant = request.tenant
+    from .depreciation import (
+        post_monthly_depreciation,
+        preview_monthly_depreciation,
+        resolve_depreciation_accounts,
+    )
+    from .models import DepreciationRun
+
     if request.method == 'POST' and request.POST.get('action') == 'delete':
         asset = get_object_or_404(FixedAsset, pk=request.POST.get('asset_id'), tenant=tenant)
+        if asset.depreciation_lines.exists():
+            messages.error(
+                request,
+                f'ไม่สามารถลบ {asset.asset_code} ได้ เพราะมีการบันทึกค่าเสื่อมแล้ว',
+            )
+            return tenant_redirect(request, 'accounting:fixed_assets')
         asset.delete()
         messages.success(request, f'ลบสินทรัพย์ {asset.asset_code} แล้ว')
+        return tenant_redirect(request, 'accounting:fixed_assets')
+
+    if request.method == 'POST' and request.POST.get('action') == 'post_depreciation':
+        try:
+            year = int(request.POST.get('period_year') or date.today().year)
+            month = int(request.POST.get('period_month') or date.today().month)
+        except (TypeError, ValueError):
+            messages.error(request, 'งวดปี/เดือนไม่ถูกต้อง')
+            return tenant_redirect(request, 'accounting:fixed_assets')
+        if month < 1 or month > 12:
+            messages.error(request, 'เดือนต้องอยู่ระหว่าง 1–12')
+            return tenant_redirect(request, 'accounting:fixed_assets')
+        jdate_raw = (request.POST.get('jdate') or '').strip()
+        jdate = None
+        if jdate_raw:
+            try:
+                jdate = date.fromisoformat(jdate_raw)
+            except ValueError:
+                messages.error(request, 'วันที่ลงบัญชีไม่ถูกต้อง')
+                return tenant_redirect(request, 'accounting:fixed_assets')
+        note = (request.POST.get('note') or '').strip()
+        try:
+            run, preview = post_monthly_depreciation(
+                tenant, year, month,
+                jdate=jdate,
+                note=note,
+                user=request.user if request.user.is_authenticated else None,
+            )
+            entry_no = run.journal.entry_no if run.journal else '-'
+            messages.success(
+                request,
+                f'บันทึกค่าเสื่อม {month:02d}/{year} แล้ว {preview["asset_count"]} รายการ '
+                f'รวม {run.total_amount:,.2f} บาท (JV: {entry_no})',
+            )
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        except Exception as exc:
+            messages.error(request, f'บันทึกค่าเสื่อมไม่สำเร็จ: {exc}')
         return tenant_redirect(request, 'accounting:fixed_assets')
 
     initial = {
@@ -8380,9 +8546,17 @@ def fixed_assets_view(request):
         ordering = sortable_fields[sort_key][0]
         if sort_dir == 'desc':
             ordering = f'-{ordering}'
-        assets = list(FixedAsset.objects.filter(tenant=tenant, is_active=True).order_by(ordering, '-id'))
+        assets = list(
+            FixedAsset.objects.filter(tenant=tenant, is_active=True)
+            .prefetch_related('depreciation_lines__run')
+            .order_by(ordering, '-id')
+        )
     else:
-        assets = list(FixedAsset.objects.filter(tenant=tenant, is_active=True).order_by('-purchase_date', '-id'))
+        assets = list(
+            FixedAsset.objects.filter(tenant=tenant, is_active=True)
+            .prefetch_related('depreciation_lines__run')
+            .order_by('-purchase_date', '-id')
+        )
         assets.sort(key=lambda asset: getattr(asset, sort_key), reverse=(sort_dir == 'desc'))
 
     sort_links = {}
@@ -8395,6 +8569,22 @@ def fixed_assets_view(request):
             'dir': sort_dir if sort_key == key else '',
             'next_dir': next_dir,
         }
+
+    try:
+        dep_year = int(request.GET.get('dep_year') or date.today().year)
+        dep_month = int(request.GET.get('dep_month') or date.today().month)
+    except (TypeError, ValueError):
+        dep_year, dep_month = date.today().year, date.today().month
+    if dep_month < 1 or dep_month > 12:
+        dep_month = date.today().month
+    dep_preview = preview_monthly_depreciation(tenant, dep_year, dep_month)
+    dep_runs = list(
+        DepreciationRun.objects.filter(tenant=tenant, status='posted')
+        .select_related('journal', 'expense_account', 'accum_account')
+        .order_by('-period_year', '-period_month')[:12]
+    )
+    expense_acct, accum_acct = resolve_depreciation_accounts(tenant)
+
     context = {
         'section': 'fixed_assets',
         'form': form,
@@ -8409,6 +8599,13 @@ def fixed_assets_view(request):
         'default_life_years': FIXED_ASSET_DEFAULT_LIFE_YEARS,
         'today': date.today(),
         'thb': thb,
+        'dep_preview': dep_preview,
+        'dep_year': dep_year,
+        'dep_month': dep_month,
+        'dep_runs': dep_runs,
+        'dep_expense_account': expense_acct,
+        'dep_accum_account': accum_acct,
+        'dep_months': list(range(1, 13)),
     }
     return render(request, 'accounting/fixed_assets.html', context)
 
@@ -10672,6 +10869,56 @@ def _create_purchase_from_request_inner(request, tenant):
         ok, file_error = _validate_purchase_attachment(uploaded_payment_proof)
         if not ok:
             return {'ok': False, 'error': file_error}
+
+    from .currency_fx import apply_fx_to_amounts, fx_journal_note, resolve_document_fx
+    try:
+        fx_currency, fx_rate, is_foreign = resolve_document_fx(
+            tenant,
+            currency_code=request.POST.get('currency_code'),
+            exchange_rate=request.POST.get('exchange_rate'),
+            doc_date=pdate,
+        )
+    except ValueError as exc:
+        return {'ok': False, 'error': str(exc)}
+    foreign_subtotal, foreign_vat, foreign_total = subtotal, vat, total
+    base_subtotal, base_vat, base_total, foreign_subtotal, foreign_vat, foreign_total = apply_fx_to_amounts(
+        foreign_subtotal=foreign_subtotal,
+        foreign_vat=foreign_vat,
+        foreign_total=foreign_total,
+        rate=fx_rate,
+        is_foreign=is_foreign,
+    )
+    fx_note_text = ''
+    if is_foreign:
+        withholding_tax = apply_fx_to_amounts(
+            foreign_subtotal=withholding_tax, foreign_vat=0, foreign_total=withholding_tax,
+            rate=fx_rate, is_foreign=True,
+        )[0]
+        converted_rows = []
+        product_subtotal = Decimal('0.00')
+        service_subtotal = Decimal('0.00')
+        for product, desc, qty_value, cost_value, amount, unit_val in item_rows:
+            base_amount = apply_fx_to_amounts(
+                foreign_subtotal=amount, foreign_vat=0, foreign_total=amount,
+                rate=fx_rate, is_foreign=True,
+            )[0]
+            base_cost = apply_fx_to_amounts(
+                foreign_subtotal=cost_value, foreign_vat=0, foreign_total=cost_value,
+                rate=fx_rate, is_foreign=True,
+            )[0]
+            if product and product.product_type == 'product':
+                product_subtotal += base_amount
+            else:
+                service_subtotal += base_amount
+            converted_rows.append((product, desc, qty_value, base_cost, base_amount, unit_val))
+        item_rows = converted_rows
+        product_subtotal = _money2(product_subtotal)
+        service_subtotal = _money2(service_subtotal)
+        subtotal, vat, total = base_subtotal, base_vat, base_total
+        fx_note_text = fx_journal_note(fx_currency, fx_rate, foreign_total, base_total)
+        note = (note or '').strip()
+        note = f'{note} | FX: {fx_note_text}'.strip(' |') if note else f'FX: {fx_note_text}'
+
     purchase = Purchase.objects.create(
         tenant=tenant, pur_no=next_no('PO', Purchase, 'pur_no', tenant),
         pdate=pdate, due_date=due_date, supplier=supplier,
@@ -10685,6 +10932,11 @@ def _create_purchase_from_request_inner(request, tenant):
         status=('issued' if doc_kind == 'purchase' else ('paid' if is_immediate else 'issued')),
         payment_date=(None if doc_kind == 'purchase' else (pdate if is_immediate else None)),
         note=note,
+        currency=fx_currency,
+        exchange_rate=fx_rate,
+        foreign_subtotal=foreign_subtotal,
+        foreign_vat=foreign_vat,
+        foreign_total=foreign_total,
     )
     if uploaded_attachment:
         _apply_purchase_attachment(purchase, uploaded_file=uploaded_attachment)
@@ -11284,7 +11536,7 @@ def purchases_view(request):
         purchase_qs = purchase_qs.filter(pdate__lte=filter_params['filter_end'])
     purchases = list(
         purchase_qs
-        .select_related('supplier', 'journal', 'warehouse', 'job_order')
+        .select_related('supplier', 'journal', 'warehouse', 'job_order', 'currency')
         .prefetch_related('items__product')
         .order_by('-id')
     )
@@ -11327,6 +11579,8 @@ def purchases_view(request):
         p.payment_id = payment_ids_by_purchase.get(p.id)
     from .cost_accounting import get_open_job_orders, employee_hourly_rate
     from .warehouse_stock import list_active_warehouses
+    from .currency_fx import list_currencies_for_forms
+    base_currency, fx_currencies = list_currencies_for_forms(tenant)
     pending_purchase = None
     pending_journal_roles = []
     confirm_purchase = None
@@ -11407,6 +11661,8 @@ def purchases_view(request):
         'end_date': filter_params['end_date'],
         'filter_start': filter_params['filter_start'],
         'filter_end': filter_params['filter_end'],
+        'currencies': fx_currencies,
+        'base_currency': base_currency,
     }
     return render(request, 'accounting/purchases.html', context)
 
@@ -12489,6 +12745,15 @@ def _post_purchase_journal(tenant, purchase, post_data=None, cash_account_code=N
     tax_no = (getattr(purchase, 'supplier_tax_invoice_no', '') or '').strip()
     tax_note = f' | ใบกำกับ {tax_no}' if tax_no else ''
     jdate = _parse_date_input(journal_date or purchase.supplier_tax_invoice_date or purchase.pdate)
+    fx_note_text = ''
+    if getattr(purchase, 'currency_id', None) and Decimal(str(purchase.exchange_rate or 1)) != Decimal('1'):
+        from .currency_fx import fx_journal_note
+        fx_note_text = fx_journal_note(
+            purchase.currency,
+            purchase.exchange_rate,
+            purchase.foreign_total or purchase.total,
+            purchase.total,
+        )
     try:
         journal = post_journal(
             jdate,
@@ -12497,6 +12762,7 @@ def _post_purchase_journal(tenant, purchase, post_data=None, cash_account_code=N
             'purchase',
             purchase.pur_no,
             tenant=tenant,
+            fx_note=fx_note_text,
         )
     except (ValueError, IntegrityError) as exc:
         return {'ok': False, 'purchase': purchase, 'error': str(exc)}
@@ -12584,6 +12850,13 @@ def _repost_invoice_journal(tenant, invoice):
         withholding_tax=invoice.withholding_tax,
         other_fees=invoice.other_fees,
     )
+    from .currency_fx import fx_journal_note
+    fx_note_text = ''
+    if getattr(invoice, 'currency_id', None) and Decimal(str(invoice.exchange_rate or 1)) != Decimal('1'):
+        fx_note_text = fx_journal_note(
+            invoice.currency, invoice.exchange_rate,
+            invoice.foreign_total or invoice.total, invoice.total,
+        )
     journal = post_journal(
         invoice.idate,
         f'ขาย: {invoice.customer.name} | {invoice.inv_no}',
@@ -12591,6 +12864,7 @@ def _repost_invoice_journal(tenant, invoice):
         'invoice',
         invoice.inv_no,
         tenant=tenant,
+        fx_note=fx_note_text,
     )
     invoice.journal = journal
     invoice.save(update_fields=['journal'])
@@ -14546,6 +14820,51 @@ def export_cash_flow_excel_view(request):
     return file_response(content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename)
 
 
+def _financial_ratios_report_for_export(request):
+    fy = request.session.get('fiscal_year_id')
+    current_fy = FiscalYear.objects.filter(pk=fy, tenant=request.tenant).first() if fy else FiscalYear.objects.filter(tenant=request.tenant, is_active=True).first()
+    compare_fy = _resolve_report_compare_fy(request, current_fy)
+    report = build_report_context(
+        current_fy,
+        tenant=request.tenant,
+        use_mapping=request.session.get('report_mapping_mode', 'mapping') == 'mapping',
+        compare_fy=compare_fy,
+    )
+    return current_fy, compare_fy, report
+
+
+def export_financial_ratios_excel_view(request):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    if not is_tenant_admin_user(request.user, request.tenant):
+        return HttpResponse('Forbidden - tenant admin only', status=403)
+    current_fy, compare_fy, report = _financial_ratios_report_for_export(request)
+    content = export_financial_ratios_excel(
+        report,
+        fy_label=getattr(current_fy, 'year_label', None) or '',
+        compare_label=getattr(compare_fy, 'year_label', None) or '',
+    )
+    filename = f'financial_ratios_{current_fy.year_label if current_fy else date.today()}.xlsx'
+    return file_response(content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', filename)
+
+
+def export_financial_ratios_pdf_view(request):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    if not is_tenant_admin_user(request.user, request.tenant):
+        return HttpResponse('Forbidden - tenant admin only', status=403)
+    current_fy, compare_fy, report = _financial_ratios_report_for_export(request)
+    company = get_company_setting_safe(request.tenant)
+    content = export_financial_ratios_pdf(
+        report,
+        company_name=(getattr(company, 'company_name', None) or request.tenant.name or ''),
+        fy_label=getattr(current_fy, 'year_label', None) or '',
+        compare_label=getattr(compare_fy, 'year_label', None) or '',
+    )
+    filename = f'financial_ratios_{current_fy.year_label if current_fy else date.today()}.pdf'
+    return file_response(content, 'application/pdf', filename)
+
+
 def export_monthly_vat_excel_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
         return HttpResponse('Tenant not found', status=404)
@@ -15421,6 +15740,9 @@ def sales_view(request):
             return tenant_redirect(request, 'accounting:sales')
     from .cost_accounting import get_open_job_orders
     from .warehouse_stock import list_active_warehouses
+    from .currency_fx import list_currencies_for_forms
+
+    base_currency, fx_currencies = list_currencies_for_forms(tenant)
 
     products = list(Product.objects.filter(tenant=tenant, is_active=True).order_by('code'))
     warehouses = list(list_active_warehouses(tenant))
@@ -15458,6 +15780,8 @@ def sales_view(request):
         'open_customer_modal': open_customer_modal,
         'product_units': ensure_tenant_product_units(tenant),
         'employees': Employee.objects.filter(tenant=tenant, is_active=True).order_by('emp_no', 'name'),
+        'currencies': fx_currencies,
+        'base_currency': base_currency,
     }
     return render(request, 'accounting/sales.html', context)
 
@@ -17206,7 +17530,7 @@ def sales_history_view(request):
     if filter_params['filter_end']:
         invoice_qs = invoice_qs.filter(idate__lte=filter_params['filter_end'])
     sort_prefix = '-' if sort_dir == 'desc' else ''
-    sales_invoices = invoice_qs.select_related('customer').prefetch_related(
+    sales_invoices = invoice_qs.select_related('customer', 'currency').prefetch_related(
         'items__product', 'receipt_set', 'deposit_applications__deposit',
     ).order_by(f'{sort_prefix}{sort_field}', f'{sort_prefix}id')[:200]
     cash_only_accounts, bank_deposit_accounts = _cash_bank_account_groups(tenant)

@@ -4,7 +4,7 @@ from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
 from .models import (
-    Account, AIChatQAEntry, AIChatSetting, AppVersion, ConsentRecord, Customer, CustomerDeposit, FixedAsset,
+    Account, AIChatQAEntry, AIChatSetting, AppVersion, ConsentRecord, Currency, Customer, CustomerDeposit, DepreciationRun, DepreciationRunLine, ETaxDocument, ExchangeRate, FixedAsset,
     Invoice, InvoiceItem, JobCost, JobOrder, JobOrderEmployee, Journal, JournalLine,
     OverheadPool, Package, Payment, Product, Purchase, PurchaseItem, QuickTutorial,
     Receipt, SecurityIncident, StockBalance, StockMove, Supplier, Tenant, UserProfile, UserTwoFactor,
@@ -147,6 +147,11 @@ admin.site.register(Product)
 admin.site.register(Warehouse)
 admin.site.register(StockBalance)
 admin.site.register(FixedAsset)
+admin.site.register(DepreciationRun)
+admin.site.register(DepreciationRunLine)
+admin.site.register(Currency)
+admin.site.register(ExchangeRate)
+admin.site.register(ETaxDocument)
 admin.site.register(StockMove)
 admin.site.register(Invoice)
 admin.site.register(InvoiceItem)

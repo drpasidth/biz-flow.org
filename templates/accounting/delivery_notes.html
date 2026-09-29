@@ -1,0 +1,49 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">🚚 ใบส่งของ</h1>
+        <small class="text-muted">เอกสารส่งของอิสระ — ตัดสต็อกเมื่อยืนยัน</small>
+    </div>
+    <a class="btn btn-outline-primary" href="{% tenant_url 'accounting:sales_orders' %}">ไปที่ใบสั่งขาย</a>
+</div>
+
+<div class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>เลขที่</th>
+                    <th>วันที่</th>
+                    <th>ลูกค้า</th>
+                    <th>ใบสั่งขาย</th>
+                    <th>สถานะ</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for dn in notes %}
+                <tr>
+                    <td class="fw-semibold">{{ dn.dn_no }}</td>
+                    <td>{{ dn.dndate|date:"d/m/Y" }}</td>
+                    <td>{{ dn.customer.name }}</td>
+                    <td>{% if dn.sales_order %}{{ dn.sales_order.so_no }}{% else %}—{% endif %}</td>
+                    <td>
+                        {% if dn.status == 'confirmed' %}<span class="badge text-bg-success">{{ dn.get_status_display }}</span>
+                        {% elif dn.status == 'void' %}<span class="badge text-bg-secondary">{{ dn.get_status_display }}</span>
+                        {% else %}<span class="badge text-bg-warning">{{ dn.get_status_display }}</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:delivery_note_detail' dn.id %}">เปิด</a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีใบส่งของ — สร้างจากใบสั่งขาย</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -101,6 +101,25 @@
                 </select>
             </div>
             <div class="col-md-4">
+                <label class="form-label">สกุลเงิน</label>
+                <select name="currency_code" id="salesCurrency" class="form-select">
+                    {% for c in currencies %}
+                    <option value="{{ c.code }}" {% if base_currency and c.code == base_currency.code %}selected{% endif %}
+                            data-rate="{{ c.latest_rate }}">
+                        {{ c.code }} — {{ c.name }}
+                    </option>
+                    {% empty %}
+                    <option value="THB" selected>THB</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4" id="salesFxRateWrap">
+                <label class="form-label">อัตรา → {{ base_currency.code|default:"THB" }}</label>
+                <input type="number" step="0.000001" min="0.000001" name="exchange_rate" id="salesExchangeRate"
+                       class="form-control" value="1" title="1 หน่วยสกุลเงินเอกสาร = กี่หน่วยสกุลเงินหลัก">
+                <div class="form-text">ราคาในฟอร์มเป็นสกุลเงินเอกสาร — ระบบแปลงเป็น {{ base_currency.code|default:"THB" }} ก่อนลงบัญชี</div>
+            </div>
+            <div class="col-md-4">
                 <label class="form-label">ส่วนลดรวม</label>
                 <div class="input-group">
                     <input type="number" step="0.01" min="0" name="discount" id="salesDiscount" class="form-control" value="0">
@@ -797,5 +816,19 @@ document.addEventListener('DOMContentLoaded', function () {
         },
     });
 });
+
+(function () {
+  const cur = document.getElementById('salesCurrency');
+  const rate = document.getElementById('salesExchangeRate');
+  if (!cur || !rate) return;
+  function syncRate() {
+    const opt = cur.options[cur.selectedIndex];
+    const r = opt && opt.dataset.rate ? opt.dataset.rate : '';
+    rate.value = r || '1';
+    rate.required = !!(opt && opt.value && opt.dataset.rate === '');
+  }
+  cur.addEventListener('change', syncRate);
+  syncRate();
+})();
 </script>
 {% endblock %}

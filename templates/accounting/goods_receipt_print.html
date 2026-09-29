@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <title>ใบรับสินค้า {{ grn.grn_no }}</title>
+    <style>
+        body { font-family: "Sarabun", "TH Sarabun New", sans-serif; font-size: 14px; margin: 24px; }
+        h1 { font-size: 22px; margin: 0 0 8px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        th, td { border: 1px solid #333; padding: 6px 8px; }
+        th { background: #f3f3f3; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body>
+    <button class="no-print" onclick="window.print()">พิมพ์</button>
+    <h1>ใบรับสินค้า / Goods Receipt Note</h1>
+    <div>
+        <div><strong>เลขที่:</strong> {{ grn.grn_no }}</div>
+        <div><strong>วันที่:</strong> {{ grn.grndate|date:"d/m/Y" }}</div>
+        <div><strong>ผู้จำหน่าย:</strong> {{ grn.supplier.name }}</div>
+        {% if grn.purchase %}<div><strong>PO:</strong> {{ grn.purchase.pur_no }}</div>{% endif %}
+        {% if grn.warehouse %}<div><strong>คลัง:</strong> {{ grn.warehouse.code }} {{ grn.warehouse.name }}</div>{% endif %}
+        {% if company %}<div><strong>บริษัท:</strong> {{ company.company_name }}</div>{% endif %}
+    </div>
+    <table>
+        <thead>
+            <tr><th>#</th><th>รายละเอียด</th><th>จำนวน</th><th>หน่วย</th><th>ต้นทุน</th></tr>
+        </thead>
+        <tbody>
+        {% for item in items %}
+            <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>{{ item.description }}</td>
+                <td style="text-align:right">{{ item.qty }}</td>
+                <td>{{ item.unit }}</td>
+                <td style="text-align:right">{{ item.unit_cost }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

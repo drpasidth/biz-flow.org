@@ -141,6 +141,22 @@ def yoy_pct(value):
 
 
 @register.filter
+def ratio_value(value, unit='pct'):
+    """Format financial ratio: pct → 12.34%, x → 1.234x, None → N/A."""
+    if value is None:
+        return 'N/A'
+    try:
+        amount = Decimal(str(value))
+    except Exception:
+        return 'N/A'
+    if unit == 'x':
+        return f'{amount:,.3f}x'
+    if unit == 'days':
+        return f'{amount:,.1f} วัน'
+    return f'{amount:,.2f}%'
+
+
+@register.filter
 def signed_currency(value):
     amount = Decimal(str(value or '0.00'))
     unit = translate('unit.baht', get_current_language())

@@ -1,0 +1,108 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">🏦 งบกระทบยอดธนาคาร</h1>
+        <small class="text-muted">เทียบยอดตามบัญชีแยกประเภทกับใบ Bank Statement — ติ๊กรายการขึ้นเงิน + รายการระหว่างทาง</small>
+    </div>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createReconModal">
+        + สร้างงบกระทบยอด
+    </button>
+</div>
+
+{% if not bank_accounts %}
+<div class="alert alert-warning">ยังไม่มีบัญชีสินทรัพย์ที่ใช้งาน — สร้างบัญชีเงินฝากธนาคารในผังบัญชีก่อน</div>
+{% endif %}
+
+<div class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>วันที่ Statement</th>
+                    <th>บัญชี</th>
+                    <th class="text-end">ยอดตามบัญชี</th>
+                    <th class="text-end">ยอดตาม Statement</th>
+                    <th>สถานะ</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in recons %}
+                <tr>
+                    <td>{{ r.statement_date|date:"d/m/Y" }}</td>
+                    <td>
+                        <span class="fw-semibold">{{ r.account.code }}</span>
+                        <span class="text-muted">{{ r.account.name }}</span>
+                    </td>
+                    <td class="text-end">{{ r.book_balance|currency }}</td>
+                    <td class="text-end">{{ r.statement_ending_balance|currency }}</td>
+                    <td>
+                        {% if r.status == 'completed' %}
+                        <span class="badge text-bg-success">{{ r.get_status_display }}</span>
+                        {% elif r.status == 'void' %}
+                        <span class="badge text-bg-secondary">{{ r.get_status_display }}</span>
+                        {% else %}
+                        <span class="badge text-bg-warning">{{ r.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:bank_recon_detail' r.id %}">เปิด</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">ยังไม่มีงบกระทบยอด — กดสร้างงบใหม่</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="createReconModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" enctype="multipart/form-data" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create">
+            <div class="modal-header">
+                <h5 class="modal-title">สร้างงบกระทบยอด</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">บัญชีเงินฝากธนาคาร</label>
+                    <select name="account_id" class="form-select" required>
+                        <option value="">— เลือกบัญชี —</option>
+                        {% for acc in bank_accounts %}
+                        <option value="{{ acc.id }}">{{ acc.code }} — {{ acc.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">วันที่ Statement</label>
+                    <input type="date" name="statement_date" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">ยอดคงเหลือตาม Statement</label>
+                    <input type="number" step="0.01" name="statement_ending_balance" class="form-control" required placeholder="0.00">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">แนบไฟล์ Statement (ถ้ามี)</label>
+                    <input type="file" name="statement_file" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.csv">
+                </div>
+                <div class="mb-0">
+                    <label class="form-label">หมายเหตุ</label>
+                    <textarea name="note" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-primary">สร้าง</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

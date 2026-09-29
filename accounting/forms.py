@@ -553,6 +553,7 @@ class CompanySettingForm(forms.ModelForm):
             'logo', 'logo_height', 'signature_image', 'stamp_image',
             'show_signature_on_docs', 'show_stamp_on_docs',
             'vat_rate', 'social_security_rate', 'social_security_max',
+            'base_currency',
             'theme_preset', 'sidebar_color', 'sidebar_text_color', 'screen_background_color',
             'panel_background_color', 'primary_color', 'table_header_color', 'accent_color',
             'ai_advisor_icon',
@@ -608,6 +609,7 @@ class CompanySettingForm(forms.ModelForm):
             'vat_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'social_security_rate': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'social_security_max': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
+            'base_currency': forms.Select(attrs={'class': 'form-select'}),
             'theme_preset': forms.Select(attrs={'class': 'form-select'}),
             'sidebar_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100 theme-color-input'}),
             'sidebar_text_color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color w-100 theme-color-input'}),
@@ -654,6 +656,15 @@ class CompanySettingForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         # Never prefill password into the form field
         self.fields['smtp_password'].initial = ''
+        try:
+            from .currency_fx import ensure_default_currencies
+            from .models import Currency
+            ensure_default_currencies()
+            self.fields['base_currency'].queryset = Currency.objects.filter(is_active=True).order_by('code')
+            self.fields['base_currency'].required = False
+            self.fields['base_currency'].empty_label = 'THB (ค่าเริ่มต้น)'
+        except Exception:
+            pass
 
     def clean_smtp_password(self):
         password = (self.cleaned_data.get('smtp_password') or '').strip()

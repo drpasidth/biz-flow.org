@@ -81,6 +81,25 @@ def looks_encrypted(value: str) -> bool:
     return (value or '').startswith(PREFIX)
 
 
+def encrypt_bytes(data: bytes) -> str:
+    """Encrypt binary blob; stored as Fernet string (base64 payload)."""
+    if not data:
+        return ''
+    b64 = base64.b64encode(data).decode('ascii')
+    return encrypt_secret(b64)
+
+
+def decrypt_bytes(value: str) -> bytes:
+    plain = decrypt_secret(value or '')
+    if not plain:
+        return b''
+    try:
+        return base64.b64decode(plain.encode('ascii'))
+    except Exception:
+        logger.exception('decrypt_bytes base64 decode failed')
+        return b''
+
+
 class EncryptedCharField(models.CharField):
     """CharField that stores Fernet ciphertext; transparent decrypt on read."""
 

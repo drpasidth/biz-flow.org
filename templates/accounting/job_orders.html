@@ -74,9 +74,9 @@
         <table class="table table-hover align-middle mb-0">
             <thead class="table-dark">
                 <tr>
-                    <th>เลขที่งาน</th>
+                    <th>เลขที่งาน / รายละเอียด</th>
                     <th>ลูกค้า</th>
-                    <th>สินค้า/รายละเอียด</th>
+                    <th>สินค้า</th>
                     <th>พนักงาน</th>
                     <th class="text-end">จำนวน</th>
                     <th>วันเริ่ม</th>
@@ -91,9 +91,14 @@
             <tbody>
             {% for job in jobs %}
                 <tr>
-                    <td><span class="badge bg-primary">{{ job.job_no }}</span></td>
+                    <td>
+                        <div><span class="badge bg-primary">{{ job.job_no }}</span></div>
+                        {% if job.description %}
+                        <div class="small text-muted mt-1" style="max-width:22rem; white-space:normal; word-break:break-word;">{{ job.description }}</div>
+                        {% endif %}
+                    </td>
                     <td>{{ job.customer.name|default:'—' }}</td>
-                    <td>{% firstof job.product.name job.description "—" %}</td>
+                    <td>{{ job.product.name|default:'—' }}</td>
                     <td>
                         {% for row in job.employee_assignments.all %}
                             <span class="badge bg-light text-dark me-1">{{ row.employee.name }}</span>

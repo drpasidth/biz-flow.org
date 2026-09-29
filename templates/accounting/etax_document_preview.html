@@ -1,0 +1,51 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% tenant_url 'accounting:etax_documents' %}" class="small text-decoration-none">&larr; รายการ e-Tax</a>
+    <h1 class="mb-1">{{ doc.doc_type_code }} {{ doc.document_no }}</h1>
+    <div class="text-muted small">
+        {{ doc.get_source_type_display }} · {{ doc.issue_date|date:"d/m/Y" }} ·
+        {{ doc.get_status_display }}
+        {% if doc.generated_at %} · สร้าง {{ doc.generated_at|date:"d/m/Y H:i" }}{% endif %}
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="panel p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h6 mb-0">XML stub</h2>
+                <div class="d-flex gap-1">
+                    <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:etax_download_xml' doc.id %}">ดาวน์โหลด XML</a>
+                    <a class="btn btn-sm btn-outline-danger" href="{% tenant_url 'accounting:etax_download_pdf' doc.id %}">ดาวน์โหลด PDF/A-3</a>
+                </div>
+            </div>
+            {% if doc.pdf_signed %}
+            <div class="alert alert-success py-2 small">ลงนามดิจิทัลแล้ว · {{ doc.signature_subject|default:"" }} · {% if doc.signed_at %}{{ doc.signed_at|date:"d/m/Y H:i" }}{% endif %}</div>
+            {% elif has_pdf %}
+            <div class="alert alert-warning py-2 small">มี PDF ฝัง XML แล้ว แต่ยังไม่ลงนาม (ติดตั้ง PKCS#12 แล้วกดลงนามใหม่)</div>
+            {% endif %}
+            <pre class="small bg-light border rounded p-2" style="max-height:480px; overflow:auto; white-space:pre-wrap;">{{ doc.xml_content }}</pre>
+            <div class="small text-muted mt-2">SHA-256: <code>{{ doc.xml_sha256 }}</code></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel p-3">
+            <h2 class="h6 mb-2">Payload JSON</h2>
+            <pre class="small bg-light border rounded p-2" style="max-height:480px; overflow:auto; white-space:pre-wrap;">{{ payload_pretty }}</pre>
+            {% if doc.payload_json.warnings %}
+            <div class="alert alert-warning small mt-2 mb-0">
+                <div class="fw-semibold">คำเตือน</div>
+                <ul class="mb-0">
+                    {% for w in doc.payload_json.warnings %}
+                    <li>{{ w }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

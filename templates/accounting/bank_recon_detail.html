@@ -1,0 +1,367 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <a href="{% tenant_url 'accounting:bank_reconciliation' %}" class="small text-decoration-none">&larr; รายการงบกระทบยอด</a>
+        <h1 class="mb-1">กระทบยอด {{ recon.account.code }} {{ recon.account.name }}</h1>
+        <div class="text-muted small">
+            ณ {{ recon.statement_date|date:"d/m/Y" }} ·
+            {% if recon.status == 'completed' %}
+            <span class="badge text-bg-success">{{ recon.get_status_display }}</span>
+            {% elif recon.status == 'void' %}
+            <span class="badge text-bg-secondary">{{ recon.get_status_display }}</span>
+            {% else %}
+            <span class="badge text-bg-warning">{{ recon.get_status_display }}</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if recon.is_editable %}
+        <form method="post" class="d-inline">{% csrf_token %}
+            <input type="hidden" name="action" value="refresh_book">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">รีเฟรชยอดบัญชี</button>
+        </form>
+        <form method="post" class="d-inline" onsubmit="return confirm('ยกเลิกงบนี้?');">{% csrf_token %}
+            <input type="hidden" name="action" value="void">
+            <button type="submit" class="btn btn-outline-danger btn-sm">ยกเลิกงบ</button>
+        </form>
+        {% elif recon.status == 'completed' %}
+        <form method="post" class="d-inline">{% csrf_token %}
+            <input type="hidden" name="action" value="reopen">
+            <button type="submit" class="btn btn-outline-warning btn-sm">เปิดเป็นร่างใหม่</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">ยอดตามบัญชี (Book)</div>
+            <div class="fs-4 fw-bold">{{ recon.book_balance|currency }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">บวก/ลบ รายการระหว่างทาง</div>
+            <div class="fw-semibold text-success">+ {{ totals.adj_add|currency }}</div>
+            <div class="fw-semibold text-danger">− {{ totals.adj_sub|currency }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel h-100 p-3">
+            <div class="text-muted small">ยอดปรับแล้ว / ตาม Statement</div>
+            <div class="fw-bold">{{ totals.adjusted_book|currency }}</div>
+            <div class="text-muted small">vs {{ recon.statement_ending_balance|currency }}</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel h-100 p-3 {% if totals.is_balanced %}border border-success{% else %}border border-danger{% endif %}">
+            <div class="text-muted small">ผลต่าง (ต้องเป็น 0)</div>
+            <div class="fs-4 fw-bold {% if totals.is_balanced %}text-success{% else %}text-danger{% endif %}">
+                {{ totals.difference|currency }}
+            </div>
+            <div class="small text-muted">ติ๊กขึ้นเงิน {{ totals.cleared_count }} รายการ</div>
+        </div>
+    </div>
+</div>
+
+{% if recon.is_editable %}
+<div class="panel p-3 mb-3">
+    <h2 class="h6 mb-3">หัวข้องบ / Statement</h2>
+    <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_header">
+        <div class="col-md-3">
+            <label class="form-label small">วันที่ Statement</label>
+            <input type="date" name="statement_date" class="form-control form-control-sm"
+                   value="{{ recon.statement_date|date:'Y-m-d' }}" required>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">ยอดตาม Statement</label>
+            <input type="number" step="0.01" name="statement_ending_balance" class="form-control form-control-sm"
+                   value="{{ recon.statement_ending_balance }}" required>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">แนบ Statement</label>
+            <input type="file" name="statement_file" class="form-control form-control-sm">
+            {% if recon.statement_file %}
+            <div class="small mt-1"><a href="{{ recon.statement_file.url }}" target="_blank" rel="noopener">ดูไฟล์ที่แนบ</a></div>
+            {% endif %}
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">หมายเหตุ</label>
+            <input type="text" name="note" class="form-control form-control-sm" value="{{ recon.note }}">
+        </div>
+        <div class="col-12">
+            <button type="submit" class="btn btn-sm btn-outline-primary">บันทึกหัวข้อ</button>
+        </div>
+    </form>
+</div>
+{% elif recon.statement_file %}
+<div class="mb-3 small">
+    <a href="{{ recon.statement_file.url }}" target="_blank" rel="noopener">ดูไฟล์ Statement ที่แนบ</a>
+</div>
+{% endif %}
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="panel p-0">
+            <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h2 class="h6 mb-0">รายการในบัญชี (ยังไม่ขึ้นเงิน / ติ๊กกระทบยอด)</h2>
+                    <small class="text-muted">แสดงรายการโพสต์แล้วถึงวัน Statement ที่ยังไม่ถูกกระทบยอดในงอื่น</small>
+                </div>
+                {% if recon.is_editable and book_rows %}
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-secondary" id="btnClearAll">ติ๊กทั้งหมด</button>
+                    <button type="button" class="btn btn-outline-secondary" id="btnClearNone">เอาติ๊กออก</button>
+                </div>
+                {% endif %}
+            </div>
+            <form method="post" id="clearsForm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_clears">
+                <div class="table-responsive" style="max-height:520px; overflow:auto;">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width:2.5rem;">{% if recon.is_editable %}✓{% endif %}</th>
+                                <th>วันที่</th>
+                                <th>เลขที่</th>
+                                <th>รายละเอียด</th>
+                                <th class="text-end">ฝาก (Dr)</th>
+                                <th class="text-end">ถอน (Cr)</th>
+                                <th class="text-end">คงเหลือ (Balance)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in book_rows %}
+                            <tr class="{% if row.cleared %}table-success{% endif %}">
+                                <td>
+                                    {% if recon.is_editable %}
+                                    <input type="checkbox" class="form-check-input js-clear-cb"
+                                           name="cleared_line_ids" value="{{ row.line.id }}"
+                                           {% if row.cleared %}checked{% endif %}>
+                                    {% else %}
+                                    {% if row.cleared %}✓{% endif %}
+                                    {% endif %}
+                                </td>
+                                <td>{{ row.line.journal.jdate|date:"d/m/Y" }}</td>
+                                <td>{{ row.line.journal.entry_no }}</td>
+                                <td class="small">{{ row.line.description|default:row.line.journal.description|truncatechars:80 }}</td>
+                                <td class="text-end">{% if row.debit %}{{ row.debit|currency }}{% endif %}</td>
+                                <td class="text-end">{% if row.credit %}{{ row.credit|currency }}{% endif %}</td>
+                                <td class="text-end fw-semibold">{{ row.balance|currency }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">ไม่มีรายการค้างกระทบยอด</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if recon.is_editable %}
+                <div class="p-3 border-top">
+                    <button type="submit" class="btn btn-primary btn-sm">บันทึกรายการที่ติ๊ก</button>
+                </div>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        {% if recon.is_editable %}
+        <div class="panel p-3 mb-3 border border-primary">
+            <h2 class="h6 mb-1">สร้างรายการระหว่างทางลงบัญชี</h2>
+            <p class="small text-muted mb-2">
+                ลงบัญชีทันที แล้วโผล่ในตารางซ้าย (ติ๊กขึ้นเงินให้อัตโนมัติ)
+            </p>
+            <form method="post" id="frmPostTransit">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="post_bank_expense">
+                <div class="mb-2">
+                    <label class="form-label small">ทิศทาง</label>
+                    <select name="direction" id="transitDirection" class="form-select form-select-sm">
+                        <option value="in">รับเข้าธนาคาร (+)</option>
+                        <option value="out">ตัดออกจากธนาคาร (−)</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">วันที่</label>
+                    <input type="date" name="jdate" class="form-control form-control-sm"
+                           value="{{ recon.statement_date|date:'Y-m-d' }}" required>
+                </div>
+                <div class="mb-2" id="wrapDepositCounter">
+                    <label class="form-label small">คู่บัญชีเครดิต (Dr ธนาคาร / Cr คู่บัญชี)</label>
+                    <select name="counter_account_id" class="form-select form-select-sm" id="selDepositCounter">
+                        <option value="">— เลือกบัญชี —</option>
+                        {% for acc in deposit_counter_accounts %}
+                        <option value="{{ acc.id }}" {% if default_deposit_counter_id == acc.id %}selected{% endif %}>
+                            {{ acc.code }} — {{ acc.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-2 d-none" id="wrapExpenseCounter">
+                    <label class="form-label small">คู่บัญชีเดบิต (Dr คู่บัญชี / Cr ธนาคาร)</label>
+                    <select name="expense_account_id" class="form-select form-select-sm" id="selExpenseCounter">
+                        <option value="">— เลือกบัญชี —</option>
+                        {% for acc in expense_accounts %}
+                        <option value="{{ acc.id }}" {% if default_expense_id == acc.id %}selected{% endif %}>
+                            {{ acc.code }} — {{ acc.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">รายละเอียด</label>
+                    <input type="text" name="description" class="form-control form-control-sm"
+                           placeholder="เช่น รับคืนเงินประกัน / ค่าธรรมเนียมธนาคาร" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">จำนวนเงิน</label>
+                    <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm w-100" id="btnPostTransit">
+                    ปรับยอดเข้าบัญชี
+                </button>
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="panel p-3 mb-3">
+            <h2 class="h6 mb-2">รายการระหว่างทาง / ปรับยอด (ยังไม่ลงบัญชี)</h2>
+            <ul class="list-group list-group-flush mb-3">
+                {% for adj in adjustments %}
+                <li class="list-group-item px-0">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="small fw-semibold">{{ adj.get_adj_type_display }}</div>
+                            <div class="small text-muted">{{ adj.description }}{% if adj.adj_date %} · {{ adj.adj_date|date:"d/m/Y" }}{% endif %}</div>
+                        </div>
+                        <div class="text-end">
+                            <div class="{% if adj.signed_amount < 0 %}text-danger{% else %}text-success{% endif %}">
+                                {{ adj.signed_amount|currency }}
+                            </div>
+                        </div>
+                    </div>
+                    {% if recon.is_editable %}
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <form method="post" class="d-flex flex-wrap gap-1 align-items-center flex-grow-1">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="post_adjustment_to_journal">
+                            <input type="hidden" name="adj_id" value="{{ adj.id }}">
+                            {% if adj.adj_type in adj_bank_add_types %}
+                            <select name="counter_account_id" class="form-select form-select-sm" style="max-width:14rem" required>
+                                {% for acc in deposit_counter_accounts %}
+                                <option value="{{ acc.id }}" {% if default_deposit_counter_id == acc.id %}selected{% endif %}>
+                                    {{ acc.code }} {{ acc.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            {% else %}
+                            <select name="expense_account_id" class="form-select form-select-sm" style="max-width:14rem" required>
+                                {% for acc in expense_accounts %}
+                                <option value="{{ acc.id }}" {% if default_expense_id == acc.id %}selected{% endif %}>
+                                    {{ acc.code }} {{ acc.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            {% endif %}
+                            <button type="submit" class="btn btn-sm btn-outline-primary"
+                                    onclick="return confirm('ลงบัญชีแล้วลบรายการปรับนี้?');">
+                                ปรับยอดเข้าบัญชี
+                            </button>
+                        </form>
+                        <form method="post">{% csrf_token %}
+                            <input type="hidden" name="action" value="delete_adjustment">
+                            <input type="hidden" name="adj_id" value="{{ adj.id }}">
+                            <button type="submit" class="btn btn-link btn-sm text-danger p-0">ลบ</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </li>
+                {% empty %}
+                <li class="list-group-item px-0 text-muted small">ยังไม่มีรายการปรับ</li>
+                {% endfor %}
+            </ul>
+
+            {% if recon.is_editable %}
+            <form method="post" class="border-top pt-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_adjustment">
+                <div class="mb-2">
+                    <label class="form-label small">ประเภท (ยังไม่ลงบัญชี)</label>
+                    <select name="adj_type" class="form-select form-select-sm">
+                        {% for key, label in adj_types %}
+                        <option value="{{ key }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">วันที่</label>
+                    <input type="date" name="adj_date" class="form-control form-control-sm">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">รายละเอียด</label>
+                    <input type="text" name="description" class="form-control form-control-sm" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">จำนวน (บวกเสมอ)</label>
+                    <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm" required>
+                </div>
+                <button type="submit" class="btn btn-outline-secondary btn-sm w-100">เพิ่มรายการปรับ (ไม่ลงบัญชี)</button>
+            </form>
+            {% endif %}
+        </div>
+
+        {% if recon.is_editable %}
+        <form method="post" onsubmit="return confirm('ยืนยันกระทบยอดเมื่อผลต่างเป็นศูนย์?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="complete">
+            <button type="submit" class="btn btn-success w-100" {% if not totals.is_balanced %}disabled{% endif %}>
+                ยืนยันกระทบยอด (ผลต่างต้องเป็น 0)
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if recon.is_editable %}
+<script>
+(function () {
+  const allBtn = document.getElementById('btnClearAll');
+  const noneBtn = document.getElementById('btnClearNone');
+  const boxes = () => document.querySelectorAll('.js-clear-cb');
+  if (allBtn) allBtn.addEventListener('click', () => boxes().forEach(cb => { cb.checked = true; }));
+  if (noneBtn) noneBtn.addEventListener('click', () => boxes().forEach(cb => { cb.checked = false; }));
+
+  const dir = document.getElementById('transitDirection');
+  const wrapIn = document.getElementById('wrapDepositCounter');
+  const wrapOut = document.getElementById('wrapExpenseCounter');
+  const selIn = document.getElementById('selDepositCounter');
+  const selOut = document.getElementById('selExpenseCounter');
+  function syncTransitDirection() {
+    if (!dir) return;
+    const isIn = dir.value === 'in';
+    if (wrapIn) wrapIn.classList.toggle('d-none', !isIn);
+    if (wrapOut) wrapOut.classList.toggle('d-none', isIn);
+    if (selIn) selIn.required = isIn;
+    if (selOut) selOut.required = !isIn;
+    if (selIn) selIn.disabled = !isIn;
+    if (selOut) selOut.disabled = isIn;
+  }
+  if (dir) {
+    dir.addEventListener('change', syncTransitDirection);
+    syncTransitDirection();
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

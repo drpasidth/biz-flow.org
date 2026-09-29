@@ -1,0 +1,182 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">📄 e-Tax Invoice / e-Receipt</h1>
+        <small class="text-muted">
+            สร้าง XML + PDF/A-3 (ฝัง XML) และลงนามดิจิทัลด้วยใบรับรอง PKCS#12 ของบริษัท
+            · ยังไม่ส่ง API สรรพากรอัตโนมัติ
+        </small>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="panel p-3 h-100 {% if has_etax_cert %}border border-success{% else %}border border-warning{% endif %}">
+            <h2 class="h6 mb-2">ใบรับรองดิจิทัล (PKCS#12)</h2>
+            {% if has_etax_cert %}
+            <div class="small mb-2">
+                <div><span class="badge text-bg-success">ติดตั้งแล้ว</span></div>
+                <div class="mt-1"><strong>Subject:</strong> {{ company.etax_cert_subject|default:"-" }}</div>
+                <div><strong>หมดอายุ:</strong> {% if company.etax_cert_not_after %}{{ company.etax_cert_not_after|date:"d/m/Y H:i" }}{% else %}-{% endif %}</div>
+                <div class="text-muted font-monospace">{{ company.etax_cert_fingerprint|slice:":16" }}…</div>
+            </div>
+            <form method="post" class="d-inline" onsubmit="return confirm('ลบใบรับรอง?');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="clear_cert">
+                <button type="submit" class="btn btn-outline-danger btn-sm">ลบใบรับรอง</button>
+            </form>
+            {% else %}
+            <div class="alert alert-warning py-2 small mb-2">
+                ยังไม่มีใบรับรอง — สร้าง PDF ฝัง XML ได้ แต่จะยังไม่ลงนามดิจิทัล
+            </div>
+            {% endif %}
+            <form method="post" enctype="multipart/form-data" class="mt-2">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="upload_cert">
+                <div class="mb-2">
+                    <label class="form-label small">ไฟล์ .p12 / .pfx</label>
+                    <input type="file" name="pkcs12_file" class="form-control form-control-sm" accept=".p12,.pfx" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small">รหัสผ่านใบรับรอง</label>
+                    <input type="password" name="pkcs12_password" class="form-control form-control-sm" autocomplete="new-password">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm w-100">อัปโหลด / แทนที่ใบรับรอง</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="alert alert-info small mb-0">
+            <strong>Phase 2:</strong> PDF แบบ PDF/A-3 (ฝังไฟล์ XML) + CMS digital signature เมื่อมี PKCS#12<br>
+            Schema XML ยังเป็น stub ของระบบ — การส่งจริงผ่านผู้ให้บริการ e-Tax / ETDA เป็นรอบถัดไป
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="panel p-3 h-100">
+            <h2 class="h6">สร้างจากใบกำกับภาษี (T01)</h2>
+            <form method="post" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="generate_invoice">
+                <div class="col-9">
+                    <label class="form-label small">ใบกำกับล่าสุด</label>
+                    <select name="invoice_id" class="form-select form-select-sm" required>
+                        <option value="">— เลือก —</option>
+                        {% for inv in recent_invoices %}
+                        <option value="{{ inv.id }}">
+                            {{ inv.inv_no }} · {{ inv.idate|date:"d/m/Y" }} · {{ inv.customer.name }}
+                            {% if inv.id in existing_inv_ids %}(มีแล้ว — สร้างใหม่ทับ){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-3">
+                    <button type="submit" class="btn btn-primary btn-sm w-100">สร้าง</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel p-3 h-100">
+            <h2 class="h6">สร้างจากใบเสร็จรับเงิน (T03)</h2>
+            <form method="post" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="generate_receipt">
+                <div class="col-9">
+                    <label class="form-label small">ใบเสร็จล่าสุด</label>
+                    <select name="receipt_id" class="form-select form-select-sm" required>
+                        <option value="">— เลือก —</option>
+                        {% for rec in recent_receipts %}
+                        <option value="{{ rec.id }}">
+                            {{ rec.rec_no }} · {{ rec.rdate|date:"d/m/Y" }} · {% firstof rec.customer.name rec.invoice.customer.name "—" %}
+                            {% if rec.id in existing_rec_ids %}(มีแล้ว — สร้างใหม่ทับ){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-3">
+                    <button type="submit" class="btn btn-primary btn-sm w-100">สร้าง</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="panel p-3">
+    <h2 class="h6 mb-3">เอกสารที่สร้างแล้ว</h2>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>วันที่</th>
+                    <th>ประเภท</th>
+                    <th>เลขที่</th>
+                    <th>สถานะ</th>
+                    <th>PDF</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for doc in docs %}
+                <tr>
+                    <td>{{ doc.issue_date|date:"d/m/Y" }}</td>
+                    <td><span class="badge text-bg-secondary">{{ doc.doc_type_code }}</span></td>
+                    <td class="fw-semibold">{{ doc.document_no }}</td>
+                    <td>
+                        {% if doc.status == 'signed' %}<span class="badge text-bg-success">{{ doc.get_status_display }}</span>
+                        {% elif doc.status == 'generated' %}<span class="badge text-bg-info">{{ doc.get_status_display }}</span>
+                        {% elif doc.status == 'ready' %}<span class="badge text-bg-primary">{{ doc.get_status_display }}</span>
+                        {% elif doc.status == 'submitted_stub' %}<span class="badge text-bg-dark">{{ doc.get_status_display }}</span>
+                        {% elif doc.status == 'failed' %}<span class="badge text-bg-danger">{{ doc.get_status_display }}</span>
+                        {% else %}<span class="badge text-bg-light text-dark">{{ doc.get_status_display }}</span>{% endif %}
+                        {% if doc.error_message %}<div class="small text-warning">{{ doc.error_message|truncatechars:80 }}</div>{% endif %}
+                    </td>
+                    <td class="small">
+                        {% if doc.pdf_content %}
+                            {% if doc.pdf_signed %}<span class="text-success">ลงนามแล้ว</span>
+                            {% else %}<span class="text-muted">ยังไม่ลงนาม</span>{% endif %}
+                        {% else %}<span class="text-muted">—</span>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:etax_preview' doc.id %}">ดู</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{% tenant_url 'accounting:etax_download_xml' doc.id %}">XML</a>
+                        <a class="btn btn-outline-danger btn-sm" href="{% tenant_url 'accounting:etax_download_pdf' doc.id %}">PDF</a>
+                        <form method="post" class="d-inline">{% csrf_token %}
+                            <input type="hidden" name="action" value="rebuild_pdf">
+                            <input type="hidden" name="doc_id" value="{{ doc.id }}">
+                            <button class="btn btn-outline-success btn-sm" title="สร้าง/ลงนาม PDF ใหม่">ลงนามใหม่</button>
+                        </form>
+                        {% if doc.status == 'generated' or doc.status == 'signed' %}
+                        <form method="post" class="d-inline">{% csrf_token %}
+                            <input type="hidden" name="action" value="mark_ready">
+                            <input type="hidden" name="doc_id" value="{{ doc.id }}">
+                            <button class="btn btn-outline-success btn-sm">พร้อมส่ง</button>
+                        </form>
+                        {% endif %}
+                        {% if doc.status == 'ready' %}
+                        <form method="post" class="d-inline" onsubmit="return confirm('ทำเครื่องหมายว่าส่งแล้ว (ออฟไลน์ stub)?');">{% csrf_token %}
+                            <input type="hidden" name="action" value="mark_submitted_stub">
+                            <input type="hidden" name="doc_id" value="{{ doc.id }}">
+                            <button class="btn btn-success btn-sm">ส่งแล้ว (stub)</button>
+                        </form>
+                        {% endif %}
+                        <form method="post" class="d-inline" onsubmit="return confirm('ลบเอกสารนี้?');">{% csrf_token %}
+                            <input type="hidden" name="action" value="delete">
+                            <input type="hidden" name="doc_id" value="{{ doc.id }}">
+                            <button class="btn btn-link btn-sm text-danger p-0">ลบ</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีเอกสาร e-Tax</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

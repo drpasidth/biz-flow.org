@@ -1,0 +1,45 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <a href="{% tenant_url 'accounting:delivery_notes' %}" class="small text-decoration-none">&larr; รายการใบส่งของ</a>
+        <h1 class="mb-1">{{ dn.dn_no }}</h1>
+        <div class="text-muted">{{ dn.customer.name }} · {{ dn.dndate|date:"d/m/Y" }} ·
+            <span class="badge text-bg-secondary">{{ dn.get_status_display }}</span>
+            {% if dn.sales_order %} · SO {{ dn.sales_order.so_no }}{% endif %}
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:delivery_note_print_standalone' dn.id %}" target="_blank">พิมพ์</a>
+        {% if dn.status == 'draft' %}
+        <form method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="confirm">
+            <button class="btn btn-success btn-sm" onclick="return confirm('ยืนยันส่งของและตัดสต็อก?');">ยืนยันส่งของ</button>
+        </form>
+        <form method="post">{% csrf_token %}
+            <input type="hidden" name="action" value="void">
+            <button class="btn btn-outline-danger btn-sm">ยกเลิก</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="panel p-0">
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th>รายละเอียด</th><th class="text-end">จำนวน</th><th>หน่วย</th></tr></thead>
+            <tbody>
+            {% for item in items %}
+                <tr>
+                    <td>{{ item.description }}</td>
+                    <td class="text-end">{{ item.qty }}</td>
+                    <td>{{ item.unit }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

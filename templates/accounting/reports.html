@@ -113,6 +113,9 @@
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="cash-flow-tab" data-bs-toggle="tab" data-bs-target="#cash-flow-pane" type="button" role="tab" aria-controls="cash-flow-pane" aria-selected="false">งบกระแสเงินสด</button>
     </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="financial-ratios-tab" data-bs-toggle="tab" data-bs-target="#financial-ratios-pane" type="button" role="tab" aria-controls="financial-ratios-pane" aria-selected="false">อัตราส่วนทางการเงิน</button>
+    </li>
 </ul>
 
 <div class="tab-content" id="reportTabsContent">
@@ -906,6 +909,121 @@
                         </table>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="financial-ratios-pane" role="tabpanel" aria-labelledby="financial-ratios-tab" tabindex="0">
+        <div class="panel p-3">
+            <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+                <div>
+                    <h3 class="mb-1">การวิเคราะห์อัตราส่วนทางการเงิน</h3>
+                    <p class="small text-muted mb-0">
+                        คำนวณจากงบกำไร-ขาดทุนและงบดุลของปีที่เลือก
+                        {% if compare_enabled and compare_fy %} · เปรียบเทียบกับ <strong>{{ compare_fy.year_label }}</strong>{% endif %}
+                        · ROA/ROE ใช้ค่าเฉลี่ยสินทรัพย์/ทุนเมื่อมีปีเปรียบเทียบ
+                    </p>
+                </div>
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <a class="btn btn-outline-danger btn-sm" href="{% tenant_url 'accounting:export_financial_ratios_pdf' %}">พิมพ์ PDF</a>
+                    <a class="btn btn-outline-primary btn-sm" href="{% tenant_url 'accounting:export_financial_ratios_excel' %}">Export Excel</a>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                {% for h in ratio_highlights %}
+                <div class="col-6 col-md-4 col-xl-2">
+                    <div class="border rounded-3 p-3 h-100 bg-light">
+                        <div class="small text-muted">{{ h.name_en }}</div>
+                        <div class="fs-4 fw-bold {% if h.value is None %}text-muted{% elif h.value >= 0 %}text-primary{% else %}text-danger{% endif %}">
+                            {{ h.value|ratio_value:h.unit }}
+                        </div>
+                        <div class="small">{{ h.name_th }}</div>
+                        {% if compare_enabled %}
+                        <div class="small mt-1 {% if h.change is not None and h.change >= 0 %}text-success{% elif h.change is not None %}text-danger{% else %}text-muted{% endif %}">
+                            ปีก่อน {{ h.prior|ratio_value:h.unit }}
+                            {% if h.change is not None %}
+                                · {% if h.change > 0 %}+{% endif %}{{ h.change|ratio_value:h.unit }}
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <div class="small text-muted">รายได้</div>
+                    <div class="fw-semibold">{{ ratio_inputs.revenue|currency }}</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="small text-muted">กำไรขั้นต้น / สุทธิ</div>
+                    <div class="fw-semibold">{{ ratio_inputs.gross_profit|currency }} / {{ ratio_inputs.net_profit|currency }}</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="small text-muted">สินทรัพย์หมุนเวียน / หนี้สินหมุนเวียน</div>
+                    <div class="fw-semibold">{{ ratio_inputs.current_assets|currency }} / {{ ratio_inputs.current_liabilities|currency }}</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="small text-muted">สินค้าคงเหลือ · เงินสด</div>
+                    <div class="fw-semibold">{{ ratio_inputs.inventory|currency }} · {{ ratio_inputs.total_cash|currency }}</div>
+                </div>
+            </div>
+
+            {% if ratio_inputs.used_fallback_ca or ratio_inputs.used_fallback_cl %}
+            <div class="alert alert-warning small py-2">
+                ระบบจัดประเภทสินทรัพย์/หนี้สินหมุนเวียนจากรหัสบัญชีมาตรฐานไทย (11–14xx / 21xx) ไม่พบการจัดกลุ่มชัดเจน
+                จึงใช้สินทรัพย์หรือหนี้สินทั้งหมดแทนชั่วคราว — ตรวจผังบัญชีหรือ Mapping งบดุลเพื่อความแม่นยำของ Current / Quick Ratio
+            </div>
+            {% endif %}
+
+            {% for group in ratio_groups %}
+            <div class="mb-4">
+                <h4 class="h6 border-bottom pb-2">{{ group.title_th }}</h4>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>อัตราส่วน</th>
+                                <th>สูตร</th>
+                                <th class="text-end">ปีนี้</th>
+                                {% if compare_enabled %}
+                                <th class="text-end">{{ compare_fy.year_label }}</th>
+                                <th class="text-end">เปลี่ยนแปลง</th>
+                                {% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for r in group.ratios %}
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">{{ r.name_th }}</div>
+                                    <div class="small text-muted">{{ r.name_en }}{% if r.note %} · {{ r.note }}{% endif %}</div>
+                                </td>
+                                <td class="small text-muted">{{ r.formula }}</td>
+                                <td class="text-end fw-bold {% if r.value is None %}text-muted{% elif r.better == 'lower' and r.value is not None %}{% elif r.value < 0 %}text-danger{% else %}text-primary{% endif %}">
+                                    {{ r.value|ratio_value:r.unit }}
+                                </td>
+                                {% if compare_enabled %}
+                                <td class="text-end">{{ r.prior|ratio_value:r.unit }}</td>
+                                <td class="text-end {% if r.change is None %}text-muted{% elif r.better == 'lower' %}{% if r.change <= 0 %}text-success{% else %}text-danger{% endif %}{% else %}{% if r.change >= 0 %}text-success{% else %}text-danger{% endif %}{% endif %}">
+                                    {% if r.change is None %}—{% else %}{% if r.change > 0 %}+{% endif %}{{ r.change|ratio_value:r.unit }}{% endif %}
+                                </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% empty %}
+            <div class="text-muted">ยังไม่มีข้อมูลเพียงพอสำหรับคำนวณอัตราส่วน</div>
+            {% endfor %}
+
+            <div class="small text-muted mt-2">
+                หมายเหตุ: N/A = หารด้วยศูนย์หรือไม่มีฐานคำนวณ · สินทรัพย์หมุนเวียนโดยประมาณจากบัญชีรหัส 11–14xx · หนี้สินหมุนเวียนจาก 21xx ·
+                สินค้าคงเหลือจาก 13xx · ค่าเหล่านี้เป็นเครื่องมือวิเคราะห์ภายใน ไม่ใช่ข้อกำหนดยื่นงบต่อหน่วยงานราชการ
             </div>
         </div>
     </div>

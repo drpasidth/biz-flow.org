@@ -1,0 +1,73 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <a href="{% tenant_url 'accounting:sales_orders' %}" class="small text-decoration-none">&larr; รายการใบสั่งขาย</a>
+        <h1 class="mb-1">{{ so.so_no }}</h1>
+        <div class="text-muted">{{ so.customer.name }} · {{ so.sodate|date:"d/m/Y" }} ·
+            <span class="badge text-bg-secondary">{{ so.get_status_display }}</span>
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if so.status != 'cancelled' and so.status != 'invoiced' %}
+        <a class="btn btn-outline-primary btn-sm" href="{% tenant_url 'accounting:create_delivery_note_from_so' so.id %}">สร้างใบส่งของ</a>
+        <a class="btn btn-success btn-sm" href="{% tenant_url 'accounting:convert_sales_order_to_invoice' so.id %}"
+           onclick="return confirm('ออกใบกำกับภาษีจากใบสั่งขายนี้?');">ออกใบกำกับ</a>
+        {% endif %}
+        {% if so.invoice_id %}
+        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:sales_history' %}">ใบกำกับ {{ so.invoice.inv_no }}</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="panel p-3"><div class="small text-muted">ยอดรวม</div><div class="fs-4 fw-bold">{{ so.total|currency }}</div></div></div>
+    <div class="col-md-3"><div class="panel p-3"><div class="small text-muted">VAT</div><div class="fw-semibold">{{ so.vat|currency }}</div></div></div>
+    <div class="col-md-3"><div class="panel p-3"><div class="small text-muted">ใบเสนอราคา</div><div>{% if so.quotation %}{{ so.quotation.quot_no }}{% else %}—{% endif %}</div></div></div>
+    <div class="col-md-3"><div class="panel p-3"><div class="small text-muted">กำหนดส่ง</div><div>{% if so.expected_date %}{{ so.expected_date|date:"d/m/Y" }}{% else %}—{% endif %}</div></div></div>
+</div>
+
+<div class="panel p-0 mb-3">
+    <div class="p-3 border-bottom fw-semibold">รายการ</div>
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th>รายละเอียด</th><th class="text-end">สั่ง</th><th class="text-end">ส่งแล้ว</th><th class="text-end">ค้างส่ง</th><th class="text-end">ราคา</th><th class="text-end">รวม</th></tr></thead>
+            <tbody>
+            {% for item in items %}
+                <tr>
+                    <td>{{ item.description }}{% if item.product %} <span class="text-muted small">({{ item.product.code }})</span>{% endif %}</td>
+                    <td class="text-end">{{ item.qty }}</td>
+                    <td class="text-end">{{ item.qty_delivered }}</td>
+                    <td class="text-end">{{ item.qty_remaining }}</td>
+                    <td class="text-end">{{ item.unit_price|currency }}</td>
+                    <td class="text-end">{{ item.amount|currency }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="panel p-0">
+    <div class="p-3 border-bottom fw-semibold">ใบส่งของที่เชื่อม</div>
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th>เลขที่</th><th>วันที่</th><th>สถานะ</th><th></th></tr></thead>
+            <tbody>
+            {% for dn in delivery_notes %}
+                <tr>
+                    <td>{{ dn.dn_no }}</td>
+                    <td>{{ dn.dndate|date:"d/m/Y" }}</td>
+                    <td>{{ dn.get_status_display }}</td>
+                    <td class="text-end"><a href="{% tenant_url 'accounting:delivery_note_detail' dn.id %}">เปิด</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4" class="text-muted text-center py-3">ยังไม่มีใบส่งของ</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

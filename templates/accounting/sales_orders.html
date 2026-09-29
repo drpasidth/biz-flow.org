@@ -1,0 +1,158 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">📋 ใบสั่งขาย</h1>
+        <small class="text-muted">ใบเสนอราคา → ใบสั่งขาย → ใบส่งของ → ใบกำกับภาษี</small>
+    </div>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createSOModal">
+        + สร้างใบสั่งขาย
+    </button>
+</div>
+
+<div class="panel p-0">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>เลขที่</th>
+                    <th>วันที่</th>
+                    <th>ลูกค้า</th>
+                    <th class="text-end">ยอดรวม</th>
+                    <th>สถานะ</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for so in orders %}
+                <tr>
+                    <td class="fw-semibold">{{ so.so_no }}</td>
+                    <td>{{ so.sodate|date:"d/m/Y" }}</td>
+                    <td>{{ so.customer.name }}</td>
+                    <td class="text-end">{{ so.total|currency }}</td>
+                    <td><span class="badge text-bg-secondary">{{ so.get_status_display }}</span></td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:sales_order_detail' so.id %}">เปิด</a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีใบสั่งขาย</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="createSOModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <form method="post" class="modal-content">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_sales_order">
+            <div class="modal-header">
+                <h5 class="modal-title">สร้างใบสั่งขาย</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">ลูกค้า</label>
+                        <select name="customer_id" class="form-select" required>
+                            <option value="">— เลือก —</option>
+                            {% for c in customers %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">วันที่</label>
+                        <input type="date" name="sodate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">กำหนดส่ง</label>
+                        <input type="date" name="expected_date" class="form-control">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">พนักงานขาย</label>
+                        <select name="salesperson_id" class="form-select">
+                            <option value="">—</option>
+                            {% for e in employees %}
+                            <option value="{{ e.id }}">{{ e.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">VAT</label>
+                        <select name="use_vat" class="form-select">
+                            <option value="1">มี VAT 7%</option>
+                            <option value="0">ไม่มี VAT</option>
+                        </select>
+                        <input type="hidden" name="vat_type" value="exclusive">
+                    </div>
+                </div>
+                <div class="table-responsive mb-2">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>สินค้า</th>
+                                <th>รายละเอียด</th>
+                                <th style="width:6rem">จำนวน</th>
+                                <th style="width:6rem">หน่วย</th>
+                                <th style="width:8rem">ราคา</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for i in line_count %}
+                            <tr>
+                                <td>
+                                    <select name="product_id" class="form-select form-select-sm">
+                                        <option value="">—</option>
+                                        {% for p in products %}
+                                        <option value="{{ p.id }}">{{ p.code }} {{ p.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <input type="hidden" name="line_no" value="">
+                                </td>
+                                <td><input type="text" name="item_description" class="form-control form-control-sm"></td>
+                                <td><input type="number" step="0.01" name="qty" class="form-control form-control-sm" value="1"></td>
+                                <td><input type="text" name="unit" class="form-control form-control-sm"></td>
+                                <td><input type="number" step="0.01" name="unit_price" class="form-control form-control-sm" value="0"></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label">ส่วนลด</label>
+                        <div class="input-group">
+                            <select name="discount_type" class="form-select" style="max-width:7rem">
+                                <option value="amount">บาท</option>
+                                <option value="percent">%</option>
+                            </select>
+                            <input type="number" step="0.01" name="discount" class="form-control" value="0">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">โครงการ</label>
+                        <input type="text" name="project_name" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">อ้างอิง</label>
+                        <input type="text" name="reference_doc" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">หมายเหตุ</label>
+                        <input type="text" name="note" class="form-control">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                <button type="submit" class="btn btn-primary">บันทึก</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

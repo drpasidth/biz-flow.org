@@ -964,6 +964,276 @@ def export_cash_flow_excel(cash_accounts, operating_cash_flow, investing_cash_fl
     return buf.getvalue()
 
 
+def _fmt_ratio_export(value, unit='pct'):
+    if value is None:
+        return 'N/A'
+    try:
+        amount = Decimal(str(value))
+    except Exception:
+        return 'N/A'
+    if unit == 'x':
+        return f'{amount:,.3f}x'
+    if unit == 'days':
+        return f'{amount:,.1f}'
+    return f'{amount:,.2f}%'
+
+
+def export_financial_ratios_excel(report, *, fy_label='', compare_label=''):
+    """Export financial ratio analysis workbook."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
+
+    buf = io.BytesIO()
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Financial Ratios'
+
+    header_fill = PatternFill('solid', fgColor='17385D')
+    header_font = Font(color='FFFFFF', bold=True)
+    thin = Border(
+        left=Side(style='thin', color='B0BEC5'),
+        right=Side(style='thin', color='B0BEC5'),
+        top=Side(style='thin', color='B0BEC5'),
+        bottom=Side(style='thin', color='B0BEC5'),
+    )
+    compare = bool(report.get('compare_enabled') and compare_label)
+
+    ws.append(['การวิเคราะห์อัตราส่วนทางการเงิน'])
+    ws['A1'].font = Font(bold=True, size=14, color='17385D')
+    period = fy_label or 'ปีปัจจุบัน'
+    if compare:
+        period = f'{fy_label or "ปีปัจจุบัน"} เปรียบเทียบกับ {compare_label}'
+    ws.append([period])
+    ws.append([f'ณ วันที่ {date.today().strftime("%d/%m/%Y")}'])
+    ws.append([])
+
+    inputs = report.get('ratio_inputs') or {}
+    ws.append(['ข้อมูลฐานที่ใช้คำนวณ', 'จำนวน (บาท)'])
+    for label, key in [
+        ('รายได้', 'revenue'),
+        ('ต้นทุนขาย', 'cogs'),
+        ('ค่าใช้จ่าย', 'expenses'),
+        ('กำไรขั้นต้น', 'gross_profit'),
+        ('กำไรสุทธิ', 'net_profit'),
+        ('สินทรัพย์รวม', 'total_assets'),
+        ('หนี้สินรวม', 'total_liabilities'),
+        ('ส่วนของผู้ถือหุ้น', 'total_equity'),
+        ('เงินสดและรายการเทียบเท่า', 'total_cash'),
+        ('สินทรัพย์หมุนเวียน', 'current_assets'),
+        ('สินค้าคงเหลือ', 'inventory'),
+        ('หนี้สินหมุนเวียน', 'current_liabilities'),
+    ]:
+        val = inputs.get(key)
+        ws.append([label, float(val) if val is not None else 0])
+    ws.append([])
+
+    headers = ['กลุ่ม', 'อัตราส่วน', 'ชื่ออังกฤษ', 'สูตร', 'ปีนี้']
+    if compare:
+        headers += [compare_label or 'ปีก่อน', 'เปลี่ยนแปลง']
+    headers.append('หมายเหตุ')
+    ws.append(headers)
+    header_row = ws.max_row
+    for cell in ws[header_row]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(wrap_text=True, vertical='center')
+
+    for group in report.get('ratio_groups') or []:
+        for ratio in group.get('ratios') or []:
+            row = [
+                group.get('title_th') or '',
+                ratio.get('name_th') or '',
+                ratio.get('name_en') or '',
+                ratio.get('formula') or '',
+                _fmt_ratio_export(ratio.get('value'), ratio.get('unit') or 'pct'),
+            ]
+            if compare:
+                row.append(_fmt_ratio_export(ratio.get('prior'), ratio.get('unit') or 'pct'))
+                change = ratio.get('change')
+                if change is None:
+                    row.append('—')
+                else:
+                    sign = '+' if change > 0 else ''
+                    row.append(f"{sign}{_fmt_ratio_export(change, ratio.get('unit') or 'pct')}")
+            row.append(ratio.get('note') or '')
+            ws.append(row)
+            for cell in ws[ws.max_row]:
+                cell.border = thin
+                cell.alignment = Alignment(wrap_text=True, vertical='center')
+
+    widths = [28, 36, 22, 42, 14]
+    if compare:
+        widths += [14, 14]
+    widths.append(28)
+    for idx, width in enumerate(widths, start=1):
+        ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = width
+
+    # Highlight sheet
+    ws2 = wb.create_sheet('Highlights')
+    ws2.append(['ไฮไลต์อัตราส่วนสำคัญ'])
+    ws2['A1'].font = Font(bold=True, size=12, color='17385D')
+    ws2.append(['อัตราส่วน', 'ปีนี้', 'ปีก่อน' if compare else '', 'เปลี่ยนแปลง' if compare else ''])
+    for cell in ws2[2]:
+        cell.fill = header_fill
+        cell.font = header_font
+    for ratio in report.get('ratio_highlights') or []:
+        row = [
+            f"{ratio.get('name_th')} ({ratio.get('name_en')})",
+            _fmt_ratio_export(ratio.get('value'), ratio.get('unit') or 'pct'),
+        ]
+        if compare:
+            row.append(_fmt_ratio_export(ratio.get('prior'), ratio.get('unit') or 'pct'))
+            change = ratio.get('change')
+            if change is None:
+                row.append('—')
+            else:
+                sign = '+' if change > 0 else ''
+                row.append(f"{sign}{_fmt_ratio_export(change, ratio.get('unit') or 'pct')}")
+        ws2.append(row)
+    for col in ws2.columns:
+        ws2.column_dimensions[col[0].column_letter].width = 40
+
+    wb.save(buf)
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def export_financial_ratios_pdf(report, *, company_name='', fy_label='', compare_label=''):
+    """PDF of financial ratio analysis (A4 portrait)."""
+    buf = io.BytesIO()
+    fn, fnb = _thai_font()
+    doc = SimpleDocTemplate(
+        buf, pagesize=A4,
+        leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=12 * mm,
+    )
+    compare = bool(report.get('compare_enabled') and compare_label)
+    period = fy_label or 'ปีปัจจุบัน'
+    if compare:
+        period = f'{fy_label or "ปีปัจจุบัน"} vs {compare_label}'
+    subtitle = [
+        company_name or '—',
+        period,
+        f"ณ วันที่ {date.today().strftime('%d/%m/%Y')}",
+    ]
+    story = []
+    _build_pdf_report_header(story, fn, fnb, 'การวิเคราะห์อัตราส่วนทางการเงิน', subtitle)
+
+    cell = ParagraphStyle('rcell', fontName=fn, fontSize=8, leading=10)
+    hdr = ParagraphStyle('rhdr', fontName=fnb, fontSize=8, leading=10, textColor=colors.white)
+    section = ParagraphStyle('rsec', fontName=fnb, fontSize=9, leading=11, textColor=colors.HexColor('#17385D'))
+    muted = ParagraphStyle('rmuted', fontName=fn, fontSize=7.5, leading=9, textColor=colors.grey)
+
+    # Highlights
+    story.append(Paragraph('ไฮไลต์', section))
+    story.append(Spacer(1, 3 * mm))
+    hi_headers = [
+        Paragraph('อัตราส่วน', hdr),
+        Paragraph('ปีนี้', hdr),
+    ]
+    if compare:
+        hi_headers += [Paragraph(compare_label or 'ปีก่อน', hdr), Paragraph('Δ', hdr)]
+    hi_data = [hi_headers]
+    for ratio in report.get('ratio_highlights') or []:
+        row = [
+            Paragraph(f"{ratio.get('name_th')}<br/><font size='7' color='#64748b'>{ratio.get('name_en')}</font>", cell),
+            Paragraph(_fmt_ratio_export(ratio.get('value'), ratio.get('unit') or 'pct'), cell),
+        ]
+        if compare:
+            row.append(Paragraph(_fmt_ratio_export(ratio.get('prior'), ratio.get('unit') or 'pct'), cell))
+            change = ratio.get('change')
+            if change is None:
+                delta = '—'
+            else:
+                sign = '+' if change > 0 else ''
+                delta = f"{sign}{_fmt_ratio_export(change, ratio.get('unit') or 'pct')}"
+            row.append(Paragraph(delta, cell))
+        hi_data.append(row)
+    hi_widths = [90 * mm, 30 * mm] + ([30 * mm, 28 * mm] if compare else [])
+    hi_table = Table(hi_data, colWidths=hi_widths, repeatRows=1)
+    hi_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (-1, -1), fn),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17385D')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('ALIGN', (1, 1), (-1, -1), 'RIGHT'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('GRID', (0, 0), (-1, -1), 0.3, colors.grey),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+        ('LEFTPADDING', (0, 0), (-1, -1), 3),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 3),
+        ('TOPPADDING', (0, 0), (-1, -1), 3),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+    ]))
+    story.append(hi_table)
+    story.append(Spacer(1, 6 * mm))
+
+    inputs = report.get('ratio_inputs') or {}
+    story.append(Paragraph(
+        f"ฐาน: รายได้ {_fmt_decimal(inputs.get('revenue'))} · "
+        f"กำไรขั้นต้น {_fmt_decimal(inputs.get('gross_profit'))} · "
+        f"กำไรสุทธิ {_fmt_decimal(inputs.get('net_profit'))} · "
+        f"สินทรัพย์ {_fmt_decimal(inputs.get('total_assets'))} · "
+        f"ทุน {_fmt_decimal(inputs.get('total_equity'))}",
+        muted,
+    ))
+    story.append(Spacer(1, 4 * mm))
+
+    for group in report.get('ratio_groups') or []:
+        story.append(Paragraph(group.get('title_th') or '', section))
+        story.append(Spacer(1, 2 * mm))
+        headers = [
+            Paragraph('อัตราส่วน', hdr),
+            Paragraph('สูตร', hdr),
+            Paragraph('ปีนี้', hdr),
+        ]
+        if compare:
+            headers += [Paragraph(compare_label or 'ปีก่อน', hdr), Paragraph('Δ', hdr)]
+        data = [headers]
+        for ratio in group.get('ratios') or []:
+            name = ratio.get('name_th') or ''
+            if ratio.get('note'):
+                name = f"{name}<br/><font size='6.5' color='#64748b'>{ratio.get('note')}</font>"
+            row = [
+                Paragraph(name, cell),
+                Paragraph(ratio.get('formula') or '', muted),
+                Paragraph(_fmt_ratio_export(ratio.get('value'), ratio.get('unit') or 'pct'), cell),
+            ]
+            if compare:
+                row.append(Paragraph(_fmt_ratio_export(ratio.get('prior'), ratio.get('unit') or 'pct'), cell))
+                change = ratio.get('change')
+                if change is None:
+                    delta = '—'
+                else:
+                    sign = '+' if change > 0 else ''
+                    delta = f"{sign}{_fmt_ratio_export(change, ratio.get('unit') or 'pct')}"
+                row.append(Paragraph(delta, cell))
+            data.append(row)
+        col_w = [52 * mm, 70 * mm, 22 * mm] + ([22 * mm, 20 * mm] if compare else [])
+        table = Table(data, colWidths=col_w, repeatRows=1)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#17385D')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('ALIGN', (2, 1), (-1, -1), 'RIGHT'),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('GRID', (0, 0), (-1, -1), 0.25, colors.grey),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F8FAFC')]),
+            ('LEFTPADDING', (0, 0), (-1, -1), 2),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+            ('TOPPADDING', (0, 0), (-1, -1), 2),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+        ]))
+        story.append(table)
+        story.append(Spacer(1, 5 * mm))
+
+    story.append(Paragraph(
+        'หมายเหตุ: N/A = หารด้วยศูนย์ · สินทรัพย์หมุนเวียนโดยประมาณจากบัญชี 11–14xx · '
+        'หนี้สินหมุนเวียนจาก 21xx · ใช้เพื่อวิเคราะห์ภายใน',
+        muted,
+    ))
+    doc.build(story)
+    buf.seek(0)
+    return buf.getvalue()
+
+
 def export_monthly_vat_excel(report):
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill

@@ -1,0 +1,76 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">📦 ใบรับสินค้า (GRN)</h1>
+        <small class="text-muted">รับเข้าคลังจากใบสั่งซื้อ — ยืนยันแล้วตัด/เพิ่มสต็อก</small>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="panel p-0">
+            <div class="p-3 border-bottom fw-semibold">รายการใบรับสินค้า</div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>เลขที่</th>
+                            <th>วันที่</th>
+                            <th>ผู้จำหน่าย</th>
+                            <th>PO</th>
+                            <th>สถานะ</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for grn in receipts %}
+                        <tr>
+                            <td class="fw-semibold">{{ grn.grn_no }}</td>
+                            <td>{{ grn.grndate|date:"d/m/Y" }}</td>
+                            <td>{{ grn.supplier.name }}</td>
+                            <td>{% if grn.purchase %}{{ grn.purchase.pur_no }}{% else %}—{% endif %}</td>
+                            <td>
+                                {% if grn.status == 'confirmed' %}<span class="badge text-bg-success">{{ grn.get_status_display }}</span>
+                                {% elif grn.status == 'void' %}<span class="badge text-bg-secondary">{{ grn.get_status_display }}</span>
+                                {% else %}<span class="badge text-bg-warning">{{ grn.get_status_display }}</span>{% endif %}
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" href="{% tenant_url 'accounting:goods_receipt_detail' grn.id %}">เปิด</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีใบรับสินค้า</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="panel p-0">
+            <div class="p-3 border-bottom fw-semibold">ใบสั่งซื้อรอรับสินค้า</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead><tr><th>PO</th><th>ผู้จำหน่าย</th><th></th></tr></thead>
+                    <tbody>
+                    {% for po in open_pos %}
+                        <tr>
+                            <td>{{ po.pur_no }}</td>
+                            <td>{{ po.supplier.name }}</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-primary" href="{% tenant_url 'accounting:create_grn_from_purchase' po.id %}">สร้าง GRN</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="3" class="text-muted text-center py-3">ไม่มี PO ค้างรับ</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <a href="{% tenant_url 'accounting:goods_receipts' %}" class="small text-decoration-none">&larr; รายการใบรับสินค้า</a>
+        <h1 class="mb-1">{{ grn.grn_no }}</h1>
+        <div class="text-muted">{{ grn.supplier.name }} · {{ grn.grndate|date:"d/m/Y" }} ·
+            <span class="badge text-bg-secondary">{{ grn.get_status_display }}</span>
+            {% if grn.purchase %} · PO {{ grn.purchase.pur_no }}{% endif %}
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:goods_receipt_print' grn.id %}" target="_blank">พิมพ์</a>
+        {% if grn.status == 'draft' %}
+        <form method="post" class="d-inline">{% csrf_token %}
+            <input type="hidden" name="action" value="void">
+            <button class="btn btn-outline-danger btn-sm">ยกเลิก</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if grn.status == 'draft' %}
+<div class="panel p-3 mb-3">
+    <form method="post" class="row g-2 align-items-end">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm">
+        <div class="col-md-2">
+            <label class="form-label small">วันที่รับ</label>
+            <input type="date" name="grndate" class="form-control form-control-sm" value="{{ grn.grndate|date:'Y-m-d' }}">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">คลัง</label>
+            <select name="warehouse_id" class="form-select form-select-sm">
+                {% for wh in warehouses %}
+                <option value="{{ wh.id }}" {% if grn.warehouse_id == wh.id %}selected{% endif %}>{{ wh.code }} — {{ wh.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">เลขที่ใบกำกับภาษีซื้อ</label>
+            <input type="text" name="supplier_tax_invoice_no" class="form-control form-control-sm" value="{{ grn.supplier_tax_invoice_no }}">
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">วันที่ใบกำกับ</label>
+            <input type="date" name="supplier_tax_invoice_date" class="form-control form-control-sm"
+                   value="{% if grn.supplier_tax_invoice_date %}{{ grn.supplier_tax_invoice_date|date:'Y-m-d' }}{% endif %}">
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-success btn-sm w-100" onclick="return confirm('ยืนยันรับเข้าคลัง?');">ยืนยันรับสินค้า</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<div class="panel p-0">
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th>รายละเอียด</th><th class="text-end">จำนวน</th><th>หน่วย</th><th class="text-end">ต้นทุน/หน่วย</th></tr></thead>
+            <tbody>
+            {% for item in items %}
+                <tr>
+                    <td>{{ item.description }}</td>
+                    <td class="text-end">{{ item.qty }}</td>
+                    <td>{{ item.unit }}</td>
+                    <td class="text-end">{{ item.unit_cost|currency }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
