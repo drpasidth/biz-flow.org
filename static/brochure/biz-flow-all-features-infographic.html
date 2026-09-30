@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biz-Flow — อินโฟกราฟิกฟีเจอร์ทั้งหมด</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0f766e;
+            --brand-deep: #0b3d3a;
+            --brand-mid: #14b8a6;
+            --ink: #102a27;
+            --muted: #5b6b73;
+            --paper: #ffffff;
+            --mist: #f3faf8;
+            --line: #d7e5e1;
+            --gold: #c9a227;
+            --tax: #9a3412;
+            --sales: #0e7490;
+            --buy: #b45309;
+            --gl: #115e59;
+            --stock: #166534;
+            --out: #1e3a5f;
+            --job: #854d0e;
+            --sec: #334155;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            background:
+                radial-gradient(ellipse 70% 40% at 0% 0%, rgba(20,184,166,.22), transparent 50%),
+                #8fa3a0;
+            color: var(--ink);
+            line-height: 1.35;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .toolbar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+            background: rgba(11, 61, 58, .96);
+            color: #fff;
+            padding: .65rem 1.2rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+            font-size: .84rem;
+        }
+        .toolbar a, .toolbar button {
+            font-family: inherit; color: #fff; text-decoration: none;
+            background: var(--brand-mid); border: none; border-radius: 999px;
+            padding: .4rem .95rem; cursor: pointer; font-weight: 600; font-size: .82rem;
+        }
+        .toolbar .links { display: flex; gap: .5rem; flex-wrap: wrap; }
+        .wrap {
+            padding: 4.2rem 1rem 2rem;
+            display: flex; flex-direction: column; align-items: center; gap: 1.5rem;
+        }
+        .sheet {
+            width: 297mm;
+            min-height: 210mm;
+            background: var(--paper);
+            box-shadow: 0 16px 40px rgba(11,61,58,.22);
+            position: relative;
+            overflow: hidden;
+        }
+        .hero {
+            background: linear-gradient(118deg, #062826 0%, #0b3d3a 40%, #0f766e 76%, #1aa89a 100%);
+            color: #fff;
+            padding: 7mm 11mm 6mm;
+            display: grid;
+            grid-template-columns: 1.4fr .6fr;
+            gap: 7mm;
+            align-items: end;
+        }
+        .hero .brand {
+            font-family: 'Syne', sans-serif;
+            font-weight: 800; font-size: 1.15rem; letter-spacing: -.03em;
+        }
+        .hero h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.55rem; font-weight: 800; letter-spacing: -.03em;
+            line-height: 1.15; margin: 1.5mm 0 2mm;
+        }
+        .hero p { font-size: .72rem; font-weight: 300; opacity: .92; max-width: 52em; }
+        .hero-badges { display: flex; flex-wrap: wrap; gap: 1.6mm; margin-top: 3mm; }
+        .hero-badges span {
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 999px;
+            padding: 1mm 2.8mm;
+            font-size: .52rem; font-weight: 600;
+            background: rgba(255,255,255,.08);
+        }
+        .hero-aside {
+            background: rgba(255,255,255,.1);
+            border: 1px solid rgba(255,255,255,.22);
+            padding: 3.5mm;
+        }
+        .hero-aside b {
+            display: block; font-size: .68rem; font-weight: 700; margin-bottom: 1.5mm;
+            color: #fde68a;
+        }
+        .hero-aside ul { list-style: none; font-size: .58rem; line-height: 1.5; opacity: .95; }
+        .hero-aside li { padding-left: 3.2mm; position: relative; margin-bottom: .4mm; }
+        .hero-aside li::before {
+            content: ''; position: absolute; left: 0; top: .55em;
+            width: 1.6mm; height: 1.6mm; background: var(--gold);
+        }
+        .body { padding: 4.5mm 11mm 6mm; }
+        .kicker {
+            font-size: .55rem; font-weight: 700; letter-spacing: .12em;
+            text-transform: uppercase; color: var(--brand); margin-bottom: 1mm;
+        }
+        .section-title {
+            font-family: 'Syne', sans-serif;
+            font-size: .95rem; font-weight: 800; color: var(--brand-deep);
+            letter-spacing: -.02em; margin-bottom: 2.5mm;
+        }
+        .grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2mm; }
+        .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2mm; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.2mm; }
+        .card {
+            border: 1px solid var(--line);
+            border-top: 3px solid var(--brand);
+            background: #fff;
+            padding: 2.4mm 2.3mm;
+        }
+        .card.sales { border-top-color: var(--sales); }
+        .card.buy { border-top-color: var(--buy); }
+        .card.gl { border-top-color: var(--gl); }
+        .card.tax { border-top-color: var(--tax); }
+        .card.stock { border-top-color: var(--stock); }
+        .card.out { border-top-color: var(--out); }
+        .card.job { border-top-color: var(--job); }
+        .card.sec { border-top-color: var(--sec); }
+        .card h3 {
+            font-size: .66rem; font-weight: 700; color: var(--brand-deep);
+            margin-bottom: 1.1mm; line-height: 1.25;
+        }
+        .card .key {
+            font-size: .45rem; font-weight: 600; color: var(--brand-mid);
+            margin-bottom: 1mm; letter-spacing: .02em;
+        }
+        .card ul { list-style: none; font-size: .52rem; color: var(--muted); line-height: 1.4; }
+        .card li { padding: .25mm 0 .25mm 2.4mm; position: relative; }
+        .card li::before {
+            content: ''; position: absolute; left: 0; top: .65em;
+            width: 1.2mm; height: 1.2mm; background: var(--brand-mid);
+        }
+        .card li strong { color: var(--ink); font-weight: 600; }
+        .band {
+            margin-top: 3.5mm;
+            display: grid;
+            grid-template-columns: 24mm 1fr;
+            border: 1px solid var(--line);
+        }
+        .band-label {
+            color: #fff;
+            font-weight: 800; font-size: .62rem;
+            display: flex; align-items: center; justify-content: center;
+            text-align: center; padding: 2.5mm; line-height: 1.25;
+            font-family: 'Syne', sans-serif;
+            background: var(--brand-deep);
+        }
+        .band-label.tax { background: var(--tax); }
+        .band-label.sales { background: var(--sales); }
+        .band-label.stock { background: var(--stock); }
+        .band-body { padding: 2.8mm 3.5mm; background: var(--mist); }
+        .band-body h2 {
+            font-size: .78rem; font-weight: 800; color: var(--brand-deep); margin-bottom: 1.2mm;
+        }
+        .pills { display: flex; flex-wrap: wrap; gap: 1.4mm; }
+        .pills span {
+            background: #fff; border: 1px solid var(--line);
+            padding: 1.1mm 2.2mm; font-size: .52rem; font-weight: 600; color: var(--ink);
+        }
+        .flow {
+            margin-top: 3.5mm;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 1.4mm;
+            background: var(--mist); border: 1px solid var(--line); padding: 2.6mm 3mm;
+            font-size: .55rem;
+        }
+        .chip {
+            background: #fff; border: 1px solid var(--line);
+            padding: 1.1mm 2.2mm; font-weight: 600;
+        }
+        .chip.core { background: var(--brand-deep); color: #fff; border-color: var(--brand-deep); }
+        .chip.tax { background: var(--tax); color: #fff; border-color: var(--tax); }
+        .arrow { color: var(--brand); font-weight: 800; }
+        .footer {
+            margin-top: 3mm;
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: .5rem; color: var(--muted);
+            border-top: 1px solid var(--line); padding-top: 1.8mm;
+        }
+        .p2-head {
+            padding: 6mm 11mm 3.5mm;
+            display: flex; justify-content: space-between; align-items: flex-end;
+            border-bottom: 2px solid var(--brand);
+        }
+        .p2-head .brand {
+            font-family: 'Syne', sans-serif; font-weight: 800; color: var(--brand); font-size: .95rem;
+        }
+        .p2-head h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.2rem; font-weight: 800; color: var(--brand-deep);
+            letter-spacing: -.02em;
+        }
+        .p2-head p { font-size: .62rem; color: var(--muted); max-width: 58em; margin-top: .8mm; }
+        .p2-body { padding: 4mm 11mm 6mm; }
+        .pkg-row {
+            margin-top: 3.5mm;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2.2mm;
+        }
+        .pkg {
+            border: 1px solid var(--line);
+            padding: 3mm;
+            background: #fff;
+        }
+        .pkg.ent { background: var(--brand-deep); color: #fff; border-color: var(--brand-deep); }
+        .pkg h3 {
+            font-family: 'Syne', sans-serif; font-size: .78rem; font-weight: 800;
+            margin-bottom: 1.2mm;
+        }
+        .pkg.ent h3 { color: #fde68a; }
+        .pkg p { font-size: .52rem; line-height: 1.45; opacity: .92; }
+        .keys-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1.2mm 2.5mm;
+            font-size: .48rem;
+            margin-top: 2mm;
+        }
+        .keys-grid div {
+            border-bottom: 1px dotted var(--line);
+            padding: .6mm 0;
+            display: flex; gap: 1.5mm;
+        }
+        .keys-grid code {
+            font-family: ui-monospace, monospace;
+            color: var(--brand); font-weight: 600; min-width: 28mm;
+        }
+        .aside-dark {
+            background: var(--brand-deep); color: #fff; padding: 3.5mm;
+        }
+        .aside-dark h2 {
+            font-family: 'Syne', sans-serif; font-size: .85rem; font-weight: 800;
+            margin-bottom: 1.5mm;
+        }
+        .aside-dark ul { list-style: none; font-size: .55rem; line-height: 1.45; }
+        .aside-dark li {
+            padding: 1.2mm 0 1.2mm 3.2mm; border-top: 1px solid rgba(255,255,255,.14); position: relative;
+        }
+        .aside-dark li::before {
+            content: ''; position: absolute; left: 0; top: 50%;
+            width: 1.6mm; height: 1.6mm; margin-top: -.8mm; background: var(--gold);
+        }
+        .two-col { display: grid; grid-template-columns: 1.2fr .8fr; gap: 3.5mm; }
+        .note-bar {
+            margin-top: 3mm;
+            font-size: .5rem; color: var(--muted);
+            background: #fffbeb; border: 1px solid #fde68a; padding: 2.2mm 2.8mm;
+        }
+        @media print {
+            body { background: #fff; }
+            .toolbar { display: none !important; }
+            .wrap { padding: 0; gap: 0; }
+            .sheet { box-shadow: none; page-break-after: always; break-after: page; }
+            .sheet:last-child { page-break-after: auto; break-after: auto; }
+        }
+        @page { size: A4 landscape; margin: 0; }
+    </style>
+</head>
+<body>
+
+<div class="toolbar">
+    <span>Biz-Flow · อินโฟกราฟิกฟีเจอร์ทั้งหมด (3 หน้า) · ก.ย. 2026</span>
+    <div class="links">
+        <a href="biz-flow-infographic.html">อินโฟกราฟิกเดิม</a>
+        <a href="biz-flow-function-map.html">แผนผังฟังก์ชัน</a>
+        <a href="biz-flow-brochure.html">โบรชัวร์</a>
+        <button type="button" onclick="window.print()">พิมพ์ / PDF</button>
+    </div>
+</div>
+
+<div class="wrap">
+
+<!-- ════════ PAGE 1 ════════ -->
+<section class="sheet">
+    <div class="hero">
+        <div>
+            <div class="brand">Biz-Flow</div>
+            <h1>ฟีเจอร์ทั้งหมดของโปรแกรมบัญชีออนไลน์<br>บัญชีบริหาร · POS · E-Shop · ภาษีไทย</h1>
+            <p>Multi-tenant SaaS · UI ไทย/EN · สกุลเงินหลัก THB (รองรับหลายสกุล/FX) · สิทธิ์ Feature key + CRUD ตามแพ็กเกจ — อัปเดต ก.ย. 2026</p>
+            <div class="hero-badges">
+                <span>38 Feature Keys</span>
+                <span>Multi-tenant</span>
+                <span>SO → DN → Invoice</span>
+                <span>GRN</span>
+                <span>Bank Recon</span>
+                <span>Multi-currency / FX</span>
+                <span>ค่าเสื่อม → GL</span>
+                <span>e-Tax PDF/A-3 + ลายเซ็น</span>
+                <span>อัตราส่วนการเงิน</span>
+                <span>Job Costing</span>
+                <span>AI Chat · AI-OCR</span>
+                <span>PDPA / DSAR</span>
+                <span>RD Prep · XBRL</span>
+            </div>
+        </div>
+        <aside class="hero-aside">
+            <b>ครอบคลุม 12 กลุ่มโมดูล</b>
+            <ul>
+                <li>แพลตฟอร์ม · Dashboard · ตั้งค่า</li>
+                <li>GL · ลูกค้า/สินค้า · การขาย</li>
+                <li>Ecommerce · การซื้อ · Job Cost</li>
+                <li>การเงิน/ภาษี · รายงาน · PDPA</li>
+            </ul>
+        </aside>
+    </div>
+
+    <div class="body">
+        <div class="kicker">หน้า 1 / 3 · แพลตฟอร์มถึงการขาย</div>
+        <div class="section-title">โมดูลหลัก — จากตั้งค่าระบบถึงวงจรขาย</div>
+
+        <div class="grid-6">
+            <article class="card out">
+                <div class="key">platform</div>
+                <h3>ภาพรวมแพลตฟอร์ม</h3>
+                <ul>
+                    <li>Multi-tenant แยกข้อมูลบริษัท</li>
+                    <li>ปีงบประมาณ · ปิดปี/เดือน</li>
+                    <li>เมนูไอคอน · ค้นหา · ไทย/EN</li>
+                    <li>คู่มือ HTML/Word · PDPA</li>
+                    <li>สอบถาม · Quick tutorial</li>
+                    <li>เอกสารระบบ · App Version</li>
+                </ul>
+            </article>
+            <article class="card">
+                <div class="key">dashboard</div>
+                <h3>Dashboard</h3>
+                <ul>
+                    <li>KPI เงินสด รายได้ กำไร</li>
+                    <li>สต็อก · ลูกหนี้ · เจ้าหนี้</li>
+                    <li>กราฟขาย · กระแสเงินสด</li>
+                    <li>รับ–จ่าย · ค่าใช้จ่าย</li>
+                    <li>ออนไลน์ vs ออฟไลน์</li>
+                    <li>วันนี้ / สัปดาห์ / เดือน / <strong>YTD</strong></li>
+                </ul>
+            </article>
+            <article class="card">
+                <div class="key">company_settings · fiscal · currencies</div>
+                <h3>ตั้งค่าบริษัท</h3>
+                <ul>
+                    <li>โลโก้ · สีเอกสาร · VAT · สวัสดิการ</li>
+                    <li>หน่วย · หมวด · คลังสินค้า</li>
+                    <li>รูปแบบเลขที่เอกสาร</li>
+                    <li>SMTP · ลายเซ็น/ตราประทับ</li>
+                    <li>สกุลเงินหลัก · FX รายวัน</li>
+                    <li>Export/Import SQL · DSAR</li>
+                </ul>
+            </article>
+            <article class="card">
+                <div class="key">accounts · fixed_assets</div>
+                <h3>ผังบัญชี · สินทรัพย์</h3>
+                <ul>
+                    <li>CRUD บัญชี · parent/child</li>
+                    <li>นำเข้า Excel · ผังไทย</li>
+                    <li>งบประมาณรายบัญชี</li>
+                    <li>Ledger Excel/PDF</li>
+                    <li>ทะเบียนสินทรัพย์ถาวร</li>
+                    <li><strong>ตัดค่าเสื่อมลง Journal</strong></li>
+                </ul>
+            </article>
+            <article class="card gl">
+                <div class="key">journals · virtual · auto · AI</div>
+                <h3>บันทึกบัญชี / GL</h3>
+                <ul>
+                    <li>Journal มือ · เดบิต=เครดิต</li>
+                    <li>ห้ามลบ → Reverse (RD89)</li>
+                    <li>สมุดเสมือน VJ → JV</li>
+                    <li>Auto Journal · VAT/WHT</li>
+                    <li>AI Chat (พิมพ์/พูด)</li>
+                    <li>AI-OCR → Draft Journal</li>
+                </ul>
+            </article>
+            <article class="card stock">
+                <div class="key">contacts · inventory</div>
+                <h3>ลูกค้า · สินค้า · สต็อก</h3>
+                <ul>
+                    <li>Customer &amp; Supplier</li>
+                    <li>เลขภาษี · ที่อยู่ · บัญชีธนาคาร</li>
+                    <li>สินค้า/บริการ · หน่วย · ราคา</li>
+                    <li>เบิก / รับ / ย้ายคลัง</li>
+                    <li>ผูกใบสั่งงานได้</li>
+                    <li>รายงานสต็อก · Export</li>
+                </ul>
+            </article>
+        </div>
+
+        <div class="grid-5" style="margin-top:2.2mm;">
+            <article class="card sales">
+                <div class="key">sales · quotations</div>
+                <h3>ใบเสนอราคา</h3>
+                <ul>
+                    <li>สร้าง/แก้ไข/พิมพ์</li>
+                    <li>ไม่ผูกสต็อกได้</li>
+                    <li>แปลงเป็น SO / Invoice</li>
+                    <li>กรองช่วงวันที่</li>
+                </ul>
+            </article>
+            <article class="card sales">
+                <div class="key">sales_orders</div>
+                <h3>ใบสั่งขาย (SO)</h3>
+                <ul>
+                    <li>QT → <strong>SO</strong> → DN → INV</li>
+                    <li>สร้าง DN จาก SO</li>
+                    <li>แปลง SO เป็น Invoice</li>
+                    <li>ติดตามสถานะคำสั่ง</li>
+                </ul>
+            </article>
+            <article class="card sales">
+                <div class="key">delivery_notes</div>
+                <h3>ใบส่งของ (DN)</h3>
+                <ul>
+                    <li>จาก SO หรือ standalone</li>
+                    <li>ตัดสต็อกเมื่อยืนยัน</li>
+                    <li>พิมพ์ใบส่งของ</li>
+                    <li>เชื่อมไปใบกำกับ</li>
+                </ul>
+            </article>
+            <article class="card sales">
+                <div class="key">sales · invoices</div>
+                <h3>ใบขาย / ใบกำกับ</h3>
+                <ul>
+                    <li>VAT · ส่วนลด · หลายสกุล/FX</li>
+                    <li>ใบกำกับอย่างย่อ</li>
+                    <li>วางบิล · วางบิลรวม · เสร็จ</li>
+                    <li>50 ทวิ · ลายเซ็น/ตรา</li>
+                </ul>
+            </article>
+            <article class="card sales">
+                <div class="key">installment · CN/DN</div>
+                <h3>งวดผ่อน · CN/DN</h3>
+                <ul>
+                    <li>แผนเรียกเก็บเป็นงวด</li>
+                    <li>ออกบิลทีละงวด</li>
+                    <li>เครดิต/เดบิตโน้ต</li>
+                    <li>กระทบภาษีและ GL</li>
+                </ul>
+            </article>
+        </div>
+
+        <div class="flow">
+            <span class="chip">Quotation</span><span class="arrow">→</span>
+            <span class="chip core">Sales Order</span><span class="arrow">→</span>
+            <span class="chip core">Delivery Note</span><span class="arrow">→</span>
+            <span class="chip">Invoice / Tax Invoice</span><span class="arrow">→</span>
+            <span class="chip">Receipt</span><span class="arrow">→</span>
+            <span class="chip tax">e-Tax / RD Prep</span>
+        </div>
+
+        <div class="footer">
+            <span>Biz-Flow · All Features Infographic · อ้างอิง FEATURES.md · ก.ย. 2026</span>
+            <span>1 / 3</span>
+        </div>
+    </div>
+</section>
+
+<!-- ════════ PAGE 2 ════════ -->
+<section class="sheet">
+    <div class="p2-head">
+        <div>
+            <div class="brand">Biz-Flow</div>
+            <h1>Ecommerce · การซื้อ · Job Cost · การเงินและภาษี · รายงาน</h1>
+            <p>วงจรซื้อ–ขายครบ · ต้นทุนงาน · กระทบยอดธนาคาร · e-Tax · งบการเงินและอัตราส่วน · วิเคราะห์ธุรกิจ</p>
+        </div>
+        <div style="text-align:right;font-size:.55rem;color:var(--muted);">หน้าที่ 2 / 3<br>ซื้อ · ผลิต · การเงิน · รายงาน</div>
+    </div>
+
+    <div class="p2-body">
+        <div class="grid-4">
+            <article class="card sales">
+                <div class="key">ecommerce</div>
+                <h3>Ecommerce / E-Shop</h3>
+                <ul>
+                    <li>แบรนด์ · Hero · แบนเนอร์ · ไทย/EN</li>
+                    <li>VAT · PromptPay · ตะกร้า · Checkout</li>
+                    <li>สินค้าออนไลน์ · ราคาโปร · รูป</li>
+                    <li>ออเดอร์ → อนุมัติเป็นใบขาย</li>
+                    <li>Inbox · ส่งอีเมล SMTP บริษัท</li>
+                    <li>รายงานขาย Ecommerce</li>
+                </ul>
+            </article>
+            <article class="card buy">
+                <div class="key">purchases · PO</div>
+                <h3>การซื้อ / เจ้าหนี้</h3>
+                <ul>
+                    <li>ใบซื้อ · สั่งจ้าง · ค่าบริการ</li>
+                    <li>เงินสด · โอน · เครดิต · FX</li>
+                    <li>VAT · WHT · เลือกบัญชี</li>
+                    <li>ใบสั่งซื้อ · ทำซ้ำ · พิมพ์</li>
+                    <li>ผูกใบสั่งงาน (ต้นทุน)</li>
+                    <li>ประวัติ · แนบสลิป</li>
+                </ul>
+            </article>
+            <article class="card buy">
+                <div class="key">goods_receipts · electricity</div>
+                <h3>ใบรับสินค้า (GRN)</h3>
+                <ul>
+                    <li>รับของเข้าคลังแยกจาก AP</li>
+                    <li>จากใบซื้อหรือ standalone</li>
+                    <li>พิมพ์ใบรับสินค้า</li>
+                    <li>ค่าไฟฟ้า KWH · Ft · VAT</li>
+                    <li>ลงบัญชี · Export PDF</li>
+                </ul>
+            </article>
+            <article class="card job">
+                <div class="key">job_costing</div>
+                <h3>ต้นทุนการผลิต</h3>
+                <ul>
+                    <li>ใบสั่งงาน + <strong>รายละเอียดโครงการ</strong></li>
+                    <li>มอบหมายพนักงาน · อัตรา/ชม.</li>
+                    <li>วัตถุดิบ · ค่าแรง · โสหุ้ย</li>
+                    <li>Overhead Pool · จัดสรรรายเดือน</li>
+                    <li>รายงานกำไรต่องาน · PDF</li>
+                    <li>สวิตช์เชื่อม GL (opt-in)</li>
+                </ul>
+            </article>
+        </div>
+
+        <div class="grid-5" style="margin-top:2.2mm;">
+            <article class="card tax">
+                <div class="key">finance_hub · payments</div>
+                <h3>ศูนย์การเงิน · รับจ่าย</h3>
+                <ul>
+                    <li>ลิงก์ภาษี · RD Prep · ปิดงวด</li>
+                    <li>รับเงิน Invoice · จ่าย AP</li>
+                    <li>มัดจำลูกค้า / ผู้ขาย</li>
+                    <li>เงินสดย่อย Imprest</li>
+                </ul>
+            </article>
+            <article class="card tax">
+                <div class="key">bank_reconciliation</div>
+                <h3>กระทบยอดธนาคาร</h3>
+                <ul>
+                    <li>เทียบยอดบัญชี vs Statement</li>
+                    <li>ติ๊กรายการขึ้นเงิน</li>
+                    <li>รายการระหว่างทาง</li>
+                    <li>ปิดงบกระทบยอด</li>
+                </ul>
+            </article>
+            <article class="card tax">
+                <div class="key">payment / receipt vouchers</div>
+                <h3>ใบสำคัญจ่าย / รับ</h3>
+                <ul>
+                    <li>VAT/WHT · ขอเครดิตหรือไม่</li>
+                    <li>จ่ายเจ้าหนี้ทีละงวด</li>
+                    <li>QR แนบมือถือ</li>
+                    <li>เชื่อมใบสั่งงาน</li>
+                </ul>
+            </article>
+            <article class="card tax">
+                <div class="key">payroll · etax_ereceipt</div>
+                <h3>เงินเดือน · e-Tax</h3>
+                <ul>
+                    <li>พนักงาน · งวด · สวัสดิการ</li>
+                    <li>สลิป · ผูก JO ค่าแรง</li>
+                    <li><strong>PDF/A-3</strong> ฝัง XML</li>
+                    <li><strong>ลายเซ็น CMS</strong> PKCS#12</li>
+                </ul>
+            </article>
+            <article class="card tax">
+                <div class="key">tax · wht · audit</div>
+                <h3>ภาษี · WHT · Audit</h3>
+                <ul>
+                    <li>ภ.พ.30 · ภ.ง.ด.1/1ก/2/3/53/54</li>
+                    <li>50 ทวิ · RD Prep TXT/ZIP</li>
+                    <li>ปิดงวดภาษีรายเดือน</li>
+                    <li>Audit Trail ลบไม่ได้</li>
+                </ul>
+            </article>
+        </div>
+
+        <div class="band" style="margin-top:3mm;">
+            <div class="band-label">รายงาน</div>
+            <div class="band-body">
+                <h2>งบการเงิน · อัตราส่วน · Auditor Pack · XBRL · วิเคราะห์ธุรกิจ</h2>
+                <div class="pills">
+                    <span>งบทดลอง</span>
+                    <span>งบกำไร–ขาดทุน (+YoY · งบประมาณ)</span>
+                    <span>งบดุล · งบดุลประมาณการ</span>
+                    <span>งบกระแสเงินสด</span>
+                    <span><strong>อัตราส่วนการเงิน</strong> Margin · ROE · ROA · Liquidity · Leverage · Turnover · PDF/Excel</span>
+                    <span>Auditor Pack ZIP (PBC)</span>
+                    <span>XBRL DBD</span>
+                    <span>AR/AP Aging</span>
+                    <span>วิเคราะห์ยอดขาย</span>
+                    <span>งบประมาณ vs จริง</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flow">
+            <span class="chip">Purchase / PO</span><span class="arrow">→</span>
+            <span class="chip core">GRN</span><span class="arrow">→</span>
+            <span class="chip">AP / Payment</span><span class="arrow">→</span>
+            <span class="chip core">Journal / GL</span><span class="arrow">→</span>
+            <span class="chip tax">ภาษี / e-Tax / RD</span><span class="arrow">→</span>
+            <span class="chip">งบ · อัตราส่วน · XBRL</span>
+        </div>
+
+        <div class="footer">
+            <span>Biz-Flow · รวมฟีเจอร์ใหม่: Bank Recon · GRN · Multi-currency · Depreciation · e-Tax Phase 2 · Financial Ratios</span>
+            <span>2 / 3</span>
+        </div>
+    </div>
+</section>
+
+<!-- ════════ PAGE 3 ════════ -->
+<section class="sheet">
+    <div class="p2-head">
+        <div>
+            <div class="brand">Biz-Flow</div>
+            <h1>ความปลอดภัย PDPA · แพ็กเกจ · Feature Keys ทั้งระบบ</h1>
+            <p>Consent · DSAR · Security incidents (72 ชม.) · สิทธิ์ CRUD · แพ็กเกจ Starter / Business / Enterprise — รวม 38 Feature Keys</p>
+        </div>
+        <div style="text-align:right;font-size:.55rem;color:var(--muted);">หน้าที่ 3 / 3<br>PDPA · แพ็กเกจ · Keys</div>
+    </div>
+
+    <div class="p2-body">
+        <div class="two-col">
+            <div>
+                <div class="kicker">ความปลอดภัยและการปฏิบัติตาม PDPA</div>
+                <div class="section-title">ปกป้องข้อมูล · ตรวจสอบได้</div>
+                <div class="grid-3">
+                    <article class="card sec">
+                        <h3>เข้าสู่ระบบ · สมาชิก</h3>
+                        <ul>
+                            <li>Login · idle session</li>
+                            <li>Membership หลาย tenant</li>
+                            <li>Tenant Admin</li>
+                            <li>Superuser 2FA</li>
+                        </ul>
+                    </article>
+                    <article class="card sec">
+                        <h3>Consent · Legal · DSAR</h3>
+                        <ul>
+                            <li>Privacy · Terms · DPA</li>
+                            <li>คู่มือ PDPA</li>
+                            <li>ส่งออก / ลบข้อมูลส่วนบุคคล</li>
+                            <li>คงชื่อ/เลขภาษีเมื่อมีเอกสารภาษี</li>
+                        </ul>
+                    </article>
+                    <article class="card sec">
+                        <h3>Security · RD Compliance</h3>
+                        <ul>
+                            <li>Security headers</li>
+                            <li>Incidents นาฬิกา 72 ชม.</li>
+                            <li>ยกเลิกแทนลบเอกสารภาษี</li>
+                            <li>Audit Trail append-only</li>
+                        </ul>
+                    </article>
+                </div>
+
+                <div class="kicker" style="margin-top:3.5mm;">แพ็กเกจฟีเจอร์</div>
+                <div class="pkg-row">
+                    <div class="pkg">
+                        <h3>Starter</h3>
+                        <p>Dashboard · ตั้งค่า · ปีงบ · ผังบัญชี · Journal · ลูกค้า · ขาย · ซื้อ · งบการเงิน</p>
+                    </div>
+                    <div class="pkg">
+                        <h3>Business</h3>
+                        <p>Starter + สินทรัพย์ · VJ · Auto/AI · สต็อก · Ecommerce · มัดจำ · เงินสดย่อย · <strong>กระทบยอดธนาคาร</strong> · ใบสำคัญ · เงินเดือน · ภาษี · <strong>e-Tax</strong> · WHT · Audit · XBRL · วิเคราะห์ · <strong>สกุลเงิน</strong> · ค่าไฟฟ้า ฯลฯ</p>
+                    </div>
+                    <div class="pkg ent">
+                        <h3>Enterprise</h3>
+                        <p>ทุก Feature Key ในระบบ รวม Job Costing · Auditor Pack · AI-OCR ครบชุด — ปรับรายการได้โดย Super Admin</p>
+                    </div>
+                </div>
+            </div>
+            <aside class="aside-dark">
+                <h2>ไฮไลต์ ก.ย. 2026</h2>
+                <ul>
+                    <li>ใบสั่งขาย → ใบส่งของ → ใบกำกับ</li>
+                    <li>ใบรับสินค้า GRN แยกจาก AP</li>
+                    <li>งบกระทบยอดธนาคาร</li>
+                    <li>หลายสกุลเงิน / อัตราแลกเปลี่ยน</li>
+                    <li>ตัดค่าเสื่อมลงสมุดรายวัน</li>
+                    <li>e-Tax: PDF/A-3 + ลายเซ็นดิจิทัล</li>
+                    <li>อัตราส่วนการเงิน + PDF/Excel</li>
+                    <li>รายละเอียดโครงการบนใบสั่งงาน</li>
+                    <li>FEATURES.md · CONFIGURATION.md · Data Dictionary</li>
+                </ul>
+            </aside>
+        </div>
+
+        <div class="kicker" style="margin-top:3.5mm;">รายการ Feature Keys หลัก · 38 รายการ</div>
+        <div class="section-title" style="margin-bottom:1mm;font-size:.85rem;">คีย์ควบคุมเมนูและสิทธิ์ CRUD</div>
+        <div class="keys-grid">
+            <div><code>dashboard</code><span>Dashboard</span></div>
+            <div><code>company_settings</code><span>ตั้งค่าบริษัท</span></div>
+            <div><code>fiscal_years</code><span>ปีงบประมาณ</span></div>
+            <div><code>accounts</code><span>ผังบัญชี</span></div>
+            <div><code>currencies</code><span>สกุลเงิน / FX</span></div>
+            <div><code>fixed_assets</code><span>ทะเบียนสินทรัพย์</span></div>
+            <div><code>journals</code><span>บันทึกรายการ</span></div>
+            <div><code>virtual_journals</code><span>สมุดรายวันเสมือน</span></div>
+            <div><code>auto_journal</code><span>บันทึกอัตโนมัติ</span></div>
+            <div><code>ai_assistant</code><span>AI Assistant</span></div>
+            <div><code>ai_ocr_journal</code><span>AI-OCR</span></div>
+            <div><code>contacts</code><span>ลูกค้า/คู่ค้า</span></div>
+            <div><code>inventory</code><span>สต็อคสินค้า</span></div>
+            <div><code>inventory_reports</code><span>รายงานสินค้า</span></div>
+            <div><code>sales</code><span>การขาย (QT/SO/DN/INV)</span></div>
+            <div><code>ecommerce</code><span>Ecommerce</span></div>
+            <div><code>purchases</code><span>การซื้อ (+GRN)</span></div>
+            <div><code>electricity_bills</code><span>ค่าไฟฟ้า</span></div>
+            <div><code>payments</code><span>รับ-จ่ายชำระ</span></div>
+            <div><code>customer_deposits</code><span>เงินมัดจำลูกค้า</span></div>
+            <div><code>vendor_deposits</code><span>จ่ายเงินมัดจำ</span></div>
+            <div><code>petty_cash</code><span>เงินสดย่อย</span></div>
+            <div><code>bank_reconciliation</code><span>กระทบยอดธนาคาร</span></div>
+            <div><code>payment_vouchers</code><span>ใบสำคัญจ่าย</span></div>
+            <div><code>receipt_vouchers</code><span>ใบสำคัญรับ</span></div>
+            <div><code>payroll</code><span>ค่าจ้าง</span></div>
+            <div><code>finance_hub</code><span>ศูนย์การเงินและภาษี</span></div>
+            <div><code>tax_reports</code><span>รายงานภาษีซื้อ-ขาย</span></div>
+            <div><code>etax_ereceipt</code><span>e-Tax Invoice/Receipt</span></div>
+            <div><code>wht_reports</code><span>หัก ณ ที่จ่าย</span></div>
+            <div><code>audit_trail</code><span>Audit Trail</span></div>
+            <div><code>job_costing</code><span>ต้นทุนการผลิต</span></div>
+            <div><code>reports</code><span>งบการเงิน + อัตราส่วน</span></div>
+            <div><code>auditor_pack</code><span>สรุปรายงานผู้ตรวจสอบ</span></div>
+            <div><code>dbd_xbrl</code><span>XBRL (DBD)</span></div>
+            <div><code>business_analysis</code><span>วิเคราะห์ธุรกิจ</span></div>
+        </div>
+
+        <div class="note-bar">
+            สิทธิ์ใช้งานจริงขึ้นกับแพ็กเกจและการติ๊ก CRUD ของผู้ใช้ · เอกสารอ้างอิง: FEATURES.md · CONFIGURATION.md · DATA_DICTIONARY.xlsx · คู่มือ HTML/Word —
+            อินโฟกราฟิกนี้สรุปความสามารถระบบ ไม่ใช่สัญญา SLA หรือขอบเขตใบอนุญาตรายลูกค้า
+        </div>
+
+        <div class="footer">
+            <span>Biz-Flow · static/brochure/biz-flow-all-features-infographic.html · พิมพ์แนวนอน A4 · 3 หน้า</span>
+            <span>3 / 3</span>
+        </div>
+    </div>
+</section>
+
+</div>
+</body>
+</html>

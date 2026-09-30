@@ -500,6 +500,7 @@ Starter + สินทรัพย์ · สมุดเสมือน · Auto 
 
 - คู่มือผู้ใช้ HTML: `manual_accounting.html`
 - คู่มือ Word: `BizFlow_คู่มือการใช้งาน_ละเอียด.docx`
+- อินโฟกราฟิกฟีเจอร์ทั้งหมด: `static/brochure/biz-flow-all-features-infographic.html`
 - แผนผังฟังก์ชัน: `static/brochure/biz-flow-function-map.html`
 - คู่มือ PDPA: `manual_pdpa.html`
 - นิยามสิทธิ์ในโค้ด: `accounting/permissions.py`
