@@ -17,6 +17,17 @@
 
 ---
 
+## [2.0.0] — 2026-10-16
+
+### Notes
+- Breaking change
+
+### Git
+- Tag: `2.0.0`
+- Base commit (before release commit): `d1b4ffa`
+
+---
+
 ## [1.5.0] — 2026-10-16
 
 ### Added
