@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biz-Flow — โบรชัวร์ฟีเจอร์สำหรับลูกค้า</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0f766e;
+            --brand-deep: #0b3d3a;
+            --brand-mid: #14b8a6;
+            --ink: #102a27;
+            --muted: #5b6b73;
+            --paper: #ffffff;
+            --mist: #f3faf8;
+            --line: #d7e5e1;
+            --gold: #c9a227;
+            --sales: #0e7490;
+            --buy: #b45309;
+            --tax: #9a3412;
+            --stock: #166534;
+            --ai: #0f766e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            background:
+                radial-gradient(ellipse 70% 45% at 0% 0%, rgba(20,184,166,.2), transparent 55%),
+                #9db0ad;
+            color: var(--ink);
+            line-height: 1.45;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .toolbar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+            background: rgba(11, 61, 58, .96);
+            color: #fff;
+            padding: .65rem 1.2rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+            font-size: .84rem;
+        }
+        .toolbar a, .toolbar button {
+            font-family: inherit; color: #fff; text-decoration: none;
+            background: var(--brand-mid); border: none; border-radius: 999px;
+            padding: .4rem .95rem; cursor: pointer; font-weight: 600; font-size: .82rem;
+        }
+        .toolbar .links { display: flex; gap: .45rem; flex-wrap: wrap; }
+        .wrap {
+            padding: 4.2rem 1rem 2rem;
+            display: flex; flex-direction: column; align-items: center; gap: 1.4rem;
+        }
+        .page {
+            width: 210mm;
+            min-height: 297mm;
+            background: var(--paper);
+            box-shadow: 0 18px 48px rgba(11,61,58,.22);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Cover — full-bleed hero */
+        .cover {
+            min-height: 297mm;
+            display: flex; flex-direction: column;
+            color: #fff;
+            background:
+                linear-gradient(165deg, #042f2e 0%, #0b3d3a 42%, #0f766e 78%, #14b8a6 100%);
+            position: relative;
+        }
+        .cover::after {
+            content: '';
+            position: absolute; inset: 0;
+            background:
+                radial-gradient(ellipse 50% 35% at 90% 15%, rgba(253,230,138,.18), transparent 60%),
+                radial-gradient(ellipse 40% 30% at 10% 85%, rgba(20,184,166,.2), transparent 55%);
+            pointer-events: none;
+        }
+        .cover-inner {
+            position: relative; z-index: 1;
+            flex: 1;
+            display: flex; flex-direction: column;
+            padding: 18mm 16mm 14mm;
+        }
+        .cover .eyebrow {
+            font-size: .72rem; font-weight: 600; letter-spacing: .16em;
+            text-transform: uppercase; opacity: .85; margin-bottom: 6mm;
+        }
+        .cover .brand {
+            font-family: 'Syne', sans-serif;
+            font-size: 2.6rem; font-weight: 800; letter-spacing: -.04em;
+            line-height: 1; margin-bottom: 5mm;
+        }
+        .cover h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.85rem; font-weight: 800; letter-spacing: -.03em;
+            line-height: 1.2; max-width: 14em; margin-bottom: 5mm;
+        }
+        .cover .lead {
+            font-size: .95rem; font-weight: 300; opacity: .93;
+            max-width: 28em; margin-bottom: 8mm;
+        }
+        .cover-pills { display: flex; flex-wrap: wrap; gap: 2.5mm; margin-top: auto; }
+        .cover-pills span {
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 999px;
+            padding: 2mm 4mm;
+            font-size: .62rem; font-weight: 600;
+            background: rgba(255,255,255,.1);
+        }
+        .cover-foot {
+            position: relative; z-index: 1;
+            padding: 5mm 16mm 10mm;
+            font-size: .68rem; opacity: .88;
+            border-top: 1px solid rgba(255,255,255,.18);
+            display: flex; justify-content: space-between; gap: 4mm; flex-wrap: wrap;
+        }
+        .cover-foot strong { color: #fde68a; }
+
+        /* Inner pages */
+        .inner { padding: 12mm 14mm 10mm; }
+        .kicker {
+            font-size: .58rem; font-weight: 700; letter-spacing: .14em;
+            text-transform: uppercase; color: var(--brand); margin-bottom: 1.5mm;
+        }
+        .page-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.35rem; font-weight: 800; color: var(--brand-deep);
+            letter-spacing: -.02em; margin-bottom: 2mm; line-height: 1.2;
+        }
+        .page-sub {
+            font-size: .72rem; color: var(--muted); margin-bottom: 6mm; max-width: 42em;
+        }
+        .feat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3.5mm;
+        }
+        .feat {
+            border: 1px solid var(--line);
+            border-top: 3.5px solid var(--brand);
+            background: #fff;
+            padding: 4mm 3.5mm;
+            min-height: 42mm;
+        }
+        .feat.sales { border-top-color: var(--sales); }
+        .feat.buy { border-top-color: var(--buy); }
+        .feat.tax { border-top-color: var(--tax); }
+        .feat.stock { border-top-color: var(--stock); }
+        .feat .ico { font-size: 1.2rem; margin-bottom: 1.5mm; line-height: 1; }
+        .feat h3 {
+            font-size: .88rem; font-weight: 700; color: var(--brand-deep);
+            margin-bottom: 1.8mm; line-height: 1.25;
+        }
+        .feat ul { list-style: none; font-size: .62rem; color: var(--muted); line-height: 1.45; }
+        .feat li { padding: .4mm 0 .4mm 3mm; position: relative; }
+        .feat li::before {
+            content: ''; position: absolute; left: 0; top: .7em;
+            width: 1.5mm; height: 1.5mm; background: var(--brand-mid);
+        }
+        .benefit-bar {
+            margin-top: 5mm;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2.5mm;
+        }
+        .benefit {
+            background: var(--mist);
+            border: 1px solid var(--line);
+            padding: 3.5mm 3mm;
+            text-align: center;
+        }
+        .benefit b {
+            display: block;
+            font-family: 'Syne', sans-serif;
+            font-size: .85rem; color: var(--brand-deep);
+            margin-bottom: 1mm;
+        }
+        .benefit span { font-size: .58rem; color: var(--muted); line-height: 1.35; display: block; }
+
+        .flow {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 2.5mm;
+            margin: 5mm 0;
+        }
+        .flow-step {
+            background: var(--mist);
+            border: 1px solid var(--line);
+            padding: 3.5mm 2.5mm;
+            text-align: center;
+        }
+        .flow-step .n {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.1rem; font-weight: 800; color: var(--brand);
+            margin-bottom: 1mm;
+        }
+        .flow-step h4 { font-size: .72rem; font-weight: 700; color: var(--brand-deep); margin-bottom: 1mm; }
+        .flow-step p { font-size: .55rem; color: var(--muted); line-height: 1.35; }
+
+        .cta-band {
+            margin-top: 6mm;
+            background: linear-gradient(118deg, #0b3d3a, #0f766e);
+            color: #fff;
+            padding: 5mm 5mm;
+            display: grid;
+            grid-template-columns: 1.3fr .7fr;
+            gap: 4mm;
+            align-items: center;
+        }
+        .cta-band h3 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1rem; font-weight: 800; margin-bottom: 1.5mm;
+        }
+        .cta-band p { font-size: .65rem; opacity: .92; line-height: 1.4; }
+        .cta-aside {
+            background: rgba(255,255,255,.12);
+            border: 1px solid rgba(255,255,255,.22);
+            padding: 3.5mm;
+            font-size: .62rem; line-height: 1.5;
+        }
+        .cta-aside strong { color: #fde68a; display: block; margin-bottom: 1mm; }
+
+        .footer-line {
+            margin-top: 5mm;
+            padding-top: 3mm;
+            border-top: 1px solid var(--line);
+            display: flex; justify-content: space-between; gap: 3mm;
+            font-size: .55rem; color: var(--muted);
+        }
+        .footer-line strong { color: var(--brand-deep); }
+
+        .who-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 3mm;
+            margin-bottom: 5mm;
+        }
+        .who {
+            border: 1px solid var(--line);
+            padding: 4mm 3mm;
+            background: #fff;
+        }
+        .who h4 {
+            font-size: .78rem; font-weight: 700; color: var(--brand-deep);
+            margin-bottom: 1.5mm;
+        }
+        .who p { font-size: .6rem; color: var(--muted); line-height: 1.4; }
+
+        @media print {
+            body { background: #fff; }
+            .toolbar { display: none !important; }
+            .wrap { padding: 0; gap: 0; }
+            .page { box-shadow: none; page-break-after: always; }
+            .page:last-child { page-break-after: auto; }
+        }
+        @page { size: A4 portrait; margin: 0; }
+    </style>
+</head>
+<body>
+<div class="toolbar">
+    <span><strong>Biz-Flow</strong> · โบรชัวร์ฟีเจอร์สำหรับลูกค้า</span>
+    <div class="links">
+        <a href="biz-flow-brochure.html">โบรชัวร์เดิม</a>
+        <a href="biz-flow-all-features-infographic.html">ฟีเจอร์ทั้งหมด</a>
+        <a href="biz-flow-latest-features-infographic.html">อัปเดตล่าสุด</a>
+        <button type="button" onclick="window.print()">พิมพ์ / PDF</button>
+    </div>
+</div>
+
+<div class="wrap">
+    <!-- PAGE 1 COVER -->
+    <article class="page">
+        <div class="cover">
+            <div class="cover-inner">
+                <div class="eyebrow">โปรแกรมบัญชีออนไลน์สำหรับธุรกิจไทย</div>
+                <div class="brand">Biz-Flow</div>
+                <h1>ฟีเจอร์ที่ลูกค้าใช้ได้จริง<br>ครบทั้งบัญชี · ขาย · ซื้อ · ภาษี · สต็อก</h1>
+                <p class="lead">
+                    ระบบบัญชีบนคลาวด์ ช่วยออกเอกสาร ลงบัญชี ยื่นภาษี
+                    จัดการสินค้าและร้านค้าออนไลน์ — ทำงานร่วมกันในองค์กรได้หลายผู้ใช้
+                </p>
+                <div class="cover-pills">
+                    <span>ใบเสนอราคา → ขาย → รับเงิน</span>
+                    <span>ใบสั่งซื้อ → จ่ายเงิน</span>
+                    <span>ภ.พ.30 / หัก ณ ที่จ่าย</span>
+                    <span>สต็อก · POS · E-Shop</span>
+                    <span>AI อ่านใบเสร็จ</span>
+                    <span>สำรองข้อมูลเองได้</span>
+                    <span>รายงานผู้สอบบัญชี</span>
+                    <span>รองรับ PDPA</span>
+                </div>
+            </div>
+            <div class="cover-foot">
+                <span>biz-flow.org</span>
+                <span>เหมาะกับ <strong>SME · ร้านค้า · บริษัทบริการ · ผู้ประกอบการจด VAT</strong></span>
+            </div>
+        </div>
+    </article>
+
+    <!-- PAGE 2 FEATURES -->
+    <article class="page">
+        <div class="inner">
+            <div class="kicker">Customer features</div>
+            <h2 class="page-title">ฟีเจอร์หลักที่ช่วยงานประจำวัน</h2>
+            <p class="page-sub">เลือกใช้ตามแพ็กเกจ — ผู้ดูแลองค์กรกำหนดสิทธิ์ให้ทีมได้ว่าใครดู สร้าง แก้ไข หรือลบอะไรได้บ้าง</p>
+
+            <div class="feat-grid">
+                <div class="feat sales">
+                    <div class="ico">🛒</div>
+                    <h3>ขายและลูกหนี้</h3>
+                    <ul>
+                        <li>ใบเสนอราคา · ใบสั่งขาย · ใบส่งของ</li>
+                        <li>ใบกำกับภาษี / ใบเสร็จรับเงิน</li>
+                        <li>มัดจำลูกค้า · เครดิต/เดบิตโน้ต</li>
+                        <li>ติดตามยอดค้างรับและประวัติลูกค้า</li>
+                    </ul>
+                </div>
+                <div class="feat buy">
+                    <div class="ico">🧾</div>
+                    <h3>ซื้อและเจ้าหนี้</h3>
+                    <ul>
+                        <li>ใบสั่งซื้อ · รับสินค้า (GRN)</li>
+                        <li>บันทึกซื้อสินค้า/บริการ</li>
+                        <li>จ่ายเงิน · หลักฐานสลิปแนบได้</li>
+                        <li>มัดจำผู้ขาย · กระทบยอดเจ้าหนี้</li>
+                    </ul>
+                </div>
+                <div class="feat">
+                    <div class="ico">📚</div>
+                    <h3>บัญชีและการเงิน</h3>
+                    <ul>
+                        <li>ผังบัญชี · สมุดรายวัน · งบทดลอง</li>
+                        <li>งบกำไรขาดทุน · งบดุล · กระแสเงินสด</li>
+                        <li>ปิดเดือน / ปิดปีงบประมาณ</li>
+                        <li>เงินสดย่อย · ใบสำคัญจ่าย · กระทบยอดธนาคาร</li>
+                    </ul>
+                </div>
+                <div class="feat tax">
+                    <div class="ico">🏛️</div>
+                    <h3>ภาษีไทย / กรมสรรพากร</h3>
+                    <ul>
+                        <li>รายงานภาษีขาย–ซื้อ (ภ.พ.30)</li>
+                        <li>หนังสือรับรองหัก ณ ที่จ่าย + ภ.ง.ด.</li>
+                        <li>ไฟล์ RD Prep ช่วยเตรียมยื่น</li>
+                        <li>Audit Trail ร่องรอยเอกสารภาษี</li>
+                    </ul>
+                </div>
+                <div class="feat stock">
+                    <div class="ico">📦</div>
+                    <h3>สินค้า · สต็อก · ต้นทุน</h3>
+                    <ul>
+                        <li>คลังสินค้า · เบิก/รับ/ย้าย</li>
+                        <li>ต้นทุนงานผลิต (Job Costing)</li>
+                        <li>ทะเบียนสินทรัพย์และค่าเสื่อม</li>
+                        <li>รายงานสินค้าคงเหลือ</li>
+                    </ul>
+                </div>
+                <div class="feat">
+                    <div class="ico">🛍️</div>
+                    <h3>POS และร้านค้าออนไลน์</h3>
+                    <ul>
+                        <li>ขายหน้าร้าน (POS) พิมพ์ใบเสร็จ</li>
+                        <li>E-Shop แคตตาล็อก · ตะกร้า · PromptPay</li>
+                        <li>จัดการออเดอร์ออนไลน์ในระบบ</li>
+                        <li>ปรับหน้าตาหน้าร้านได้</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="benefit-bar">
+                <div class="benefit">
+                    <b>ทำงานบนคลาวด์</b>
+                    <span>เข้าใช้ได้ทุกที่ผ่านเบราว์เซอร์<br>ไม่ต้องติดตั้งเครื่องเซิร์ฟเวอร์เอง</span>
+                </div>
+                <div class="benefit">
+                    <b>หลายผู้ใช้</b>
+                    <span>แยกสิทธิ์ตามบทบาท<br>Tenant Admin ควบคุมทีมได้</span>
+                </div>
+                <div class="benefit">
+                    <b>เอกสารครบวงจร</b>
+                    <span>จากเสนอราคาถึงรับ/จ่ายเงิน<br>ลงบัญชีอัตโนมัติตามการตั้งค่า</span>
+                </div>
+            </div>
+
+            <div class="footer-line">
+                <span><strong>Biz-Flow</strong> · โบรชัวร์ลูกค้า · หน้า 2/3</span>
+                <span>biz-flow.org</span>
+            </div>
+        </div>
+    </article>
+
+    <!-- PAGE 3 VALUE + CTA -->
+    <article class="page">
+        <div class="inner">
+            <div class="kicker">Smart tools &amp; peace of mind</div>
+            <h2 class="page-title">เครื่องมือช่วยงาน และความมั่นใจในการใช้ระบบ</h2>
+            <p class="page-sub">ฟีเจอร์ที่ช่วยลดงานซ้ำ เตรียมส่งผู้สอบบัญชี และคุ้มครองข้อมูลตามกฎหมายไทย</p>
+
+            <div class="feat-grid">
+                <div class="feat">
+                    <div class="ico">🤖</div>
+                    <h3>AI ช่วยงานบัญชี</h3>
+                    <ul>
+                        <li>AI-OCR อ่านใบเสร็จ/ใบกำกับ → ร่างรายการ</li>
+                        <li>AI Chat ที่ปรึกษาการใช้งานในระบบ</li>
+                        <li>ลดการพิมพ์ซ้ำ ตรวจยอดก่อนบันทึก</li>
+                    </ul>
+                </div>
+                <div class="feat">
+                    <div class="ico">🧳</div>
+                    <h3>ชุดเอกสารผู้สอบบัญชี</h3>
+                    <ul>
+                        <li>Auditor Pack ดาวน์โหลด ZIP</li>
+                        <li>งบ · GL · สินค้า · ภาษี · Audit Trail</li>
+                        <li>เตรียมส่งผู้สอบบัญชีได้รวดเร็ว</li>
+                    </ul>
+                </div>
+                <div class="feat">
+                    <div class="ico">🗄️</div>
+                    <h3>สำรองข้อมูลองค์กร</h3>
+                    <ul>
+                        <li>ลูกค้า Export ข้อมูลองค์กรเองได้</li>
+                        <li>ตั้งเวลาสำรองอัตโนมัติ</li>
+                        <li>มีบันทึกการสำรองเป็นหลักฐาน</li>
+                    </ul>
+                </div>
+                <div class="feat">
+                    <div class="ico">🛡️</div>
+                    <h3>ความปลอดภัยและ PDPA</h3>
+                    <ul>
+                        <li>แยกข้อมูลแต่ละองค์กร (Tenant)</li>
+                        <li>สิทธิ์เจ้าของข้อมูล (DSAR)</li>
+                        <li>ประกาศความเป็นส่วนตัว · DPA</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="kicker" style="margin-top:6mm;">Who it’s for</div>
+            <h3 class="page-title" style="font-size:1.05rem;margin-bottom:3mm;">เหมาะกับใคร</h3>
+            <div class="who-grid">
+                <div class="who">
+                    <h4>ร้านค้า / SME</h4>
+                    <p>ขายหน้าร้านหรือออนไลน์ ต้องการออกใบกำกับ คุมสต็อก และดูยอดขายรายวัน</p>
+                </div>
+                <div class="who">
+                    <h4>บริษัทจด VAT</h4>
+                    <p>ต้องรายงานภาษีซื้อ–ขาย หัก ณ ที่จ่าย และเตรียมไฟล์ยื่นสรรพากร</p>
+                </div>
+                <div class="who">
+                    <h4>ธุรกิจบริการ / ผลิต</h4>
+                    <p>ติดตามงาน ต้นทุน ลูกหนี้–เจ้าหนี้ และปิดบัญชีสิ้นเดือนได้เป็นระบบ</p>
+                </div>
+            </div>
+
+            <div class="flow">
+                <div class="flow-step">
+                    <div class="n">1</div>
+                    <h4>สมัครใช้งาน</h4>
+                    <p>เลือกแพ็กเกจ ทดลองใช้ได้</p>
+                </div>
+                <div class="flow-step">
+                    <div class="n">2</div>
+                    <h4>ตั้งค่าบริษัท</h4>
+                    <p>ผังบัญชี ปีงบประมาณ ผู้ใช้</p>
+                </div>
+                <div class="flow-step">
+                    <div class="n">3</div>
+                    <h4>ออกเอกสาร</h4>
+                    <p>ขาย ซื้อ จ่าย รับเงิน</p>
+                </div>
+                <div class="flow-step">
+                    <div class="n">4</div>
+                    <h4>รายงานและภาษี</h4>
+                    <p>งบ ภาษี สำรองข้อมูล</p>
+                </div>
+            </div>
+
+            <div class="cta-band">
+                <div>
+                    <h3>เริ่มใช้ Biz-Flow วันนี้</h3>
+                    <p>
+                        ดูแพ็กเกจและทดลองใช้งานได้ที่เว็บไซต์ —
+                        ทีมงานพร้อมช่วยตั้งค่าเริ่มต้นและตอบคำถามการใช้งาน
+                    </p>
+                </div>
+                <div class="cta-aside">
+                    <strong>ติดต่อ / เริ่มต้น</strong>
+                    https://biz-flow.org<br>
+                    เมนูติดต่อเราบนหน้าแรก<br>
+                    คู่มือการใช้งานในระบบ
+                </div>
+            </div>
+
+            <div class="footer-line">
+                <span><strong>Biz-Flow</strong> · โบรชัวร์ลูกค้า · หน้า 3/3</span>
+                <span>ไม่รวมเครื่องมือสำหรับนักพัฒนา / version control</span>
+            </div>
+        </div>
+    </article>
+</div>
+</body>
+</html>

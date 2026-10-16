@@ -49,7 +49,7 @@
             font-size: .85rem;
             backdrop-filter: blur(8px);
         }
-        .toolbar button {
+        .toolbar a, .toolbar button {
             font-family: inherit;
             background: var(--brand-mid);
             color: #fff;
@@ -58,9 +58,11 @@
             padding: .5rem 1.15rem;
             cursor: pointer;
             font-weight: 600;
+            text-decoration: none;
             transition: transform .2s ease, background .2s ease;
         }
-        .toolbar button:hover { background: #0d9488; transform: translateY(-1px); }
+        .toolbar a:hover, .toolbar button:hover { background: #0d9488; transform: translateY(-1px); }
+        .toolbar .links { display: flex; gap: .45rem; flex-wrap: wrap; }
 
         .preview-wrap {
             padding: 4.5rem 1rem 2.5rem;
@@ -777,6 +779,7 @@
 <div class="toolbar">
     <span>Biz-Flow Brochure · A4 แนวตั้ง · 3 หน้า · พิมพ์ / บันทึกเป็น PDF</span>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+        <a href="biz-flow-customer-features-brochure.html" style="color:#fff;text-decoration:none;font-size:.82rem;opacity:.92;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:.4rem .9rem;">โบรชัวร์ลูกค้า</a>
         <a href="biz-flow-function-map.html" style="color:#fff;text-decoration:none;font-size:.82rem;opacity:.92;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:.4rem .9rem;">แผนผังฟังก์ชัน</a>
         <a href="biz-flow-infographic.html" style="color:#fff;text-decoration:none;font-size:.82rem;opacity:.92;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:.4rem .9rem;">อินโฟกราฟิก</a>
         <button type="button" onclick="window.print()">พิมพ์ / บันทึก PDF</button>
