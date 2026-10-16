@@ -5,6 +5,7 @@ from . import cost_views
 from . import analysis_views
 from . import user_management_views
 from . import activity_log_views
+from . import tenant_backup_views
 from . import audit_trail_views
 from . import rd_views
 from . import package_renewal_views
@@ -17,6 +18,7 @@ from . import bank_recon_views
 from . import sales_order_views
 from . import goods_receipt_views
 from . import currency_views
+from . import custom_menu_views
 from . import etax_views
 from . import payment_voucher_views
 from . import receipt_voucher_views
@@ -25,6 +27,7 @@ from . import ai_ocr_views
 from . import dsar_views
 from . import security_views
 from . import legal_views
+from . import storefront_builder
 
 app_name = 'accounting'
 
@@ -56,15 +59,22 @@ urlpatterns = [
     path('', views.dashboard_view, name='dashboard'),
     path('api/charts/', views.dashboard_charts_api, name='dashboard_charts_api'),
     path('company-settings/', views.company_settings_view, name='company_settings'),
+    path('company-settings/custom-menu/', custom_menu_views.custom_menu_view, name='custom_menu'),
     path('currencies/', currency_views.currencies_view, name='currencies'),
     path('company-settings/privacy-rights/', dsar_views.dsar_rights_view, name='dsar_rights'),
     path('ecommerce/settings/', views.ecommerce_settings_view, name='ecommerce_settings'),
+    path('ecommerce/layout-builder/', storefront_builder.ecommerce_layout_builder_view, name='ecommerce_layout_builder'),
     path('ecommerce/inbox/', views.ecommerce_inbox_view, name='ecommerce_inbox'),
     path('ecommerce/orders/', views.online_orders_admin_view, name='online_orders'),
     path('ecommerce/products/', views.ecommerce_products_manage_view, name='ecommerce_products_manage'),
     path('ecommerce/sales-report/', analysis_views.ecommerce_sales_report_view, name='ecommerce_sales_report'),
     path('company-settings/export-sql/', views.company_settings_export_sql_view, name='company_settings_export_sql'),
     path('company-settings/import-sql/', views.company_settings_import_sql_view, name='company_settings_import_sql'),
+    path('backup/', tenant_backup_views.tenant_backup_hub_view, name='tenant_backup'),
+    path('backup/export/', tenant_backup_views.tenant_backup_export_start_view, name='tenant_backup_export'),
+    path('backup/<int:log_id>/status.json', tenant_backup_views.tenant_backup_status_view, name='tenant_backup_status'),
+    path('backup/<int:log_id>/download/', tenant_backup_views.tenant_backup_download_view, name='tenant_backup_download'),
+    path('backup/<int:log_id>/evidence/', tenant_backup_views.tenant_backup_evidence_view, name='tenant_backup_evidence'),
     path('user-management/', user_management_views.user_management_view, name='user_management'),
     path('activity-log/', activity_log_views.activity_log_view, name='activity_log'),
     path('security/incidents/', security_views.security_incidents_view, name='security_incidents'),
@@ -203,6 +213,7 @@ urlpatterns = [
     path('etax/<int:doc_id>/preview/', etax_views.etax_preview_view, name='etax_preview'),
     path('reports/wht/', views.wht_reports_view, name='wht_reports'),
     path('reports/inventory/', views.inventory_reports_view, name='inventory_reports'),
+    path('reports/inventory/export.xlsx', views.export_inventory_reports_excel_view, name='export_inventory_reports_excel'),
     path('business-analysis/', analysis_views.business_analysis_view, name='business_analysis'),
     path('business-analysis/sales/', analysis_views.sales_analysis_view, name='sales_analysis'),
     path('business-analysis/receivables/', analysis_views.ar_aging_view, name='ar_aging'),
@@ -253,6 +264,7 @@ urlpatterns = [
     path('reports/wht/pnd53-rd-prep.txt', views.export_rd_prep_pnd53_txt_view, name='export_rd_prep_pnd53_txt'),
     path('reports/wht/pnd54-rd-prep.txt', views.export_rd_prep_pnd54_txt_view, name='export_rd_prep_pnd54_txt'),
     path('credit-debit-notes/', views.credit_debit_notes_view, name='credit_debit_notes'),
+    path('credit-debit-notes/invoices/search/', views.credit_debit_invoice_search_view, name='credit_debit_invoice_search'),
     path('credit-debit-notes/<int:note_id>/print/', views.credit_debit_note_print_view, name='credit_debit_note_print'),
     path('electricity/', views.electricity_bill_view, name='electricity_bills'),
     path('electricity/<int:bill_id>/report.pdf', views.export_electricity_bill_pdf_view, name='export_electricity_bill_pdf'),

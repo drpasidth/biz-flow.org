@@ -22,6 +22,8 @@ PUBLIC_TENANT_URL_NAMES = frozenset({
     'accounting:online_payment',
     'accounting:set_language',
     'accounting:journal_mobile_attach',  # requires signed ?t= token in the view
+    'accounting:manual_accounting',
+    'accounting:manual_accounting_docx',
 })
 
 # Legacy storefront aliases without url names still need to stay public.

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 import uuid
@@ -1322,6 +1322,92 @@ class EcommerceSetting(models.Model):
         return self.get_google_fonts_url()
 
 
+class StorefrontBlock(models.Model):
+    """Drag-and-drop layout blocks for Software (and future) storefronts."""
+
+    BLOCK_HERO = 'hero'
+    BLOCK_HEADING = 'heading'
+    BLOCK_TEXT = 'text'
+    BLOCK_IMAGE = 'image'
+    BLOCK_FEATURES = 'features'
+    BLOCK_PRODUCTS = 'products'
+    BLOCK_CONTACT = 'contact'
+    BLOCK_CTA = 'cta'
+    BLOCK_SPACER = 'spacer'
+    BLOCK_TYPE_CHOICES = [
+        (BLOCK_HERO, 'Hero / หัวแบนเนอร์'),
+        (BLOCK_HEADING, 'หัวข้อส่วน'),
+        (BLOCK_TEXT, 'ข้อความ'),
+        (BLOCK_IMAGE, 'รูปภาพ'),
+        (BLOCK_FEATURES, 'คุณสมบัติ (การ์ด)'),
+        (BLOCK_PRODUCTS, 'แพ็กเกจสินค้า'),
+        (BLOCK_CONTACT, 'ติดต่อเรา'),
+        (BLOCK_CTA, 'ปุ่มเรียกใช้'),
+        (BLOCK_SPACER, 'ช่องว่าง'),
+    ]
+
+    tenant = models.ForeignKey(
+        'Tenant', on_delete=models.CASCADE, related_name='storefront_blocks',
+    )
+    storefront_style = models.CharField(
+        max_length=30, default='software', db_index=True,
+        help_text='มักเป็น software — แยกบล็อกตามสไตล์หน้าร้าน',
+    )
+    page_key = models.CharField(max_length=40, default='home', db_index=True)
+    block_type = models.CharField(max_length=30, choices=BLOCK_TYPE_CHOICES)
+    sort_order = models.PositiveIntegerField(default=0)
+    is_visible = models.BooleanField(default=True)
+    title = models.CharField(max_length=255, blank=True, default='')
+    title_en = models.CharField(max_length=255, blank=True, default='')
+    subtitle = models.CharField(max_length=500, blank=True, default='')
+    subtitle_en = models.CharField(max_length=500, blank=True, default='')
+    body = models.TextField(blank=True, default='')
+    body_en = models.TextField(blank=True, default='')
+    image = models.ImageField(upload_to='ecommerce/blocks/', null=True, blank=True)
+    image_2 = models.ImageField(upload_to='ecommerce/blocks/', null=True, blank=True, verbose_name='รูปภาพ 2')
+    image_3 = models.ImageField(upload_to='ecommerce/blocks/', null=True, blank=True, verbose_name='รูปภาพ 3')
+    link_url = models.CharField(max_length=500, blank=True, default='')
+    link_label = models.CharField(max_length=120, blank=True, default='')
+    link_label_en = models.CharField(max_length=120, blank=True, default='')
+    settings = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        verbose_name = 'บล็อกเลย์เอาต์หน้าร้าน'
+        verbose_name_plural = 'บล็อกเลย์เอาต์หน้าร้าน'
+        indexes = [
+            models.Index(fields=['tenant', 'storefront_style', 'page_key', 'sort_order']),
+        ]
+
+    def __str__(self):
+        return f'{self.tenant_id}:{self.block_type}#{self.sort_order}'
+
+    def localized(self, field, lang='th'):
+        if lang == 'en':
+            en_val = (getattr(self, f'{field}_en', '') or '').strip()
+            if en_val:
+                return en_val
+        return (getattr(self, field, '') or '').strip()
+
+    def feature_items(self, lang='th'):
+        """Feature cards from settings.items (list of dicts)."""
+        raw = (self.settings or {}).get('items') or []
+        items = []
+        for row in raw:
+            if not isinstance(row, dict):
+                continue
+            title = (row.get('title_en') if lang == 'en' else None) or row.get('title') or ''
+            text = (row.get('text_en') if lang == 'en' else None) or row.get('text') or ''
+            title = (title or '').strip()
+            text = (text or '').strip()
+            if not title and not text:
+                continue
+            items.append({'title': title or 'Feature', 'text': text})
+        return items
+
+
 DEFAULT_PRODUCT_UNITS = [
     'ชิ้น', 'กล่อง', 'ตัว', 'ชุด', 'คู่', 'แพ็ค', 'อัน', 'แผ่น', 'ม้วน',
     'กิโลกรัม', 'กรัม', 'ลิตร', 'มิลลิลิตร', 'เมตร', 'เซนติเมตร',
@@ -1968,11 +2054,13 @@ class TenantActivityLog(models.Model):
     CATEGORY_ACCOUNT = 'account'
     CATEGORY_PACKAGE = 'package'
     CATEGORY_DOCUMENT = 'document'
+    CATEGORY_BACKUP = 'backup'
     CATEGORY_CHOICES = [
         (CATEGORY_USER, 'ผู้ใช้'),
         (CATEGORY_ACCOUNT, 'ผังบัญชี'),
         (CATEGORY_PACKAGE, 'แพ็กเกจ'),
         (CATEGORY_DOCUMENT, 'เอกสาร'),
+        (CATEGORY_BACKUP, 'สำรองข้อมูล'),
     ]
 
     tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='activity_logs')
@@ -2002,6 +2090,143 @@ class TenantActivityLog(models.Model):
 
     def __str__(self):
         return f'{self.tenant.slug} [{self.category}] {self.summary}'
+
+
+class TenantBackupSchedule(models.Model):
+    """Customer-configured automatic Tenant backup pack export."""
+
+    class Frequency(models.TextChoices):
+        DAILY = 'daily', 'รายวัน'
+        WEEKLY = 'weekly', 'รายสัปดาห์'
+        MONTHLY = 'monthly', 'รายเดือน'
+
+    tenant = models.OneToOneField(
+        'Tenant',
+        on_delete=models.CASCADE,
+        related_name='backup_schedule',
+        verbose_name='Tenant',
+    )
+    enabled = models.BooleanField(default=False, verbose_name='เปิด export อัตโนมัติ')
+    frequency = models.CharField(
+        max_length=20,
+        choices=Frequency.choices,
+        default=Frequency.WEEKLY,
+        verbose_name='ความถี่',
+    )
+    weekday = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name='วันในสัปดาห์ (1=จันทร์ … 7=อาทิตย์)',
+        help_text='ใช้เมื่อความถี่ = รายสัปดาห์',
+    )
+    day_of_month = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        verbose_name='วันที่ในเดือน (1–28)',
+        help_text='ใช้เมื่อความถี่ = รายเดือน',
+    )
+    schedule_time = models.TimeField(
+        default=time(2, 0),
+        verbose_name='เวลา (โซนเวลาเซิร์ฟเวอร์)',
+    )
+    keep_copies = models.PositiveSmallIntegerField(
+        default=7,
+        verbose_name='จำนวนไฟล์ที่เก็บไว้สูงสุด',
+        help_text='เมื่อเกินจะลบไฟล์เก่าที่สุดของ Tenant นี้',
+    )
+    include_media = models.BooleanField(
+        default=True,
+        verbose_name='รวมไฟล์แนบ / สื่อ',
+    )
+    last_run_at = models.DateTimeField(null=True, blank=True, verbose_name='รันล่าสุด')
+    next_run_at = models.DateTimeField(null=True, blank=True, verbose_name='รันครั้งถัดไป')
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenant_backup_schedules_updated',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'กำหนดเวลาสำรอง Tenant'
+        verbose_name_plural = 'กำหนดเวลาสำรอง Tenant'
+
+    def __str__(self):
+        state = 'ON' if self.enabled else 'OFF'
+        return f'{self.tenant.slug} backup schedule [{state}]'
+
+
+class TenantBackupLog(models.Model):
+    """Per-tenant backup pack history — auditor evidence + download index."""
+
+    class Trigger(models.TextChoices):
+        MANUAL = 'manual', 'ลูกค้าสำรองเอง'
+        SCHEDULED = 'scheduled', 'ตามกำหนดเวลา'
+        PLATFORM = 'platform', 'ระดับแพลตฟอร์ม'
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'รอคิว'
+        RUNNING = 'running', 'กำลังสำรอง'
+        SUCCESS = 'success', 'สำเร็จ'
+        FAILED = 'failed', 'ไม่สำเร็จ'
+
+    tenant = models.ForeignKey(
+        'Tenant',
+        on_delete=models.CASCADE,
+        related_name='backup_logs',
+        verbose_name='Tenant',
+    )
+    trigger = models.CharField(max_length=20, choices=Trigger.choices, default=Trigger.MANUAL)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.QUEUED,
+        db_index=True,
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenant_backup_requests',
+    )
+    requested_by_username = models.CharField(max_length=150, blank=True, default='')
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    filename = models.CharField(max_length=255, blank=True, default='')
+    relative_path = models.CharField(
+        max_length=500,
+        blank=True,
+        default='',
+        help_text='พาธสัมพัทธ์ภายใต้ MEDIA_ROOT',
+    )
+    size_bytes = models.BigIntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True, default='')
+    include_media = models.BooleanField(default=True)
+    scope_summary = models.TextField(
+        blank=True,
+        default='',
+        help_text='สรุปขอบเขตสำหรับผู้ตรวจประเมิน',
+    )
+    manifest = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True, default='')
+    download_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'Backup log (Tenant)'
+        verbose_name_plural = 'Backup log (Tenant)'
+        indexes = [
+            models.Index(fields=['tenant', '-created_at']),
+            models.Index(fields=['tenant', 'status', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f'{self.tenant.slug} [{self.status}] {self.filename or self.pk}'
 
 
 class TaxAuditTrail(models.Model):
@@ -2612,6 +2837,17 @@ class CompanySetting(models.Model):
         ('mdy_slash', 'mm/dd/yyyy'),
         ('ymd_dash', 'yyyy-mm-dd'),
     ]
+    sidebar_menu_customized = models.BooleanField(
+        default=False,
+        verbose_name='ใช้ Custom Menu',
+        help_text='เมื่อเปิด จะซ่อนรายการเมนูที่ไม่ได้เลือกในแถบด้านซ้าย',
+    )
+    sidebar_hidden_nav_keys = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='รายการเมนูที่ซ่อน',
+        help_text='รายการ nav key ที่ไม่แสดงใน sidebar',
+    )
     date_display_format = models.CharField(
         max_length=20,
         choices=DATE_DISPLAY_FORMAT_CHOICES,

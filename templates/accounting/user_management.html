@@ -267,19 +267,7 @@
 
                         <div class="edit-perm-matrix {% if row.is_admin %}d-none{% endif %}">
 
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-
-                                <div class="fw-semibold">{% ui "perm.crud_title" %}</div>
-
-                                <div class="btn-group btn-group-sm">
-
-                                    <button type="button" class="btn btn-outline-secondary" onclick="permSelectAll(this, true)">{% ui "perm.select_all" %}</button>
-
-                                    <button type="button" class="btn btn-outline-secondary" onclick="permSelectAll(this, false)">{% ui "perm.clear_all" %}</button>
-
-                                </div>
-
-                            </div>
+                            <div class="fw-semibold mb-2">{% ui "perm.crud_title" %}</div>
 
                             {% include 'accounting/_permission_matrix.html' with prefix='edit' permissions=row.permissions %}
 
@@ -419,14 +407,17 @@
 
 })();
 
-function permSelectAll(btn, checked) {
+function permMatrixScope(btn) {
+    return btn.closest('.permission-matrix')
+        || (btn.closest('.edit-perm-matrix, #createPermMatrix, form, .panel') || document).querySelector('.permission-matrix');
+}
 
-    const table = btn.closest('form, .panel').querySelector('table');
-
-    if (!table) return;
-
-    table.querySelectorAll('input[type=checkbox]').forEach(function (cb) { cb.checked = checked; });
-
+function permSetAction(btn, action, checked) {
+    const scope = permMatrixScope(btn);
+    if (!scope) return;
+    scope.querySelectorAll('input[type=checkbox][name$="_' + action + '"]').forEach(function (cb) {
+        cb.checked = checked;
+    });
 }
 
 </script>

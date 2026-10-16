@@ -74,6 +74,9 @@
         </div>
     </div>
     <div class="d-flex gap-2">
+        {% if edit_style == 'software' %}
+        <a href="{% tenant_url 'accounting:ecommerce_layout_builder' %}" class="btn btn-success">ออกแบบเลย์เอาต์ (ลากวาง)</a>
+        {% endif %}
         <a href="{% tenant_url 'accounting:ecommerce_products_manage' %}" class="btn btn-outline-secondary">จัดการสินค้า</a>
         <a href="{% tenant_url 'accounting:online_products' %}" class="btn btn-primary" target="_blank" rel="noopener">เปิด E-Shop</a>
     </div>
@@ -164,6 +167,16 @@
             {% endif %}
         </div>
     </div>
+
+    {% if edit_style == 'software' %}
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <strong>Software Sales ใช้ตัวสร้างเลย์เอาต์แบบลากวาง</strong>
+            <div class="small mb-0">จัดเรียง Hero, ข้อความ, รูปภาพ, คุณสมบัติ, แพ็กเกจ, ติดต่อ ฯลฯ บนแคนวาส — ฟอร์มด้านล่างยังใช้ตั้งแบรนด์ / VAT / PromptPay</div>
+        </div>
+        <a href="{% tenant_url 'accounting:ecommerce_layout_builder' %}" class="btn btn-success">เปิดตัวสร้างเลย์เอาต์</a>
+    </div>
+    {% endif %}
 
 <div class="card panel p-4 mb-3" id="eshop-contact-messages">
     <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">

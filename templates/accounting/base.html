@@ -750,11 +750,13 @@
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.settings" %}</div>
-                        {% if is_tenant_admin_member %}<a href="{% tenant_url 'accounting:user_management' %}" class="nav-link {% if section == 'user_management' %}active{% endif %}">{% ui_nav_item "nav.user_management" %}</a>{% endif %}
-                        {% if is_tenant_admin_member %}<a href="{% tenant_url 'accounting:activity_log' %}" class="nav-link {% if section == 'activity_log' %}active{% endif %}">{% ui_nav_item "nav.activity_log" %}</a>{% endif %}
-                        {% if request.user.is_superuser %}<a href="{% tenant_url 'accounting:security_incidents' %}" class="nav-link {% if section == 'security_incidents' %}active{% endif %}">Security / PDPA</a>{% endif %}
-                        {% if is_tenant_admin_member or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
+                        {% if nav_can.user_management %}<a href="{% tenant_url 'accounting:user_management' %}" class="nav-link {% if section == 'user_management' %}active{% endif %}">{% ui_nav_item "nav.user_management" %}</a>{% endif %}
+                        {% if nav_can.activity_log %}<a href="{% tenant_url 'accounting:activity_log' %}" class="nav-link {% if section == 'activity_log' %}active{% endif %}">{% ui_nav_item "nav.activity_log" %}</a>{% endif %}
+                        {% if nav_can.tenant_backup %}<a href="{% tenant_url 'accounting:tenant_backup' %}" class="nav-link {% if section == 'tenant_backup' %}active{% endif %}">{% ui_nav_item "nav.tenant_backup" %}</a>{% endif %}
+                        {% if nav_can.security_incidents %}<a href="{% tenant_url 'accounting:security_incidents' %}" class="nav-link {% if section == 'security_incidents' %}active{% endif %}">Security / PDPA</a>{% endif %}
+                        {% if nav_can.audit_trail %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
                         {% if nav_can.company_settings %}<a href="{% tenant_url 'accounting:company_settings' %}" class="nav-link {% if section == 'company_settings' %}active{% endif %}">{% ui_nav_item "nav.company_settings" %}</a>{% endif %}
+                        {% if nav_can.custom_menu %}<a href="{% tenant_url 'accounting:custom_menu' %}" class="nav-link {% if section == 'custom_menu' %}active{% endif %}">{% ui_nav_item "nav.custom_menu" %}</a>{% endif %}
                         {% if nav_can.accounts %}<a href="{% tenant_url 'accounting:accounts' %}" class="nav-link {% if section == 'accounts' %}active{% endif %}">{% ui_nav_item "nav.accounts" %}</a>{% endif %}
                         {% if nav_can.currencies %}<a href="{% tenant_url 'accounting:currencies' %}" class="nav-link {% if section == 'currencies' %}active{% endif %}">{% ui_nav_item "nav.currencies" %}</a>{% endif %}
                         {% if nav_can.fixed_assets %}<a href="{% tenant_url 'accounting:fixed_assets' %}" class="nav-link {% if section == 'fixed_assets' %}active{% endif %}">{% ui_nav_item "nav.fixed_assets" %}</a>{% endif %}
@@ -804,13 +806,13 @@
                         {% if nav_can.sales_orders %}<a href="{% tenant_url 'accounting:sales_orders' %}" class="nav-link {% if section == 'sales_orders' %}active{% endif %}">{% ui_nav_item "nav.sales_orders" %}</a>{% endif %}
                         {% if nav_can.delivery_notes %}<a href="{% tenant_url 'accounting:delivery_notes' %}" class="nav-link {% if section == 'delivery_notes' %}active{% endif %}">{% ui_nav_item "nav.delivery_notes" %}</a>{% endif %}
                         {% if nav_can.sales_history %}<a href="{% tenant_url 'accounting:sales_history' %}" class="nav-link {% if section == 'sales_history' %}active{% endif %}">{% ui_nav_item "nav.sales_history" %}</a>{% endif %}
-                        {% if nav_can.ecommerce_settings %}<a href="{% tenant_url 'accounting:online_orders' %}" class="nav-link {% if section == 'online_orders' %}active{% endif %}">🛒 ออเดอร์ออนไลน์{% if ecommerce_orders_pending %} <span class="badge rounded-pill text-bg-warning text-dark">{{ ecommerce_orders_pending }}</span>{% endif %}</a>{% endif %}
+                        {% if nav_can.online_orders_sales %}<a href="{% tenant_url 'accounting:online_orders' %}" class="nav-link {% if section == 'online_orders' %}active{% endif %}">🛒 ออเดอร์ออนไลน์{% if ecommerce_orders_pending %} <span class="badge rounded-pill text-bg-warning text-dark">{{ ecommerce_orders_pending }}</span>{% endif %}</a>{% endif %}
                         {% if nav_can.credit_debit_notes %}<a href="{% tenant_url 'accounting:credit_debit_notes' %}" class="nav-link {% if section == 'credit_debit_notes' %}active{% endif %}">{% ui_nav_item "nav.credit_debit_notes" %}</a>{% endif %}
-                        {% if nav_can.tax_reports %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui_nav_item "nav.tax_reports_sales" %}</a>{% endif %}
+                        {% if nav_can.tax_reports_sales %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui_nav_item "nav.tax_reports_sales" %}</a>{% endif %}
                     </div>
                 </div>
 
-                {% if nav_can.ecommerce_settings %}
+                {% if nav_can.ecommerce_settings or nav_can.online_orders or nav_can.ecommerce_inbox or nav_can.ecommerce_products_manage or nav_can.ecommerce_sales_report or nav_can.online_products_home %}
                 <div class="nav-group" data-nav-group="ecommerce">
                     <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.ecommerce" %}" aria-label="{% ui "nav.group.ecommerce" %}">
                         <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-shop-window"></i></span>
@@ -818,18 +820,18 @@
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.ecommerce" %}</div>
-                        <a href="{% tenant_url 'accounting:online_orders' %}" class="nav-link {% if section == 'online_orders' %}active{% endif %}">
+                        {% if nav_can.online_orders %}<a href="{% tenant_url 'accounting:online_orders' %}" class="nav-link {% if section == 'online_orders' %}active{% endif %}">
                             🛒 ออเดอร์ออนไลน์
                             {% if ecommerce_orders_pending %}<span class="badge rounded-pill text-bg-warning text-dark ms-1">{{ ecommerce_orders_pending }}</span>{% endif %}
-                        </a>
-                        <a href="{% tenant_url 'accounting:ecommerce_settings' %}" class="nav-link {% if section == 'ecommerce_settings' %}active{% endif %}">⚙️ ตั้งค่า Ecommerce</a>
-                        <a href="{% tenant_url 'accounting:ecommerce_inbox' %}" class="nav-link {% if section == 'ecommerce_inbox' %}active{% endif %}">
+                        </a>{% endif %}
+                        {% if nav_can.ecommerce_settings %}<a href="{% tenant_url 'accounting:ecommerce_settings' %}" class="nav-link {% if section == 'ecommerce_settings' %}active{% endif %}">⚙️ ตั้งค่า Ecommerce</a>{% endif %}
+                        {% if nav_can.ecommerce_inbox %}<a href="{% tenant_url 'accounting:ecommerce_inbox' %}" class="nav-link {% if section == 'ecommerce_inbox' %}active{% endif %}">
                             📬 Inbox E-Shop
                             {% if ecommerce_inbox_unread %}<span class="badge rounded-pill text-bg-danger ms-1">{{ ecommerce_inbox_unread }}</span>{% endif %}
-                        </a>
-                        <a href="{% tenant_url 'accounting:ecommerce_products_manage' %}" class="nav-link {% if section == 'ecommerce_products_manage' %}active{% endif %}">📦 จัดการสินค้า Ecommerce</a>
-                        <a href="{% tenant_url 'accounting:ecommerce_sales_report' %}" class="nav-link {% if section == 'ecommerce_sales_report' %}active{% endif %}">📊 รายงานขาย Ecommerce</a>
-                        <a href="{% tenant_url 'accounting:online_products' %}" class="nav-link {% if section == 'online_products' %}active{% endif %}" target="_blank" rel="noopener">🏠 Ecommerce Home</a>
+                        </a>{% endif %}
+                        {% if nav_can.ecommerce_products_manage %}<a href="{% tenant_url 'accounting:ecommerce_products_manage' %}" class="nav-link {% if section == 'ecommerce_products_manage' %}active{% endif %}">📦 จัดการสินค้า Ecommerce</a>{% endif %}
+                        {% if nav_can.ecommerce_sales_report %}<a href="{% tenant_url 'accounting:ecommerce_sales_report' %}" class="nav-link {% if section == 'ecommerce_sales_report' %}active{% endif %}">📊 รายงานขาย Ecommerce</a>{% endif %}
+                        {% if nav_can.online_products_home %}<a href="{% tenant_url 'accounting:online_products' %}" class="nav-link {% if section == 'online_products' %}active{% endif %}" target="_blank" rel="noopener">🏠 Ecommerce Home</a>{% endif %}
                     </div>
                 </div>
                 {% endif %}
@@ -843,10 +845,10 @@
                         <div class="nav-flyout-title">{% ui "nav.group.purchases" %}</div>
                         {% if nav_can.purchase_orders %}<a href="{% tenant_url 'accounting:purchase_orders' %}" class="nav-link {% if section == 'purchase_orders' %}active{% endif %}">{% ui_nav_item "nav.purchase_orders" %}</a>{% endif %}
                         {% if nav_can.goods_receipts %}<a href="{% tenant_url 'accounting:goods_receipts' %}" class="nav-link {% if section == 'goods_receipts' %}active{% endif %}">{% ui_nav_item "nav.goods_receipts" %}</a>{% endif %}
-                        {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui_nav_item "nav.purchase_history" %}</a>{% endif %}
+                        {% if nav_can.purchase_history %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui_nav_item "nav.purchase_history" %}</a>{% endif %}
                         {% if nav_can.purchases %}<a href="{% tenant_url 'accounting:purchases' %}" class="nav-link {% if section == 'purchases' %}active{% endif %}">{% ui_nav_item "nav.purchases" %}</a>{% endif %}
                         {% if nav_can.electricity_bills %}<a href="{% tenant_url 'accounting:electricity_bills' %}" class="nav-link {% if section == 'electricity_bills' %}active{% endif %}">{% ui_nav_item "nav.electricity_bills" %}</a>{% endif %}
-                        {% if nav_can.tax_reports %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui_nav_item "nav.tax_reports_purchase" %}</a>{% endif %}
+                        {% if nav_can.tax_reports_purchase %}<a href="{% tenant_url 'accounting:tax_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'tax_reports' %}active{% endif %}">{% ui_nav_item "nav.tax_reports_purchase" %}</a>{% endif %}
                     </div>
                 </div>
 
@@ -883,7 +885,7 @@
                         {% if nav_can.payroll %}<a href="{% tenant_url 'accounting:payroll' %}" class="nav-link {% if section == 'payroll' %}active{% endif %}">{% ui_nav_item "nav.payroll" %}</a>{% endif %}
                         {% if nav_can.wht_reports %}<a href="{% tenant_url 'accounting:wht_reports' %}?tax_month={{ current_tax_month }}" class="nav-link {% if section == 'wht_reports' %}active{% endif %}">{% ui_nav_item "nav.wht_reports" %}</a>{% endif %}
                         {% if nav_can.etax_documents %}<a href="{% tenant_url 'accounting:etax_documents' %}" class="nav-link {% if section == 'etax_documents' %}active{% endif %}">{% ui_nav_item "nav.etax_documents" %}</a>{% endif %}
-                        {% if is_tenant_admin_member or nav_can.audit_trail or nav_can.tax_reports %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
+                        {% if nav_can.audit_trail %}<a href="{% tenant_url 'accounting:audit_trail' %}" class="nav-link {% if section == 'audit_trail' %}active{% endif %}">{% ui_nav_item "nav.audit_trail" %}</a>{% endif %}
                     </div>
                 </div>
 
@@ -900,16 +902,16 @@
                         {% if nav_can.ap_aging %}<a href="{% tenant_url 'accounting:ap_aging' %}" class="nav-link {% if analysis_subsection == 'ap_aging' %}active{% endif %}">{% ui_nav_item "nav.ap_aging" %}</a>{% endif %}
                         {% if nav_can.budget_analysis %}<a href="{% tenant_url 'accounting:budget_analysis' %}" class="nav-link {% if analysis_subsection == 'budget_analysis' %}active{% endif %}">{% ui_nav_item "nav.budget_analysis" %}</a>{% endif %}
                         {% if nav_can.reports %}<a href="{% tenant_url 'accounting:reports' %}" class="nav-link {% if section == 'reports' %}active{% endif %}">{% ui_nav_item "nav.reports" %}</a>{% endif %}
-                        <a href="{% tenant_url 'accounting:system_flowchart' %}" class="nav-link {% if section == 'system_flowchart' %}active{% endif %}">ผังการทำงานระบบ (สรรพากร)</a>
+                        {% if nav_can.system_flowchart %}<a href="{% tenant_url 'accounting:system_flowchart' %}" class="nav-link {% if section == 'system_flowchart' %}active{% endif %}">ผังการทำงานระบบ (สรรพากร)</a>{% endif %}
                         {% if nav_can.auditor_pack %}<a href="{% tenant_url 'accounting:auditor_pack' %}" class="nav-link {% if section == 'auditor_pack' %}active{% endif %}">{% ui_nav_item "nav.auditor_pack" %}</a>{% endif %}
                         {% if nav_can.dbd_xbrl %}<a href="{% tenant_url 'accounting:dbd_xbrl' %}" class="nav-link {% if section == 'dbd_xbrl' %}active{% endif %}">{% ui_nav_item "nav.dbd_xbrl" %}</a>{% endif %}
                         {% if nav_can.job_cost_report %}<a href="{% tenant_url 'accounting:job_cost_report' %}" class="nav-link {% if section == 'job_cost_report' %}active{% endif %}">{% ui_nav_item "nav.job_cost_report" %}</a>{% endif %}
-                        <a href="{% tenant_url 'accounting:manual_accounting' %}" class="nav-link" target="_blank" rel="noopener">{% ui_nav_item "nav.manual" %}</a>
-                        <a href="{% tenant_url 'accounting:manual_accounting_docx' %}" class="nav-link">{% ui_nav_item "nav.manual_word" %}</a>
+                        {% if nav_can.manual %}<a href="{% tenant_url 'accounting:manual_accounting' %}" class="nav-link" target="_blank" rel="noopener">{% ui_nav_item "nav.manual" %}</a>{% endif %}
+                        {% if nav_can.manual_word %}<a href="{% tenant_url 'accounting:manual_accounting_docx' %}" class="nav-link">{% ui_nav_item "nav.manual_word" %}</a>{% endif %}
                     </div>
                 </div>
 
-                {% if request.user.is_superuser %}
+                {% if nav_can.document_download or nav_can.document_upload or nav_can.app_version %}
                 <div class="nav-group" data-nav-group="documents">
                     <button type="button" class="nav-group-toggle" aria-expanded="false" title="{% ui "nav.group.documents" %}" aria-label="{% ui "nav.group.documents" %}">
                         <span class="nav-group-icon" aria-hidden="true"><i class="bi bi-folder2-open"></i></span>
@@ -917,9 +919,9 @@
                     </button>
                     <div class="nav-group-items">
                         <div class="nav-flyout-title">{% ui "nav.group.documents" %}</div>
-                        <a href="{% tenant_url 'accounting:document_download' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui_nav_item "nav.doc_download" %}</a>
-                        <a href="{% tenant_url 'accounting:document_upload' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui_nav_item "nav.doc_upload" %}</a>
-                        <a href="{% tenant_url 'accounting:app_version' %}" class="nav-link {% if section == 'app_version' %}active{% endif %}">{% ui_nav_item "nav.app_version" %}</a>
+                        {% if nav_can.document_download %}<a href="{% tenant_url 'accounting:document_download' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui_nav_item "nav.doc_download" %}</a>{% endif %}
+                        {% if nav_can.document_upload %}<a href="{% tenant_url 'accounting:document_upload' %}" class="nav-link {% if section == 'documents' %}active{% endif %}">{% ui_nav_item "nav.doc_upload" %}</a>{% endif %}
+                        {% if nav_can.app_version %}<a href="{% tenant_url 'accounting:app_version' %}" class="nav-link {% if section == 'app_version' %}active{% endif %}">{% ui_nav_item "nav.app_version" %}</a>{% endif %}
                     </div>
                 </div>
                 {% endif %}

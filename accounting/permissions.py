@@ -78,8 +78,14 @@ URL_FEATURE_MAP = {
     'accounting:dashboard': 'dashboard',
     'accounting:dashboard_charts_api': 'dashboard',
     'accounting:company_settings': 'company_settings',
+    'accounting:custom_menu': 'company_settings',
     'accounting:company_settings_export_sql': 'company_settings',
     'accounting:company_settings_import_sql': 'company_settings',
+    'accounting:tenant_backup': 'company_settings',
+    'accounting:tenant_backup_export': 'company_settings',
+    'accounting:tenant_backup_status': 'company_settings',
+    'accounting:tenant_backup_download': 'company_settings',
+    'accounting:tenant_backup_evidence': 'company_settings',
     'accounting:dsar_rights': 'company_settings',
     'accounting:fiscal_years': 'fiscal_years',
     'accounting:clear_transactions': 'fiscal_years',
@@ -111,6 +117,7 @@ URL_FEATURE_MAP = {
     'accounting:inventory_reports': 'inventory_reports',
     'accounting:sales': 'sales',
     'accounting:ecommerce_settings': 'ecommerce',
+    'accounting:ecommerce_layout_builder': 'ecommerce',
     'accounting:ecommerce_inbox': 'ecommerce',
     'accounting:online_orders': 'ecommerce',
     'accounting:ecommerce_products_manage': 'ecommerce',
@@ -263,6 +270,11 @@ EXEMPT_URL_NAMES = {
     'accounting:manual_pdpa_html_download_tenant',
     'accounting:user_management',
     'accounting:activity_log',
+    'accounting:tenant_backup',
+    'accounting:tenant_backup_export',
+    'accounting:tenant_backup_status',
+    'accounting:tenant_backup_download',
+    'accounting:tenant_backup_evidence',
     'accounting:set_language',
     'accounting:document_download',
     'accounting:document_file_download',
@@ -292,6 +304,7 @@ EXEMPT_URL_NAMES = {
 NAV_FEATURE_MAP = {
     'dashboard': 'dashboard',
     'company_settings': 'company_settings',
+    'custom_menu': 'company_settings',
     'fiscal_years': 'fiscal_years',
     'accounts': 'accounts',
     'currencies': 'currencies',
@@ -306,6 +319,7 @@ NAV_FEATURE_MAP = {
     'inventory_reports': 'inventory_reports',
     'sales': 'sales',
     'ecommerce_settings': 'ecommerce',
+    'ecommerce_layout_builder': 'ecommerce',
     'ecommerce_inbox': 'ecommerce',
     'online_orders': 'ecommerce',
     'ecommerce_sales_report': 'ecommerce',
@@ -521,6 +535,12 @@ def resolve_request_action(request, url_name=''):
         return 'view'
     action = (request.POST.get('action') or '').strip().lower()
     url_name = (url_name or '').lower()
+    if url_name == 'ai_ocr_journal':
+        if request.POST.get('delete_saved') == '1':
+            return 'delete'
+        return 'create'
+    if url_name == 'ai_ocr_journal_api':
+        return 'create'
     if 'delete' in action or 'delete' in url_name:
         return 'delete'
     if action.startswith('edit_') or action.startswith('update_') or 'edit' in url_name:

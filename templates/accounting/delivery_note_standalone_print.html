@@ -1,43 +1,285 @@
+{% load accounting_extras %}
 <!DOCTYPE html>
 <html lang="th">
 <head>
     <meta charset="utf-8">
-    <title>ใบส่งของ {{ dn.dn_no }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ dn.dn_no }} — {{ doc_title_th }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        body { font-family: "Sarabun", "TH Sarabun New", sans-serif; font-size: 14px; margin: 24px; }
-        h1 { font-size: 22px; margin: 0 0 8px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-        th, td { border: 1px solid #333; padding: 6px 8px; }
-        th { background: #f3f3f3; }
-        .meta { margin-top: 8px; }
-        @media print { .no-print { display: none; } }
+        body { font-family: Arial, sans-serif; background: white; color: #111827; }
+        @page { size: A4; margin: 12mm; }
+        html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .container { max-width: 1100px; }
+        .document { max-width: 980px; margin: 0 auto; }
+        .doc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 48px; }
+        .doc-header-left { flex: 0 0 48%; max-width: 48%; }
+        .doc-header-right { flex: 0 0 48%; max-width: 48%; }
+        .title-primary { color: {{ accent_color }}; }
+        .text-primary-soft { color: {{ accent_color }}; }
+        .small-label { font-size: 12px; color: {{ accent_color }}; }
+        .small-value { font-size: 13px; font-weight: 600; }
+        .doc-table thead th { background: {{ accent_color }}; color: #fff; font-size: 12px; }
+        .doc-table td, .doc-table th { padding: 10px 8px; }
+        .signature-row {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            width: 100%;
+            gap: 2.5rem;
+            margin-top: 3rem;
+            padding-top: 2rem;
+            align-items: flex-start;
+            box-sizing: border-box;
+        }
+        .signature-block {
+            flex: 1 1 0;
+            width: 50%;
+            max-width: 50%;
+            text-align: center;
+            box-sizing: border-box;
+            min-width: 0;
+        }
+        .sig-party-name {
+            min-height: 2.6em;
+            margin-bottom: 0.35rem;
+            line-height: 1.35;
+            text-align: center;
+        }
+        .signature-spacer {
+            min-height: 78px;
+            margin-bottom: 0.85rem;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .doc-sign-images {
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            gap: 14px;
+            width: 100%;
+        }
+        .doc-signature-img {
+            width: 150px;
+            height: 56px;
+            object-fit: contain;
+            object-position: center bottom;
+            display: block;
+            flex-shrink: 0;
+        }
+        .doc-stamp-img {
+            width: 70px;
+            height: 70px;
+            object-fit: contain;
+            object-position: center center;
+            display: block;
+            flex-shrink: 0;
+        }
+        .signature-lines {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 1.75rem;
+            width: 100%;
+        }
+        .signature-line {
+            border-top: 1px solid #cbd5e1;
+            padding-top: 10px;
+            text-align: center;
+            width: 160px;
+            flex: 0 0 160px;
+            box-sizing: border-box;
+        }
+        .section-divider { border-top: 1px solid #dbe3ea; margin: 14px 0; }
+        @media print {
+            .no-print { display: none !important; }
+            body { margin: 0 !important; }
+            .container { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+            .document { max-width: 100% !important; width: 100% !important; margin: 0 !important; }
+            .doc-table thead th { background: {{ accent_color }} !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .section-divider, .signature-line { border-color: #cbd5e1 !important; }
+            .signature-row {
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+            }
+            .signature-block {
+                flex: 1 1 0 !important;
+                width: 50% !important;
+                max-width: 50% !important;
+            }
+            @page { margin: 10mm; }
+        }
     </style>
+    {% include 'accounting/_print_lang_assets.html' %}
 </head>
-<body>
-    <button class="no-print" onclick="window.print()">พิมพ์</button>
-    <h1>ใบส่งของ / Delivery Note</h1>
-    <div class="meta">
-        <div><strong>เลขที่:</strong> {{ dn.dn_no }}</div>
-        <div><strong>วันที่:</strong> {{ dn.dndate|date:"d/m/Y" }}</div>
-        <div><strong>ลูกค้า:</strong> {{ dn.customer.name }}</div>
-        {% if company %}<div><strong>ผู้ขาย:</strong> {{ company.company_name }}</div>{% endif %}
-        {% if dn.sales_order %}<div><strong>อ้างอิง SO:</strong> {{ dn.sales_order.so_no }}</div>{% endif %}
+<body data-print-lang="th">
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-2">
+        <a href="{{ back_url|default:'javascript:history.back()' }}" class="btn btn-outline-secondary">← ย้อนกลับ</a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% include 'accounting/_print_lang_toolbar.html' %}
+            {% include 'accounting/_print_sign_stamp_toolbar.html' %}
+            <button onclick="window.print()" class="btn btn-success">🖨️ พิมพ์เอกสาร</button>
+            <button onclick="window.print()" class="btn btn-primary">⬇️ Download PDF</button>
+        </div>
     </div>
-    <table>
-        <thead>
-            <tr><th>#</th><th>รายละเอียด</th><th>จำนวน</th><th>หน่วย</th></tr>
-        </thead>
-        <tbody>
-        {% for item in items %}
-            <tr>
-                <td>{{ forloop.counter }}</td>
-                <td>{{ item.description }}</td>
-                <td style="text-align:right">{{ item.qty }}</td>
-                <td>{{ item.unit }}</td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    {% if dn.note %}<p>หมายเหตุ: {{ dn.note }}</p>{% endif %}
+
+    <div class="document card border-0 shadow-sm">
+        <div class="card-body p-4 p-lg-5">
+            <div class="doc-header mb-3">
+                <div class="doc-header-left">
+                    {% include "accounting/_doc_logo.html" %}
+                    <div class="fw-bold fs-5">
+                        <span class="lang-th">{{ company_settings.company_name|default:company_print.name_th|default:'บริษัท ของท่าน จำกัด' }}</span>
+                        <span class="lang-en">{{ company_print.name_en|default:company_settings.company_name|default:'Your Company' }}</span>
+                    </div>
+                    <div class="small mt-2" style="white-space: pre-line;">
+                        <span class="lang-th">{{ company_settings.address|default:company_print.address_th|default:'ที่อยู่บริษัท' }}</span>
+                        <span class="lang-en">{{ company_print.address_en|default:company_settings.address|default:'Company address' }}</span>
+                    </div>
+                    <div class="small">
+                        <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span><span class="lang-both-only">เลขประจำตัวผู้เสียภาษี / Tax ID</span>
+                        {{ company_settings.tax_id|default:'-' }}
+                    </div>
+                    <div class="small">
+                        <span class="lang-th">โทรศัพท์</span><span class="lang-en">Phone</span><span class="lang-both-only">โทรศัพท์ / Phone</span>
+                        {{ company_settings.phone|default:'-' }}
+                    </div>
+                    <div class="section-divider"></div>
+                    <div class="small-label fw-semibold mt-2">
+                        <span class="lang-th">ลูกค้า</span><span class="lang-en">Customer</span><span class="lang-both-only">ลูกค้า / Customer</span>
+                    </div>
+                    <div class="fw-bold">{{ dn.customer.name }}</div>
+                    <div class="small" style="white-space: pre-line;">{{ dn.customer.address|default:'-' }}</div>
+                    <div class="small">
+                        <span class="lang-th">เลขประจำตัวผู้เสียภาษี</span><span class="lang-en">Tax ID</span><span class="lang-both-only">เลขประจำตัวผู้เสียภาษี / Tax ID</span>
+                        {{ dn.customer.tax_id|default:'-' }}
+                    </div>
+                </div>
+                <div class="doc-header-right">
+                    <div class="text-lg-end">
+                        <div class="h2 mb-1 title-primary fw-bold">
+                            <span class="lang-th">{{ doc_title_th }}</span>
+                            <span class="lang-en">{{ doc_title_en }}</span>
+                            <span class="lang-both-only">{{ doc_title_th }}</span>
+                        </div>
+                        <div class="text-muted small">
+                            <span class="lang-th">{{ doc_title_en }}</span>
+                            <span class="lang-en">{{ doc_title_th }}</span>
+                            <span class="lang-both-only">{{ doc_title_en }}</span>
+                        </div>
+                        <div class="text-primary-soft fw-semibold mt-1">
+                            <span class="lang-th">ต้นฉบับ</span>
+                            <span class="lang-en">Original</span>
+                            <span class="lang-both-only">ต้นฉบับ / Original</span>
+                        </div>
+                    </div>
+                    <div class="section-divider"></div>
+                    <div class="row g-2 small">
+                        <div class="col-5 small-label">
+                            <span class="lang-th">เลขที่เอกสาร</span><span class="lang-en">Document No.</span><span class="lang-both-only">เลขที่เอกสาร / Document No.</span>
+                        </div>
+                        <div class="col-7 small-value">{{ dn.dn_no }}</div>
+                        <div class="col-5 small-label">
+                            <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
+                        </div>
+                        <div class="col-7 small-value">{{ dn.dndate|date:'d/m/Y' }}</div>
+                        <div class="col-5 small-label">
+                            <span class="lang-th">อ้างอิง SO</span><span class="lang-en">Sales Order</span><span class="lang-both-only">อ้างอิง SO / Sales Order</span>
+                        </div>
+                        <div class="col-7 small-value">{% if dn.sales_order %}{{ dn.sales_order.so_no }}{% else %}—{% endif %}</div>
+                        <div class="col-5 small-label">
+                            <span class="lang-th">ชื่อโครงการ</span><span class="lang-en">Project</span><span class="lang-both-only">ชื่อโครงการ / Project</span>
+                        </div>
+                        <div class="col-7 small-value">{{ dn.project_name|default:'—' }}</div>
+                        <div class="col-5 small-label">
+                            <span class="lang-th">หมายเลขอ้างอิง</span><span class="lang-en">Reference</span><span class="lang-both-only">หมายเลขอ้างอิง / Reference</span>
+                        </div>
+                        <div class="col-7 small-value">{{ dn.reference_doc|default:'—' }}</div>
+                        <div class="col-5 small-label">
+                            <span class="lang-th">คลังสินค้า</span><span class="lang-en">Warehouse</span><span class="lang-both-only">คลังสินค้า / Warehouse</span>
+                        </div>
+                        <div class="col-7 small-value">{% if dn.warehouse %}{{ dn.warehouse.name }}{% else %}—{% endif %}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table doc-table mb-4">
+                    <thead>
+                        <tr>
+                            <th style="width:50px;">#</th>
+                            <th>
+                                <span class="lang-th">รายละเอียด</span><span class="lang-en">Description</span><span class="lang-both-only">รายละเอียด / Description</span>
+                            </th>
+                            <th class="text-end" style="width:90px;">
+                                <span class="lang-th">จำนวน</span><span class="lang-en">Qty</span><span class="lang-both-only">จำนวน / Qty</span>
+                            </th>
+                            <th style="width:80px;">
+                                <span class="lang-th">หน่วย</span><span class="lang-en">Unit</span><span class="lang-both-only">หน่วย / Unit</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td>{{ item.line_no|default:forloop.counter }}</td>
+                            <td>{{ item.description }}</td>
+                            <td class="text-end">{{ item.qty|floatformat:2 }}</td>
+                            <td>{{ item.unit }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted">—</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if dn.note %}
+            <div class="mb-4 small text-muted">
+                <span class="lang-th">หมายเหตุ:</span><span class="lang-en">Note:</span><span class="lang-both-only">หมายเหตุ / Note:</span>
+                {{ dn.note }}
+            </div>
+            {% endif %}
+
+            <div class="signature-row">
+                <div class="signature-block">
+                    <div class="sig-party-name">{{ dn.customer.name }}</div>
+                    <div class="signature-spacer"></div>
+                    <div class="signature-lines">
+                        <div class="signature-line">
+                            <span class="lang-th">ผู้รับสินค้า</span><span class="lang-en">Received By</span><span class="lang-both-only">ผู้รับสินค้า / Received By</span>
+                        </div>
+                        <div class="signature-line">
+                            <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="signature-block">
+                    <div class="sig-party-name">
+                        <span class="lang-th">{{ company_settings.company_name|default:company_print.name_th }}</span>
+                        <span class="lang-en">{{ company_print.name_en|default:company_settings.company_name }}</span>
+                    </div>
+                    <div class="signature-spacer">
+                        {% include 'accounting/_print_doc_sign_images.html' %}
+                    </div>
+                    <div class="signature-lines">
+                        <div class="signature-line">
+                            <span class="lang-th">ผู้ส่งของ</span><span class="lang-en">Delivered By</span><span class="lang-both-only">ผู้ส่งของ / Delivered By</span>
+                        </div>
+                        <div class="signature-line">
+                            <span class="lang-th">วันที่</span><span class="lang-en">Date</span><span class="lang-both-only">วันที่ / Date</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'accounting/_print_sign_stamp_script.html' %}
 </body>
 </html>

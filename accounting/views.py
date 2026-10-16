@@ -3284,8 +3284,9 @@ def manual_accounting_view(request):
     manual_path = settings.BASE_DIR / 'manual_accounting.html'
     if not manual_path.exists():
         return HttpResponse('Manual file not found', status=404)
-    return FileResponse(
-        open(manual_path, 'rb'),
+    # Buffered response avoids gunicorn sync-worker stalls on large FileResponse streams.
+    return HttpResponse(
+        manual_path.read_bytes(),
         content_type='text/html; charset=utf-8',
     )
 
@@ -3301,8 +3302,8 @@ def manual_accounting_docx_view(request):
     manual_path = next((p for p in candidates if p.exists()), None)
     if manual_path is None:
         return HttpResponse('Word manual file not found', status=404)
-    response = FileResponse(
-        open(manual_path, 'rb'),
+    response = HttpResponse(
+        manual_path.read_bytes(),
         content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     )
     response['Content-Disposition'] = (
@@ -14648,17 +14649,15 @@ def tax_month_close_print_view(request):
     })
 
 
-def inventory_reports_view(request):
-    if not hasattr(request, 'tenant') or not request.tenant:
-        return HttpResponse('Tenant not found', status=404)
-
+def _build_inventory_reports_context(request):
     from .tax_compliance import build_goods_materials_report
 
     stock_code = request.GET.get('stock_code', '')
     goods_month = request.GET.get('goods_month') or ''
-    context = {
+    return {
         'section': 'inventory_reports',
         'active_stock_tab': request.GET.get('tab', 'all'),
+        'inventory_report_export_query': request.GET.urlencode(),
         **build_inventory_stock_report(
             request.tenant,
             code_query=stock_code,
@@ -14677,9 +14676,203 @@ def inventory_reports_view(request):
             month_value=goods_month or None,
         ),
     }
+
+
+def inventory_reports_view(request):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+
+    context = _build_inventory_reports_context(request)
     response = render(request, 'accounting/inventory_reports.html', context)
     response['Cache-Control'] = 'no-store'
     return response
+
+
+def _excel_number(value):
+    if value is None:
+        return None
+    try:
+        return float(Decimal(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return value
+
+
+def _write_inventory_sheet(wb, title, headers, rows):
+    from openpyxl.styles import Font, PatternFill
+
+    ws = wb.create_sheet(title[:31])
+    header_fill = PatternFill('solid', fgColor='1F4E78')
+    for col_idx, header in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=col_idx, value=header)
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = header_fill
+    for row in rows:
+        ws.append(row)
+    ws.freeze_panes = 'A2'
+    for col in ws.columns:
+        max_len = 0
+        col_letter = col[0].column_letter
+        for cell in col:
+            value = cell.value
+            if value is None:
+                continue
+            max_len = max(max_len, len(str(value)))
+            if isinstance(value, (int, float, Decimal)):
+                cell.number_format = '#,##0.00'
+        ws.column_dimensions[col_letter].width = min(max(max_len + 2, 10), 40)
+    return ws
+
+
+def export_inventory_reports_excel_view(request):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+
+    import openpyxl
+
+    context = _build_inventory_reports_context(request)
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+
+    _write_inventory_sheet(
+        wb,
+        'รายงานสินค้า',
+        ['รหัสสินค้า', 'ชื่อสินค้า', 'สถานที่จัดเก็บ', 'หน่วย', 'คงเหลือ', 'มูลค่าสต็อค', 'เคลื่อนไหวล่าสุด', 'วันไม่เคลื่อนไหว'],
+        [
+            [
+                row['product'].code,
+                row['product'].name,
+                row['product'].storage_location or '',
+                row['product'].unit or '',
+                _excel_number(row['qty']),
+                _excel_number(row['stock_value']),
+                row['last_move_date'],
+                row['idle_days'] if row['idle_days'] is not None else '',
+            ]
+            for row in context['inventory_stock_rows']
+        ],
+    )
+
+    _write_inventory_sheet(
+        wb,
+        'สต็อคตาม Location',
+        ['คลัง', 'ชื่อคลัง', 'รหัสสินค้า', 'ชื่อสินค้า', 'ชั้น/ช่อง', 'หน่วย', 'คงเหลือ', 'ต้นทุน/หน่วย', 'มูลค่าสต็อค'],
+        [
+            [
+                row['warehouse_code'],
+                row['warehouse_name'],
+                row['product'].code,
+                row['product'].name,
+                row['bin_location'] or '',
+                row['unit'] or '',
+                _excel_number(row['qty']),
+                _excel_number(row['cost']),
+                _excel_number(row['stock_value']),
+            ]
+            for row in context['location_stock_rows']
+        ],
+    )
+
+    _write_inventory_sheet(
+        wb,
+        'สินค้าไม่เคลื่อนไหว',
+        ['รหัสสินค้า', 'ชื่อสินค้า', 'สถานที่จัดเก็บ', 'คงเหลือ', 'วันไม่เคลื่อนไหว'],
+        [
+            [
+                row['product'].code,
+                row['product'].name,
+                row['product'].storage_location or '',
+                _excel_number(row['qty']),
+                row['idle_days'] if row['idle_days'] is not None else 'ไม่เคยเคลื่อนไหว',
+            ]
+            for row in context['non_moving_12_rows']
+        ],
+    )
+
+    _write_inventory_sheet(
+        wb,
+        'สินค้าค้างสต็อค',
+        ['รหัสสินค้า', 'ชื่อสินค้า', 'สถานที่จัดเก็บ', 'คงเหลือ', 'วันไม่เคลื่อนไหว'],
+        [
+            [
+                row['product'].code,
+                row['product'].name,
+                row['product'].storage_location or '',
+                _excel_number(row['qty']),
+                row['idle_days'] if row['idle_days'] is not None else 'ไม่เคยเคลื่อนไหว',
+            ]
+            for row in context['stale_24_rows']
+        ],
+    )
+
+    aging_headers = ['สินค้า']
+    aging_headers.extend(label for _, label in context['stock_bucket_labels'])
+    aging_headers.extend(['รวม', 'คงเหลือ', 'สถานที่จัดเก็บ'])
+    _write_inventory_sheet(
+        wb,
+        'สต็อค Aging',
+        aging_headers,
+        [
+            [
+                row['party_label'],
+                *[_excel_number(row['buckets'].get(key)) for key, _ in context['stock_bucket_labels']],
+                _excel_number(row['total']),
+                _excel_number(row['qty']),
+                row['storage_location'],
+            ]
+            for row in context['stock_aging_report']['summary_rows']
+        ],
+    )
+
+    _write_inventory_sheet(
+        wb,
+        'Aging รายละเอียด',
+        ['รหัสสินค้า', 'สินค้า', 'สถานที่จัดเก็บ', 'เคลื่อนไหวล่าสุด', 'ช่วงอายุ', 'วันไม่เคลื่อนไหว', 'คงเหลือ', 'มูลค่า'],
+        [
+            [
+                row['doc_no'],
+                row['party_label'],
+                row['location'],
+                row['last_move_date'],
+                row['bucket_label'],
+                row['days_overdue'] if row['days_overdue'] is not None else 'ไม่เคยเคลื่อนไหว',
+                _excel_number(row['qty']),
+                _excel_number(row['amount']),
+            ]
+            for row in context['stock_aging_report']['detail_rows']
+        ],
+    )
+
+    _write_inventory_sheet(
+        wb,
+        'สินค้าและวัตถุดิบ',
+        ['รหัสสินค้า', 'ชื่อสินค้า', 'หน่วย', 'ยกมา', 'รับเข้า', 'จ่ายออก', 'ปรับปรุง', 'คงเหลือ', 'มูลค่ายกมา', 'มูลค่ารับ', 'มูลค่าจ่าย', 'มูลค่าคงเหลือ'],
+        [
+            [
+                row['code'],
+                row['name'],
+                row['unit'],
+                _excel_number(row['opening_qty']),
+                _excel_number(row['qty_in']),
+                _excel_number(row['qty_out']),
+                _excel_number(row['qty_adjust']),
+                _excel_number(row['closing_qty']),
+                _excel_number(row['opening_value']),
+                _excel_number(row['value_in']),
+                _excel_number(row['value_out']),
+                _excel_number(row['closing_value']),
+            ]
+            for row in context['goods_materials_rows']
+        ],
+    )
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    filename = f'inventory_reports_{request.tenant.slug}_{date.today().isoformat()}.xlsx'
+    return file_response(
+        buf.getvalue(),
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        filename,
+    )
 
 
 def export_trial_balance_excel_view(request):
@@ -16054,6 +16247,21 @@ def online_products_view(request):
         shop_categories = _fresh_shop_categories(product_sections, category_banners)
         carousel_interval = getattr(ecommerce_setting, 'carousel_interval_ms', 3000) or 3000
 
+    storefront_blocks = []
+    if style == 'software':
+        try:
+            from .storefront_builder import get_storefront_blocks, seed_software_home_blocks
+            from .models import StorefrontBlock
+            if not StorefrontBlock.objects.filter(
+                tenant=tenant, storefront_style='software', page_key='home',
+            ).exists():
+                seed_software_home_blocks(tenant, ecommerce_setting)
+            storefront_blocks = get_storefront_blocks(
+                tenant, style='software', page_key='home', lang=lang, visible_only=True,
+            )
+        except Exception:
+            storefront_blocks = []
+
     return render(request, template_name, _online_storefront_context(
         request,
         tenant,
@@ -16068,6 +16276,7 @@ def online_products_view(request):
         carousel_slides=carousel_slides,
         carousel_interval=carousel_interval,
         shop_categories=shop_categories,
+        storefront_blocks=storefront_blocks,
         has_promo_price=has_promo_price,
         ecommerce_vat_mode=vat_mode,
         ecommerce_vat_rate_percent=(vat_rate * Decimal('100')).quantize(Decimal('0.01')),
@@ -18450,6 +18659,51 @@ def build_sales_preview(post_data, tenant=None):
     }
 
 
+def _serialize_credit_debit_invoice_option(inv):
+    return {
+        'value': str(inv.id),
+        'text': f'{inv.inv_no} — {inv.customer.name} ({inv.idate:%d/%m/%Y})',
+        'inv_no': inv.inv_no,
+        'customer_id': str(inv.customer_id),
+        'customer_name': inv.customer.name,
+        'idate': inv.idate.isoformat(),
+        'items': [
+            {
+                'description': item.description or (item.product.name if item.product_id else ''),
+                'qty': str(item.qty or Decimal('0')),
+                'price': str(item.price or Decimal('0')),
+                'amount': str(item.amount or Decimal('0')),
+                'unit': (item.unit or (item.product.unit if item.product_id else '') or '').strip(),
+                'product_code': item.product.code if item.product_id else '',
+                'product_name': item.product.name if item.product_id else '',
+            }
+            for item in inv.items.all()
+        ],
+    }
+
+
+def credit_debit_invoice_search_view(request):
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return JsonResponse({'results': []}, status=404)
+    query = (request.GET.get('q') or '').strip()
+    invoices_qs = (
+        Invoice.objects.filter(tenant=request.tenant)
+        .select_related('customer')
+        .prefetch_related('items__product')
+        .order_by('-id')
+    )
+    if query:
+        invoices_qs = invoices_qs.filter(
+            Q(inv_no__icontains=query)
+            | Q(customer__name__icontains=query)
+            | Q(reference_doc__icontains=query)
+        )
+    invoices = list(invoices_qs[:30])
+    return JsonResponse({
+        'results': [_serialize_credit_debit_invoice_option(inv) for inv in invoices],
+    })
+
+
 @transaction.atomic
 def credit_debit_notes_view(request):
     if not hasattr(request, 'tenant') or not request.tenant:
@@ -18602,22 +18856,7 @@ def credit_debit_notes_view(request):
     )
     invoice_items_map = {}
     for inv in invoices:
-        invoice_items_map[str(inv.id)] = {
-            'customer_id': str(inv.customer_id),
-            'inv_no': inv.inv_no,
-            'items': [
-                {
-                    'description': item.description or (item.product.name if item.product_id else ''),
-                    'qty': str(item.qty or Decimal('0')),
-                    'price': str(item.price or Decimal('0')),
-                    'amount': str(item.amount or Decimal('0')),
-                    'unit': (item.unit or (item.product.unit if item.product_id else '') or '').strip(),
-                    'product_code': item.product.code if item.product_id else '',
-                    'product_name': item.product.name if item.product_id else '',
-                }
-                for item in inv.items.all()
-            ],
-        }
+        invoice_items_map[str(inv.id)] = _serialize_credit_debit_invoice_option(inv)
     return render(request, 'accounting/credit_debit_notes.html', {
         'section': 'credit_debit_notes',
         'notes': notes,

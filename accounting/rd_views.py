@@ -9,6 +9,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from .rd_compliance import set_editor_password, unlock_editor_session
+from .services import is_tenant_admin_user
 
 
 def _tenant_redirect(request, url_name):
@@ -34,6 +35,7 @@ def editor_password_view(request):
         return HttpResponse('Tenant not found', status=404)
     if not request.user.is_authenticated:
         return redirect('login')
+    can_set_editor_password = is_tenant_admin_user(request.user, request.tenant)
     if request.method == 'POST':
         action = request.POST.get('action') or 'set'
         if action == 'unlock':
@@ -42,6 +44,8 @@ def editor_password_view(request):
                 return _tenant_redirect(request, 'accounting:dashboard')
             messages.error(request, 'รหัสผ่านผู้แก้ไขไม่ถูกต้อง')
         else:
+            if not can_set_editor_password:
+                return HttpResponse('เฉพาะ Tenant Admin เท่านั้นที่ตั้งหรือเปลี่ยนรหัสผ่านผู้แก้ไขได้', status=403)
             new_pw = (request.POST.get('new_password') or '').strip()
             confirm = (request.POST.get('confirm_password') or '').strip()
             login_copy = ''
@@ -58,6 +62,9 @@ def editor_password_view(request):
             else:
                 set_editor_password(request.user, request.tenant, new_pw)
                 unlock_editor_session(request, new_pw)
-                messages.success(request, 'ตั้งรหัสผ่านผู้แก้ไขแล้ว (แยกจากรหัสเข้าสู่ระบบ)')
+                messages.success(request, 'ตั้งรหัสผ่านผู้แก้ไขระดับ Tenant แล้ว ผู้ใช้ใน Tenant นี้ต้องยืนยันก่อนบันทึกรายการบัญชี/ภาษี')
                 return _tenant_redirect(request, 'accounting:dashboard')
-    return render(request, 'accounting/editor_password.html', {'section': 'editor_password'})
+    return render(request, 'accounting/editor_password.html', {
+        'section': 'editor_password',
+        'can_set_editor_password': can_set_editor_password,
+    })

@@ -402,12 +402,31 @@ def delivery_note_print_standalone_view(request, dn_id):
         .prefetch_related('items__product'),
         pk=dn_id, tenant=tenant,
     )
-    from .models import CompanySetting
-    company = CompanySetting.objects.filter(tenant=tenant).first()
+    from .print_i18n import company_print_names, doc_title
+    from .views import _print_accent_color, get_company_setting_safe, tenant_path
+
+    company_settings = get_company_setting_safe(tenant)
     return render(request, 'accounting/delivery_note_standalone_print.html', {
         'dn': dn,
         'items': list(dn.items.all()),
-        'company': company,
+        'company': company_settings,
+        'company_settings': company_settings,
+        'company_print': company_print_names(company_settings),
+        'doc_type': 'delivery_note',
+        'doc_title_th': doc_title('delivery_note', 'th'),
+        'doc_title_en': doc_title('delivery_note', 'en'),
+        'accent_color': _print_accent_color('delivery_note', company_settings),
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
+        'back_url': tenant_path(request, 'accounting:delivery_note_detail', dn.id),
     })
 
 

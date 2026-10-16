@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SLA สำรองข้อมูลและกู้คืน — {{ app_title }}</title>
+    <meta name="description" content="Service Level Agreement ด้านการสำรองข้อมูล กู้คืน และการคืนข้อมูลเมื่อยกเลิกบริการของ {{ app_title }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0d9488;
+            --brand-deep: #115e59;
+            --ink: #0f1f2e;
+            --ink-soft: #4a5d6e;
+            --surface: #ffffff;
+            --mist: #f0fdfa;
+            --line: rgba(15, 31, 46, 0.08);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            color: var(--ink);
+            background: var(--mist);
+            line-height: 1.7;
+        }
+        a { color: var(--brand-deep); }
+        .wrap { width: min(860px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 4rem; }
+        .top {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap;
+        }
+        .back {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            font-size: 0.92rem; font-weight: 500; text-decoration: none;
+            color: var(--brand-deep);
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 1rem;
+            padding: 1.5rem 1.35rem 1.75rem;
+            box-shadow: 0 10px 30px rgba(15, 31, 46, 0.05);
+        }
+        h1 { font-size: 1.55rem; color: var(--brand-deep); margin-bottom: 0.35rem; }
+        .meta { color: var(--ink-soft); font-size: 0.88rem; margin-bottom: 1.25rem; }
+        h2 {
+            font-size: 1.05rem; margin: 1.35rem 0 0.5rem; color: var(--brand-deep);
+            border-top: 1px solid var(--line); padding-top: 0.9rem;
+        }
+        h2:first-of-type { border-top: 0; padding-top: 0; }
+        p, li { margin-bottom: 0.55rem; }
+        ul, ol { padding-left: 1.2rem; margin-bottom: 0.75rem; }
+        .note {
+            background: #ecfeff; border: 1px solid var(--line); border-radius: 0.65rem;
+            padding: 0.85rem 1rem; font-size: 0.9rem; color: var(--ink-soft); margin: 0.85rem 0;
+        }
+        table {
+            width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 0.75rem 0 1rem;
+        }
+        th, td {
+            border: 1px solid var(--line); padding: 0.55rem 0.65rem; vertical-align: top; text-align: left;
+        }
+        th { background: #f0fdfa; color: var(--brand-deep); }
+        .footer-links { margin-top: 1.25rem; font-size: 0.9rem; }
+        .footer-links a { margin-right: 0.85rem; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="top">
+        <a class="back" href="{% url 'home' %}">← กลับหน้าแรก</a>
+        <span class="meta">เวอร์ชัน {{ sla_version }} · มีผล {{ sla_effective_date }}</span>
+    </div>
+    <article class="card">
+        <h1>SLA — การสำรองข้อมูล กู้คืน และการคืนข้อมูล</h1>
+        <p class="meta">
+            Service Level Agreement (ส่วนสำรองข้อมูล) ของบริการ {{ app_title }}
+            · คู่สัญญาระหว่างผู้ให้บริการกับลูกค้าองค์กร (Tenant)
+        </p>
+
+        <div class="note">
+            เอกสารนี้กำหนดความรับผิดชอบให้ชัดเจน: ใครสำรองอะไร ความถี่ ระยะเวลาเก็บ
+            ขอบเขตการกู้คืน ค่าบริการกู้คืนรายลูกค้า และการคืน/ลบข้อมูลเมื่อยกเลิกบริการ
+            ควรอ่านร่วมกับ <a href="{% url 'terms_of_service' %}">เงื่อนไขการใช้บริการ</a>
+            และ <a href="{% url 'dpa_notice' %}">DPA</a>
+        </div>
+
+        <h2>1. คู่สัญญาและบทบาท</h2>
+        <ul>
+            <li><strong>ผู้ให้บริการแพลตฟอร์ม:</strong> {{ controller_name }} (“ผู้ให้บริการ”)</li>
+            <li><strong>ลูกค้าองค์กร (Tenant):</strong> องค์กรที่เช่าใช้พื้นที่ข้อมูลบน {{ app_title }}</li>
+            <li><strong>บทบาท PDPA:</strong> ลูกค้าเป็นผู้ควบคุมข้อมูลของข้อมูลธุรกิจใน Tenant ของตน
+                ผู้ให้บริการเป็นผู้ประมวลผลข้อมูลตามคำสั่งของลูกค้า (ดู DPA)</li>
+        </ul>
+
+        <h2>2. ความรับผิดชอบ — ระดับแพลตฟอร์ม (ผู้ให้บริการ)</h2>
+        <table>
+            <thead>
+                <tr><th>หัวข้อ</th><th>ข้อกำหนด</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>ความถี่การสำรองระดับแพลตฟอร์ม</td>
+                    <td>สำรองฐานข้อมูลและไฟล์สื่อของระบบอย่างน้อย <strong>รายวัน</strong> (incremental/full ตามรอบปฏิบัติการ)</td>
+                </tr>
+                <tr>
+                    <td>ระยะเวลาเก็บ (retention)</td>
+                    <td>เก็บสำเนาระดับแพลตฟอร์มอย่างน้อย <strong>30 วัน</strong> (หรือยาวกว่าตามนโยบายภายในที่ประกาศเพิ่ม)</td>
+                </tr>
+                <tr>
+                    <td>ขอบเขตที่ช่วยกู้คืนได้</td>
+                    <td>
+                        กู้คืนระบบทั้งแพลตฟอร์มจากเหตุขัดข้องของผู้ให้บริการ (disaster recovery)
+                        และช่วยกู้คืนข้อมูล Tenant จากไฟล์สำรองที่ลูกค้าส่งมา (ZIP/SQL)
+                        หรือจากสำเนาระดับแพลตฟอร์มที่ยังอยู่ในช่วง retention — ตามคำขอเป็นลายลักษณ์อักษร
+                    </td>
+                </tr>
+                <tr>
+                    <td>สิ่งที่ไม่อยู่ในขอบเขตมาตรฐาน</td>
+                    <td>
+                        การกู้คืนย้อนหลังเฉพาะรายการที่ลูกค้าลบเองโดยไม่ได้สำรองไว้,
+                        การกู้คืนหลังพ้นระยะ retention, และการกู้คืนจากความเสียหายที่เกิดจากบัญชีลูกค้าถูกแฮ็กเนื่องจากรหัสผ่านรั่วไหล
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>3. ความรับผิดชอบ — ระดับ Tenant (ลูกค้า)</h2>
+        <ul>
+            <li>ใช้ฟีเจอร์ <strong>สำรองข้อมูล Tenant</strong> เพื่อ Export ชุดเต็ม (SQL + ไฟล์แนบ + Backup log / Audit Trail) ได้ด้วยตนเอง</li>
+            <li>ตั้ง <strong>กำหนดเวลา export อัตโนมัติ</strong> ตามความเสี่ยงทางธุรกิจ (แนะนำอย่างน้อยรายสัปดาห์)</li>
+            <li>เก็บสำเนาไฟล์ ZIP ไว้นอกระบบ (เครื่องลูกค้า / ที่เก็บองค์กร) เป็นหลักฐานและเพื่อความต่อเนื่องทางธุรกิจ</li>
+            <li>ใช้ <strong>Backup log</strong> และหน้าหลักฐานการสำรองเป็นเอกสารแสดงต่อผู้ตรวจประเมิน</li>
+            <li>ควบคุมสิทธิ์ Tenant Admin — การ Export/Import มีข้อมูลส่วนบุคคล (ชื่อผู้ใช้ อีเมล ฯลฯ)</li>
+        </ul>
+
+        <h2>4. ค่าบริการกู้คืนรายลูกค้า</h2>
+        <ul>
+            <li><strong>Self-service:</strong> Export / Import SQL และดาวน์โหลดชุด ZIP ที่ลูกค้าสำรองเอง — <strong>ไม่คิดค่าบริการเพิ่ม</strong> ตามแพ็กเกจปกติ</li>
+            <li><strong>กู้คืนโดยผู้ให้บริการ (assisted restore):</strong> คิดค่าบริการตามงานจริง เริ่มต้นไม่ต่ำกว่า
+                <strong>3,000 บาท/ครั้ง/Tenant</strong> (ไม่รวม VAT) หรือตามใบเสนอราคา — ครอบคลุมการนำเข้าไฟล์ที่ลูกค้าส่งมา
+                ตรวจสอบความสมบูรณ์เบื้องต้น และยืนยันผลในสภาพแวดล้อมจริง</li>
+            <li><strong>กู้คืนจากสำเนาระดับแพลตฟอร์มหลังเหตุขัดข้องของผู้ให้บริการ:</strong> ไม่คิดค่าบริการเพิ่ม หากอยู่ในขอบเขต disaster recovery</li>
+            <li>งานเร่งด่วนนอกเวลาทำการอาจมีอัตราเร่งด่วนตามที่ตกลงเป็นลายลักษณ์อักษร</li>
+        </ul>
+
+        <h2>5. การคืนข้อมูลและการลบเมื่อยกเลิกบริการ</h2>
+        <ol>
+            <li>เมื่อลูกค้าแจ้งยกเลิกหรือแพ็กเกจสิ้นสุด ลูกค้าสามารถ Export ชุดสำรองได้ด้วยตนเองภายใน
+                <strong>30 วัน</strong> นับจากวันสิ้นสุดสิทธิ์ใช้งาน (ช่วงคืนข้อมูล)</li>
+            <li>ผู้ให้บริการอาจจัดส่งชุดสำรองตามคำขอในช่วงดังกล่าว โดยคิดค่าบริการ assisted restore ตามข้อ 4 หากลูกค้าต้องการให้ดำเนินการแทน</li>
+            <li>หลังพ้นช่วงคืนข้อมูล ผู้ให้บริการจะ<strong>ลบหรือทำให้เข้าถึงไม่ได้</strong>ซึ่งข้อมูลธุรกิจของ Tenant และไฟล์สำรองที่เกี่ยวข้อง
+                ภายใน <strong>60 วัน</strong> ยกเว้นข้อมูลที่ต้องเก็บตามกฎหมาย (เช่น ร่องรอยภาษีที่กฎหมายกำหนด) หรือหลักฐานข้อพิพาท</li>
+            <li>การลบข้อมูลสำรองเมื่อเลิกใช้บริการเป็นส่วนหนึ่งของพันธะผู้ประมวลผลตาม DPA</li>
+        </ol>
+
+        <h2>6. หลักฐานและการตรวจสอบ</h2>
+        <ul>
+            <li>Backup log ในระบบแสดงเวลา ชนิดการสำรอง สถานะ ชื่อไฟล์ ขนาด และ SHA-256</li>
+            <li>หน้าหลักฐานการสำรองพิมพ์เป็น PDF ได้สำหรับผู้ตรวจประเมิน</li>
+            <li>ลูกค้าควรเก็บสำเนา MANIFEST.json จากไฟล์ ZIP ร่วมกับหลักฐานภายในองค์กร</li>
+        </ul>
+
+        <h2>7. การติดต่อ</h2>
+        <ul>
+            {% if pdpa_email %}<li>อีเมล: <a href="mailto:{{ pdpa_email }}">{{ pdpa_email }}</a></li>{% endif %}
+            {% if pdpa_phone %}<li>โทร: {{ pdpa_phone }}</li>{% endif %}
+            <li><a href="{% url 'contact' %}">แบบฟอร์มติดต่อเรา</a></li>
+        </ul>
+
+        <div class="footer-links">
+            <a href="{% url 'dpa_notice' %}">DPA</a>
+            <a href="{% url 'privacy_notice' %}">PDPA</a>
+            <a href="{% url 'terms_of_service' %}">เงื่อนไข</a>
+            <a href="{% url 'home' %}">หน้าแรก</a>
+        </div>
+    </article>
+</div>
+</body>
+</html>

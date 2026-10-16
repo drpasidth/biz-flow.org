@@ -1,5 +1,12 @@
 {% extends 'accounting/base.html' %}
 {% load accounting_extras %}
+{% block extra_head %}
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+<style>
+    .ts-wrapper.form-select { padding: 0; border: 0; }
+    .ts-dropdown .option .invoice-meta { color: #6c757d; font-size: .85em; }
+</style>
+{% endblock %}
 {% block content %}
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -230,7 +237,7 @@
                         </div>
                         <div class="col-md-5">
                             <label class="form-label fw-semibold">อ้างอิงใบกำกับภาษีเดิม <span class="text-danger">*</span></label>
-                            <select name="ref_invoice_id" id="noteRefInvoiceSelect" class="form-select" required>
+                            <select name="ref_invoice_id" id="noteRefInvoiceSelect" class="form-select" required data-search-url="{% tenant_url 'accounting:credit_debit_invoice_search' %}">
                                 <option value="">-- เลือกใบกำกับภาษีเดิม --</option>
                                 {% for inv in invoices %}
                                     <option value="{{ inv.id }}" data-customer-id="{{ inv.customer_id }}">
@@ -335,6 +342,7 @@
     </tr>
 </template>
 
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
 <script>
 (function () {
     const vatRate = {{ vat_rate|default:'0.07' }};
@@ -424,11 +432,14 @@
     function fillItemsFromInvoice(invoiceId) {
         const hint = document.getElementById('noteItemsSourceHint');
         const body = document.getElementById('noteItemsBody');
-        const data = invoiceItemsMap[String(invoiceId)];
+        const refSelect = document.getElementById('noteRefInvoiceSelect');
+        const tomOption = refSelect && refSelect.tomselect ? refSelect.tomselect.options[String(invoiceId)] : null;
+        const data = invoiceItemsMap[String(invoiceId)] || tomOption;
         if (!data) {
             if (hint) hint.textContent = '';
             return;
         }
+        invoiceItemsMap[String(invoiceId)] = data;
         const customerSelect = document.getElementById('noteCustomerSelect');
         if (customerSelect && data.customer_id) {
             customerSelect.value = data.customer_id;
@@ -458,6 +469,53 @@
 
     const refInvoiceSelect = document.getElementById('noteRefInvoiceSelect');
     if (refInvoiceSelect) {
+        if (window.TomSelect) {
+            const initialOptions = Array.from(refInvoiceSelect.options)
+                .filter((opt) => opt.value)
+                .map((opt) => {
+                    const existing = invoiceItemsMap[String(opt.value)] || {};
+                    return Object.assign({}, existing, {
+                        value: opt.value,
+                        text: opt.textContent.trim(),
+                        customer_id: opt.dataset.customerId || existing.customer_id || '',
+                        customer_name: existing.customer_name || '',
+                        inv_no: existing.inv_no || '',
+                    });
+                });
+            refInvoiceSelect.innerHTML = '';
+            new TomSelect(refInvoiceSelect, {
+                options: initialOptions,
+                valueField: 'value',
+                labelField: 'text',
+                searchField: ['inv_no', 'customer_name', 'text'],
+                create: false,
+                maxItems: 1,
+                maxOptions: 50,
+                preload: false,
+                loadThrottle: 250,
+                placeholder: 'พิมพ์เลขใบกำกับหรือลูกค้าเพื่อค้นหา...',
+                load: function (query, callback) {
+                    const url = refInvoiceSelect.dataset.searchUrl + '?q=' + encodeURIComponent(query || '');
+                    fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                        .then((response) => response.ok ? response.json() : Promise.reject())
+                        .then((data) => callback(data.results || []))
+                        .catch(() => callback());
+                },
+                render: {
+                    option: function (data, escape) {
+                        const meta = [data.customer_name, data.idate].filter(Boolean).join(' · ');
+                        return '<div><div>' + escape(data.text) + '</div>' +
+                            (meta ? '<div class="invoice-meta">' + escape(meta) + '</div>' : '') + '</div>';
+                    },
+                    no_results: function () {
+                        return '<div class="no-results">ไม่พบใบกำกับภาษีที่ตรงกับคำค้น</div>';
+                    },
+                },
+                onChange: function () {
+                    refInvoiceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                },
+            });
+        }
         refInvoiceSelect.addEventListener('change', function () {
             const invoiceId = this.value;
             if (!invoiceId) {

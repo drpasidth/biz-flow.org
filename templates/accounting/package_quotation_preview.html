@@ -40,8 +40,22 @@
         .signature-line { border-top: 1px solid #cbd5e1; padding-top: 10px; min-width: 180px; text-align: center; }
         .doc-sign-wrap { position: relative; min-height: 110px; }
         .doc-sign-images { display: flex; justify-content: center; align-items: flex-end; gap: 18px; min-height: 90px; margin-bottom: 6px; }
-        .doc-signature-img { max-height: 70px; max-width: 180px; object-fit: contain; display: block; }
-        .doc-stamp-img { max-height: 95px; max-width: 95px; object-fit: contain; display: block; flex-shrink: 0; }
+        .doc-signature-img {
+            width: 150px;
+            height: 56px;
+            object-fit: contain;
+            object-position: center bottom;
+            display: block;
+            flex-shrink: 0;
+        }
+        .doc-stamp-img {
+            width: 70px;
+            height: 70px;
+            object-fit: contain;
+            object-position: center center;
+            display: block;
+            flex-shrink: 0;
+        }
         .amount-words { font-size: 13px; font-weight: 600; }
         .section-divider { border-top: 1px solid #dbe3ea; margin: 14px 0; }
         .status-badge {

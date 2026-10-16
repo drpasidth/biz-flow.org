@@ -1,0 +1,100 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">⭐ Custom Menu</h1>
+        <small class="text-muted">เลือกเฉพาะเมนูที่จำเป็น — ลดรายการในแถบด้านซ้ายให้สั้นลง</small>
+    </div>
+    <a href="{% tenant_url 'accounting:company_settings' %}" class="btn btn-outline-secondary btn-sm">← กลับตั้งค่าบริษัท</a>
+</div>
+
+<form method="post" id="customMenuForm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save">
+
+    <div class="card panel mb-4">
+        <div class="card-body">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="sidebarMenuCustomized"
+                       name="sidebar_menu_customized" {% if sidebar_menu_customized %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="sidebarMenuCustomized">
+                    เปิดใช้ Custom Menu
+                </label>
+            </div>
+            <p class="small text-muted mb-0 mt-2">
+                เมื่อเปิด ระบบจะแสดงเฉพาะรายการที่ติ๊กไว้ด้านล่าง · เมื่อปิด จะแสดงเมนูครบตามสิทธิ์แพ็กเกจ (เหมือนเดิม)
+            </p>
+        </div>
+    </div>
+
+    <div id="menuPicker" class="{% if not sidebar_menu_customized %}opacity-50{% endif %}">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btnCheckAll">เลือกทั้งหมด</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnUncheckAll">ยกเลิกทั้งหมด</button>
+        </div>
+
+        <div class="row g-3">
+            {% for group in menu_groups %}
+            <div class="col-lg-6">
+                <div class="card panel h-100">
+                    <div class="card-header py-2">
+                        <strong>{{ group.label }}</strong>
+                    </div>
+                    <div class="card-body py-2">
+                        {% for item in group.items %}
+                        <div class="form-check mb-1">
+                            <input class="form-check-input menu-item-check" type="checkbox"
+                                   name="show_{{ item.key }}" id="show_{{ item.key }}"
+                                   {% if item.shown %}checked{% endif %}>
+                            <label class="form-check-label" for="show_{{ item.key }}">{{ item.label }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-12 text-muted">ไม่มีรายการเมนูที่ปรับได้สำหรับสิทธิ์ของคุณ</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="mt-4 d-flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary">บันทึก Custom Menu</button>
+        <button type="submit" name="action" value="reset" class="btn btn-outline-warning"
+                onclick="return confirm('รีเซ็ตเป็นค่าเริ่มต้น (แสดงเมนูครบ)?')">
+            รีเซ็ตค่าเริ่มต้น
+        </button>
+    </div>
+</form>
+
+<script>
+(function () {
+    var toggle = document.getElementById('sidebarMenuCustomized');
+    var picker = document.getElementById('menuPicker');
+    var checks = document.querySelectorAll('.menu-item-check');
+    function syncPicker() {
+        if (!picker || !toggle) return;
+        picker.classList.toggle('opacity-50', !toggle.checked);
+        checks.forEach(function (c) { c.disabled = !toggle.checked; });
+    }
+    if (toggle) {
+        toggle.addEventListener('change', syncPicker);
+        syncPicker();
+    }
+    var allBtn = document.getElementById('btnCheckAll');
+    var noneBtn = document.getElementById('btnUncheckAll');
+    if (allBtn) allBtn.addEventListener('click', function () {
+        if (toggle && !toggle.checked) toggle.checked = true;
+        syncPicker();
+        checks.forEach(function (c) { c.checked = true; });
+    });
+    if (noneBtn) noneBtn.addEventListener('click', function () {
+        if (toggle && !toggle.checked) toggle.checked = true;
+        syncPicker();
+        checks.forEach(function (c) { c.checked = false; });
+    });
+})();
+</script>
+{% endblock %}

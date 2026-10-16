@@ -11,12 +11,14 @@ CAT_USER = 'user'
 CAT_ACCOUNT = 'account'
 CAT_PACKAGE = 'package'
 CAT_DOCUMENT = 'document'
+CAT_BACKUP = 'backup'
 
 CATEGORY_LABELS = {
     CAT_USER: 'ผู้ใช้',
     CAT_ACCOUNT: 'ผังบัญชี',
     CAT_PACKAGE: 'แพ็กเกจ',
     CAT_DOCUMENT: 'เอกสาร',
+    CAT_BACKUP: 'สำรองข้อมูล',
 }
 
 ACTION_LABELS = {
@@ -64,6 +66,10 @@ ACTION_LABELS = {
     'pdpa.dsar_export': 'ส่งออกข้อมูลส่วนบุคคล (DSAR)',
     'pdpa.dsar_erase': 'ลบ/ปกปิดข้อมูลส่วนบุคคล (DSAR)',
     'data.export_contacts': 'ส่งออกรายชื่อติดต่อ',
+    'backup.export_start': 'เริ่มสำรองข้อมูล Tenant',
+    'backup.export_done': 'สำรองข้อมูล Tenant สำเร็จ',
+    'backup.export_fail': 'สำรองข้อมูล Tenant ไม่สำเร็จ',
+    'backup.schedule_update': 'อัปเดตกำหนดเวลาสำรองข้อมูล',
 }
 
 # Map activity-log actions → tax audit trail (action, object_type default)

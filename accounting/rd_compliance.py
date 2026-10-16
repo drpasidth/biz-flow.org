@@ -28,12 +28,32 @@ def document_gl_locked(obj) -> bool:
     return bool(getattr(journal, 'is_posted', False))
 
 
+def _tenant_editor_password_hash(tenant) -> str:
+    if tenant is None:
+        return ''
+    from .models import UserProfile
+    profile = (
+        UserProfile.objects
+        .filter(tenant=tenant, role='tenant_admin')
+        .exclude(editor_password='')
+        .order_by('id')
+        .first()
+    )
+    if profile is None:
+        profile = (
+            UserProfile.objects
+            .filter(tenant=tenant)
+            .exclude(editor_password='')
+            .order_by('id')
+            .first()
+        )
+    return (profile.editor_password or '') if profile else ''
+
+
 def editor_password_is_set(user, tenant) -> bool:
     if user is None or not getattr(user, 'is_authenticated', False) or tenant is None:
         return False
-    from .models import UserProfile
-    profile = UserProfile.objects.filter(user=user, tenant=tenant).first()
-    return bool(profile and (profile.editor_password or '').strip())
+    return bool(_tenant_editor_password_hash(tenant).strip())
 
 
 def editor_session_ok(request) -> bool:
@@ -50,16 +70,14 @@ def set_editor_password(user, tenant, raw_password: str) -> None:
     profile = UserProfile.objects.filter(user=user, tenant=tenant).first()
     if profile is None:
         raise ValueError('ไม่พบโปรไฟล์ผู้ใช้ในกิจการนี้')
-    profile.editor_password = make_password(raw_password)
-    profile.save(update_fields=['editor_password'])
+    hashed = make_password(raw_password)
+    UserProfile.objects.filter(tenant=tenant).update(editor_password=hashed)
 
 
 def unlock_editor_session(request, raw_password: str) -> bool:
-    from .models import UserProfile
     user = request.user
     tenant = getattr(request, 'tenant', None)
-    profile = UserProfile.objects.filter(user=user, tenant=tenant).first()
-    stored = (profile.editor_password or '') if profile else ''
+    stored = _tenant_editor_password_hash(tenant)
     if not stored or not check_password(raw_password or '', stored):
         return False
     request.session[EDITOR_SESSION_KEY] = user.pk

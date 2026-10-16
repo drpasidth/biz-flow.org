@@ -1,0 +1,195 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block title %}สำรองข้อมูล Tenant{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+        <h2 class="mb-1">🗄️ สำรองข้อมูล Tenant</h2>
+        <div class="text-muted small">
+            Export ชุดข้อมูลครบชุด (เอกสาร · ไฟล์แนบ · log การอนุมัติ/เปลี่ยนแปลง · ประวัติเวอร์ชัน/Audit Trail)
+            · ใช้เป็นหลักฐานกับผู้ตรวจประเมิน ·
+            <a href="{% url 'sla_notice' %}" target="_blank" rel="noopener">SLA สำรอง/กู้คืน</a>
+            ·
+            <a href="{% url 'dpa_notice' %}" target="_blank" rel="noopener">DPA</a>
+        </div>
+    </div>
+    <a href="{% tenant_url 'accounting:company_settings' %}" class="btn btn-outline-secondary btn-sm">← ตั้งค่าบริษัท</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="card panel h-100 border-success">
+            <div class="card-header"><strong>สำรองเอง (Export ชุดเต็ม)</strong></div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    สร้างไฟล์ ZIP ชุดเดียว: SQL + media + activity log + tax audit trail
+                    แล้วดาวน์โหลดจาก Backup log เมื่อสถานะเป็นสำเร็จ
+                </p>
+                <form method="post" class="d-grid gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="export_now">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="include_media" value="1" id="exportMedia" checked>
+                        <label class="form-check-label" for="exportMedia">รวมไฟล์แนบ / สื่อ (แนะนำ)</label>
+                    </div>
+                    <button type="submit" class="btn btn-success">เริ่ม Export ชุดเต็ม (ZIP)</button>
+                </form>
+                <hr>
+                <div class="small text-muted mb-2">ทางเลือกเดิม (SQL อย่างเดียว)</div>
+                <a href="{% tenant_url 'accounting:company_settings_export_sql' %}" class="btn btn-outline-success btn-sm">Export SQL</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card panel h-100">
+            <div class="card-header"><strong>กำหนดเวลา export อัตโนมัติ</strong></div>
+            <div class="card-body">
+                <form method="post" class="row g-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_schedule">
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" name="enabled" value="1" id="schedEnabled" {% if schedule.enabled %}checked{% endif %}>
+                            <label class="form-check-label" for="schedEnabled">เปิด export อัตโนมัติ</label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">ความถี่</label>
+                        <select name="frequency" class="form-select">
+                            <option value="daily" {% if schedule.frequency == 'daily' %}selected{% endif %}>รายวัน</option>
+                            <option value="weekly" {% if schedule.frequency == 'weekly' %}selected{% endif %}>รายสัปดาห์</option>
+                            <option value="monthly" {% if schedule.frequency == 'monthly' %}selected{% endif %}>รายเดือน</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">วัน (รายสัปดาห์)</label>
+                        <select name="weekday" class="form-select">
+                            {% for val, label in weekday_choices %}
+                            <option value="{{ val }}" {% if schedule.weekday == val %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่ (รายเดือน 1–28)</label>
+                        <input type="number" name="day_of_month" class="form-control" min="1" max="28" value="{{ schedule.day_of_month|default:1 }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">เวลา</label>
+                        <input type="time" name="schedule_time" class="form-control" value="{{ schedule.schedule_time|time:'H:i' }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">เก็บสูงสุด (ไฟล์)</label>
+                        <input type="number" name="keep_copies" class="form-control" min="1" max="60" value="{{ schedule.keep_copies|default:7 }}">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="include_media" value="1" id="schedMedia" {% if schedule.include_media %}checked{% endif %}>
+                            <label class="form-check-label" for="schedMedia">รวมไฟล์แนบ</label>
+                        </div>
+                    </div>
+                    <div class="col-12 small text-muted">
+                        รันล่าสุด:
+                        {% if schedule.last_run_at %}{{ schedule.last_run_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}
+                        · ครั้งถัดไป:
+                        {% if schedule.next_run_at %}{{ schedule.next_run_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">บันทึกกำหนดเวลา</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card panel">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>Backup log (หลักฐานผู้ตรวจประเมิน)</strong>
+        <span class="small text-muted">แสดง 50 รายการล่าสุด</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>เวลา</th>
+                    <th>ประเภท</th>
+                    <th>สถานะ</th>
+                    <th>ไฟล์ / ขนาด</th>
+                    <th>ผู้ขอ</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr data-log-id="{{ log.id }}" data-status="{{ log.status }}">
+                    <td class="small">{{ log.created_at|date:"d/m/Y H:i:s" }}</td>
+                    <td class="small">{{ log.get_trigger_display }}</td>
+                    <td class="small">
+                        {% if log.status == 'success' %}
+                        <span class="badge text-bg-success">สำเร็จ</span>
+                        {% elif log.status == 'failed' %}
+                        <span class="badge text-bg-danger">ไม่สำเร็จ</span>
+                        {% elif log.status == 'running' %}
+                        <span class="badge text-bg-warning">กำลังสำรอง</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">รอคิว</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        {% if log.filename %}
+                        <div>{{ log.filename }}</div>
+                        <div class="text-muted">{% if log.size_bytes %}{{ log.size_bytes|filesizeformat }}{% endif %}
+                            {% if log.sha256 %}<code class="ms-1" title="{{ log.sha256 }}">sha256…{{ log.sha256|slice:"-8:" }}</code>{% endif %}
+                        </div>
+                        {% else %}—{% endif %}
+                        {% if log.error_message %}<div class="text-danger">{{ log.error_message|truncatechars:120 }}</div>{% endif %}
+                    </td>
+                    <td class="small">{{ log.requested_by_username|default:"—" }}</td>
+                    <td class="text-nowrap">
+                        {% if log.status == 'success' %}
+                        <a class="btn btn-sm btn-outline-success" href="{% tenant_url 'accounting:tenant_backup_download' log.id %}">ดาวน์โหลด</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{% tenant_url 'accounting:tenant_backup_evidence' log.id %}" target="_blank">หลักฐาน</a>
+                        {% elif log.status == 'queued' or log.status == 'running' %}
+                        <span class="text-muted small">รอสักครู่…</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-muted text-center py-4">ยังไม่มีบันทึกสำรอง — กด Export ชุดเต็มเพื่อเริ่ม</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+(function () {
+    const pending = Array.from(document.querySelectorAll('tr[data-status="queued"], tr[data-status="running"]'));
+    if (!pending.length) return;
+    const statusTpl = "{% tenant_url 'accounting:tenant_backup_status' 999999 %}";
+    const statusUrl = (id) => statusTpl.replace('999999', String(id));
+    let ticks = 0;
+    const timer = setInterval(async () => {
+        ticks += 1;
+        let still = 0;
+        for (const row of pending) {
+            const id = row.getAttribute('data-log-id');
+            const st = row.getAttribute('data-status');
+            if (st !== 'queued' && st !== 'running') continue;
+            still += 1;
+            try {
+                const res = await fetch(statusUrl(id), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const data = await res.json();
+                if (data.status === 'success' || data.status === 'failed') {
+                    location.reload();
+                    return;
+                }
+            } catch (e) { /* ignore */ }
+        }
+        if (!still || ticks > 90) clearInterval(timer);
+    }, 4000);
+})();
+</script>
+{% endblock %}

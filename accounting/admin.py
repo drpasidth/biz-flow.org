@@ -7,7 +7,8 @@ from .models import (
     Account, AIChatQAEntry, AIChatSetting, AppVersion, ConsentRecord, Currency, Customer, CustomerDeposit, DepreciationRun, DepreciationRunLine, ETaxDocument, ExchangeRate, FixedAsset,
     Invoice, InvoiceItem, JobCost, JobOrder, JobOrderEmployee, Journal, JournalLine,
     OverheadPool, Package, Payment, Product, Purchase, PurchaseItem, QuickTutorial,
-    Receipt, SecurityIncident, StockBalance, StockMove, Supplier, Tenant, UserProfile, UserTwoFactor,
+    Receipt, SecurityIncident, StockBalance, StockMove, Supplier, Tenant, TenantBackupLog,
+    TenantBackupSchedule, UserProfile, UserTwoFactor,
     VendorDeposit, Warehouse,
 )
 from .permissions import FEATURES, FEATURE_GROUPS, invalidate_tenant_permissions
@@ -106,6 +107,21 @@ class TenantAdmin(admin.ModelAdmin):
             obj.apply_package(obj.package, start_trial=True)
         super().save_model(request, obj, form, change)
         invalidate_tenant_permissions(obj)
+
+
+@admin.register(TenantBackupSchedule)
+class TenantBackupScheduleAdmin(admin.ModelAdmin):
+    list_display = ('tenant', 'enabled', 'frequency', 'schedule_time', 'next_run_at', 'last_run_at')
+    list_filter = ('enabled', 'frequency')
+    search_fields = ('tenant__slug', 'tenant__name')
+
+
+@admin.register(TenantBackupLog)
+class TenantBackupLogAdmin(admin.ModelAdmin):
+    list_display = ('tenant', 'status', 'trigger', 'filename', 'size_bytes', 'created_at')
+    list_filter = ('status', 'trigger')
+    search_fields = ('tenant__slug', 'filename', 'sha256')
+    readonly_fields = ('created_at', 'manifest')
 
 
 admin.site.register(AppVersion)

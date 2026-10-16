@@ -1,0 +1,541 @@
+{% extends 'accounting/base.html' %}
+{% load accounting_extras %}
+
+{% block extra_head %}
+<style>
+    .lb-wrap { display: grid; grid-template-columns: 220px 1fr 340px; gap: 16px; align-items: start; }
+    @media (max-width: 1100px) { .lb-wrap { grid-template-columns: 1fr; } }
+    .lb-panel {
+        background: #fff; border: 1px solid #dee2e6; border-radius: 12px; padding: 14px;
+    }
+    .lb-panel h2 { font-size: 0.95rem; font-weight: 700; margin-bottom: 10px; }
+    .lb-palette button {
+        width: 100%; text-align: left; margin-bottom: 6px;
+        border: 1px dashed #adb5bd; background: #f8f9fa; border-radius: 8px; padding: 8px 10px;
+        font-size: 0.85rem;
+    }
+    .lb-palette button:hover { border-color: #0d6efd; background: #eef5ff; }
+    .lb-canvas {
+        min-height: 520px; background: #eef3f8;
+        border: 1px solid #d0dbe8; border-radius: 12px; padding: 14px;
+    }
+    .lb-block {
+        background: #fff; border: 1px solid #d7e3ef; border-radius: 10px;
+        padding: 12px 14px; margin-bottom: 10px; cursor: grab;
+        display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start;
+    }
+    .lb-block.is-editing { border-color: #0d6efd; box-shadow: 0 0 0 3px rgba(13,110,253,.15); }
+    .lb-block.is-hidden { opacity: .55; }
+    .lb-handle { color: #6c757d; font-size: 1.1rem; line-height: 1; padding-top: 2px; }
+    .lb-block .preview-title { font-weight: 700; font-size: 0.92rem; color: #0b3a73; }
+    .lb-block .preview-meta { font-size: 0.78rem; color: #6c757d; }
+    .lb-sortable-ghost { opacity: .4; }
+    .feat-row { border: 1px solid #eee; border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #fafbfc; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h1 class="mb-0">ออกแบบเลย์เอาต์ E-Shop (Software)</h1>
+        <small class="text-muted">ลากวางบล็อกข้อความ / รูป / คุณสมบัติ / แพ็กเกจ ฯลฯ — แสดงบนหน้าร้านจริงทันทีหลังบันทึก</small>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#layoutBuilderGuideModal">
+            <i class="bi bi-book me-1"></i>คู่มือการใช้งาน
+        </button>
+        <a href="{% tenant_url 'accounting:ecommerce_settings' %}?style=software" class="btn btn-outline-secondary">ตั้งค่าร้าน (แบรนด์/VAT)</a>
+        <a href="{% tenant_url 'accounting:online_products' %}" class="btn btn-primary" target="_blank" rel="noopener">เปิดดูหน้าร้าน</a>
+    </div>
+</div>
+
+{# ── User guide modal ── #}
+<div class="modal fade" id="layoutBuilderGuideModal" tabindex="-1" aria-labelledby="layoutBuilderGuideTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#0b3a73;color:#fff;">
+                <h5 class="modal-title" id="layoutBuilderGuideTitle">
+                    <i class="bi bi-book me-2"></i>คู่มือการใช้งาน — ออกแบบเลย์เอาต์ E-Shop (Software)
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">ใช้หน้านี้จัดหน้าแรกของร้านสไตล์ <strong>Software Sales</strong> แบบลากวาง — เปลี่ยนลำดับและเนื้อหาแล้วเปิดดูหน้าร้านได้ทันที</p>
+
+                <h6 class="fw-bold text-primary mt-3">1) โครงสร้างหน้าจอ</h6>
+                <ul class="mb-3">
+                    <li><strong>แถบซ้าย — เพิ่มบล็อก:</strong> กดปุ่มเพื่อเพิ่มส่วนใหม่ (Hero, ข้อความ, รูป ฯลฯ)</li>
+                    <li><strong>กลาง — เลย์เอาต์:</strong> รายการบล็อกตามลำดับที่ลูกค้าเห็นบนหน้าร้าน</li>
+                    <li><strong>ขวา — แก้ไขบล็อก:</strong> กรอกข้อความภาษาไทย/อังกฤษ อัปโหลดรูป ตั้งลิงก์ปุ่ม</li>
+                </ul>
+
+                <h6 class="fw-bold text-primary">2) จัดลำดับด้วยการลากวาง</h6>
+                <ol class="mb-3">
+                    <li>จับไอคอน <strong>⠿</strong> ด้านซ้ายของบล็อก</li>
+                    <li>ลากขึ้น–ลงไปตำแหน่งที่ต้องการ แล้วปล่อย</li>
+                    <li>ระบบบันทึกลำดับอัตโนมัติ (ไม่ต้องกดปุ่มบันทึกลำดับ)</li>
+                </ol>
+
+                <h6 class="fw-bold text-primary">3) แก้ไขเนื้อหาบล็อก</h6>
+                <ol class="mb-3">
+                    <li>กดปุ่ม <strong>แก้ไข</strong> ที่บล็อกที่ต้องการ</li>
+                    <li>กรอกหัวข้อ / คำโปรย / เนื้อหา (ช่อง EN ว่างจะใช้ข้อความไทยแทน)</li>
+                    <li>ติ๊ก <strong>แสดงบนหน้าร้าน</strong> เพื่อเปิด/ซ่อนโดยไม่ต้องลบ</li>
+                    <li>กด <strong>บันทึกบล็อก</strong></li>
+                </ol>
+
+                <h6 class="fw-bold text-primary">4) ประเภทบล็อกที่แนะนำ</h6>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr><th>บล็อก</th><th>ใช้ทำอะไร</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Hero / หัวแบนเนอร์</td><td>หัวข้อหลัก + คำอธิบาย + ปุ่ม · ตั้งขนาดรูป / ขยายใหญ่ / คลิกซูมรูป</td></tr>
+                            <tr><td>หัวข้อส่วน</td><td>หัวข้อกลางหน้า (เช่น ก่อนรายการถัดไป)</td></tr>
+                            <tr><td>ข้อความ</td><td>ย่อหน้าอธิบายผลิตภัณฑ์ / นโยบาย</td></tr>
+                            <tr><td>รูปภาพ</td><td>ใส่ภาพโปรโมต จัดซ้าย/กลาง/ขวา</td></tr>
+                            <tr><td>คุณสมบัติ (การ์ด)</td><td>ชุดการ์ดจุดเด่น — เพิ่มหลายใบได้ในแผงแก้ไข</td></tr>
+                            <tr><td>แพ็กเกจสินค้า</td><td>เพิ่มการ์ดแพ็กเกจเอง (ชื่อ/ราคา/รายละเอียด/ปุ่ม) หรือติ๊กแสดงสินค้าจากคลังออนไลน์</td></tr>
+                            <tr><td>ติดต่อเรา</td><td>แบบฟอร์มติดต่อ + ข้อความแนะนำ</td></tr>
+                            <tr><td>ปุ่มเรียกใช้</td><td>แถบ CTA เต็มความกว้าง</td></tr>
+                            <tr><td>ช่องว่าง</td><td>เว้นระยะห่างระหว่างส่วน (กำหนดความสูงเป็น px)</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h6 class="fw-bold text-primary">5) ตรวจผลบนหน้าร้าน</h6>
+                <ol class="mb-3">
+                    <li>กด <strong>เปิดดูหน้าร้าน</strong> (แท็บใหม่)</li>
+                    <li>รีเฟรชหน้าหากเพิ่งบันทึกบล็อก</li>
+                    <li>ตรวจว่าสไตล์ที่ใช้งานอยู่เป็น <strong>Software Sales</strong> (ปุ่ม «ใช้สไตล์นี้กับหน้าร้าน» ในตั้งค่าร้าน)</li>
+                </ol>
+
+                <h6 class="fw-bold text-primary">6) สิ่งที่ตั้งนอกหน้านี้</h6>
+                <ul class="mb-3">
+                    <li><strong>ตั้งค่าร้าน (แบรนด์/VAT):</strong> ชื่อร้าน โลโก้ แถบประกาศ VAT PromptPay</li>
+                    <li><strong>จัดการสินค้า:</strong> แพ็กเกจที่โชว์ในบล็อก «แพ็กเกจสินค้า»</li>
+                    <li><strong>รีเซ็ตเลย์เอาต์:</strong> ล้างบล็อกทั้งหมดแล้วสร้างชุดเริ่มต้นใหม่ (ระวัง — กู้คืนยาก)</li>
+                </ul>
+
+                <div class="alert alert-warning mb-0 small">
+                    <strong>เคล็ดลับ:</strong> ใช้ Anchor เช่น <code>features</code> / <code>pricing</code> / <code>contact</code>
+                    ให้ตรงกับเมนูหน้าร้าน (#features #pricing #contact) เพื่อให้ปุ่มนำทางเลื่อนไปถูกส่วน
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ปิด</button>
+                <a href="{% tenant_url 'accounting:online_products' %}" class="btn btn-primary" target="_blank" rel="noopener">เปิดดูหน้าร้าน</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="lb-wrap">
+    <!-- Palette -->
+    <aside class="lb-panel lb-palette">
+        <h2>เพิ่มบล็อก</h2>
+        {% for value, label in block_type_choices %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_block">
+            <input type="hidden" name="block_type" value="{{ value }}">
+            <button type="submit"><i class="bi bi-plus-lg me-1"></i>{{ label }}</button>
+        </form>
+        {% endfor %}
+        <hr>
+        <form method="post" onsubmit="return confirm('รีเซ็ตเลย์เอาต์ทั้งหมดเป็นค่าเริ่มต้น?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reset_layout">
+            <button type="submit" class="btn btn-sm btn-outline-danger w-100">รีเซ็ตเลย์เอาต์</button>
+        </form>
+    </aside>
+
+    <!-- Canvas -->
+    <section class="lb-canvas">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong>เลย์เอาต์หน้าแรก</strong>
+            <span class="small text-muted">ลากแถวเพื่อจัดลำดับ</span>
+        </div>
+        <div id="lbSortable">
+            {% for b in blocks %}
+            <div class="lb-block {% if editing and editing.id == b.id %}is-editing{% endif %} {% if not b.is_visible %}is-hidden{% endif %}"
+                 data-id="{{ b.id }}">
+                <div class="lb-handle" title="ลากจัดลำดับ">⠿</div>
+                <div>
+                    <div class="preview-title">
+                        <i class="bi {{ b.type_icon }} me-1"></i>
+                        {% if b.title %}{{ b.title }}{% else %}{{ b.type_label }}{% endif %}
+                        {% if not b.is_visible %}<span class="badge text-bg-secondary ms-1">ซ่อน</span>{% endif %}
+                    </div>
+                    <div class="preview-meta">{{ b.type_label }}
+                        {% if b.subtitle %} · {{ b.subtitle|truncatechars:60 }}{% elif b.body %} · {{ b.body|truncatechars:60 }}{% endif %}
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <a class="btn btn-sm btn-outline-primary" href="?edit={{ b.id }}">แก้ไข</a>
+                </div>
+            </div>
+            {% empty %}
+            <div class="alert alert-light border">ยังไม่มีบล็อก — กดเพิ่มจากแถบซ้าย</div>
+            {% endfor %}
+        </div>
+        <form id="reorderForm" method="post" class="d-none">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reorder">
+            <input type="hidden" name="order" id="reorderPayload" value="">
+        </form>
+    </section>
+
+    <!-- Editor -->
+    <aside class="lb-panel">
+        <h2>แก้ไขบล็อก</h2>
+        {% if editing %}
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_block">
+            <input type="hidden" name="block_id" value="{{ editing.id }}">
+            <div class="mb-2 small text-muted">ประเภท: <strong>{{ editing.get_block_type_display }}</strong></div>
+
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="is_visible" value="1" id="visCheck"
+                       {% if editing.is_visible %}checked{% endif %}>
+                <label class="form-check-label" for="visCheck">แสดงบนหน้าร้าน</label>
+            </div>
+
+            {% if editing.block_type == 'hero' %}
+            <div class="border rounded-3 p-3 mb-3" style="background:#eef6ff;border-color:#b6d4fe!important;">
+                <div class="fw-bold mb-1"><i class="bi bi-images me-1"></i>รูปภาพ Hero (ได้สูงสุด 3 รูป)</div>
+                <div class="form-text mb-2">อัปโหลดหรือใส่ URL — ถ้ามีมากกว่า 1 รูป หน้าร้านจะเลื่อนเป็นสไลด์</div>
+
+                <div class="border rounded p-2 mb-2 bg-white">
+                    <div class="small fw-semibold mb-1">รูปที่ 1</div>
+                    <input class="form-control form-control-sm mb-1" type="file" name="image" accept="image/*">
+                    {% if editing.image %}
+                    <img src="{{ editing.image.url }}" alt="" class="img-fluid rounded border mb-1" style="max-height:90px;">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="clear_image" value="1" id="clrImg1"><label class="form-check-label" for="clrImg1">ลบรูปอัปโหลด</label></div>
+                    {% elif editing.settings.image_url %}
+                    <img src="{{ editing.settings.image_url }}" alt="" class="img-fluid rounded border mb-1" style="max-height:90px;" onerror="this.style.display='none'">
+                    {% endif %}
+                    <input class="form-control form-control-sm" type="url" name="image_url" value="{{ editing.settings.image_url|default:'' }}" placeholder="หรือ URL รูป https://...">
+                </div>
+
+                <div class="border rounded p-2 mb-2 bg-white">
+                    <div class="small fw-semibold mb-1">รูปที่ 2</div>
+                    <input class="form-control form-control-sm mb-1" type="file" name="image_2" accept="image/*">
+                    {% if editing.image_2 %}
+                    <img src="{{ editing.image_2.url }}" alt="" class="img-fluid rounded border mb-1" style="max-height:90px;">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="clear_image_2" value="1" id="clrImg2"><label class="form-check-label" for="clrImg2">ลบรูปอัปโหลด</label></div>
+                    {% elif editing.settings.image_url_2 %}
+                    <img src="{{ editing.settings.image_url_2 }}" alt="" class="img-fluid rounded border mb-1" style="max-height:90px;" onerror="this.style.display='none'">
+                    {% endif %}
+                    <input class="form-control form-control-sm" type="url" name="image_url_2" value="{{ editing.settings.image_url_2|default:'' }}" placeholder="หรือ URL รูป https://...">
+                </div>
+
+                <div class="border rounded p-2 mb-0 bg-white">
+                    <div class="small fw-semibold mb-1">รูปที่ 3</div>
+                    <input class="form-control form-control-sm mb-1" type="file" name="image_3" accept="image/*">
+                    {% if editing.image_3 %}
+                    <img src="{{ editing.image_3.url }}" alt="" class="img-fluid rounded border mb-1" style="max-height:90px;">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="clear_image_3" value="1" id="clrImg3"><label class="form-check-label" for="clrImg3">ลบรูปอัปโหลด</label></div>
+                    {% elif editing.settings.image_url_3 %}
+                    <img src="{{ editing.settings.image_url_3 }}" alt="" class="img-fluid rounded border mb-1" style="max-height:90px;" onerror="this.style.display='none'">
+                    {% endif %}
+                    <input class="form-control form-control-sm" type="url" name="image_url_3" value="{{ editing.settings.image_url_3|default:'' }}" placeholder="หรือ URL รูป https://...">
+                </div>
+            </div>
+            {% endif %}
+
+            {% if editing.block_type != 'spacer' and editing.block_type != 'image' %}
+            <div class="mb-2">
+                <label class="form-label">หัวข้อ (ไทย)</label>
+                <input class="form-control form-control-sm" name="title" value="{{ editing.title }}">
+            </div>
+            <div class="mb-2">
+                <label class="form-label">หัวข้อ (EN)</label>
+                <input class="form-control form-control-sm" name="title_en" value="{{ editing.title_en }}">
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'hero' or editing.block_type == 'heading' or editing.block_type == 'features' or editing.block_type == 'products' %}
+            <div class="mb-2">
+                <label class="form-label">คำโปรย / หัวรอง (ไทย)</label>
+                <input class="form-control form-control-sm" name="subtitle" value="{{ editing.subtitle }}">
+            </div>
+            <div class="mb-2">
+                <label class="form-label">คำโปรย (EN)</label>
+                <input class="form-control form-control-sm" name="subtitle_en" value="{{ editing.subtitle_en }}">
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'hero' or editing.block_type == 'text' or editing.block_type == 'contact' or editing.block_type == 'cta' %}
+            <div class="mb-2">
+                <label class="form-label">เนื้อหา (ไทย)</label>
+                <textarea class="form-control form-control-sm" name="body" rows="4">{{ editing.body }}</textarea>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">เนื้อหา (EN)</label>
+                <textarea class="form-control form-control-sm" name="body_en" rows="3">{{ editing.body_en }}</textarea>
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'image' or editing.block_type == 'cta' %}
+            <div class="mb-2">
+                <label class="form-label">รูปภาพ</label>
+                <input class="form-control form-control-sm" type="file" name="image" accept="image/*">
+                {% if editing.image %}
+                <div class="mt-2"><img src="{{ editing.image.url }}" alt="" style="max-height:80px;"></div>
+                <div class="form-check mt-1">
+                    <input class="form-check-input" type="checkbox" name="clear_image" value="1" id="clrImg">
+                    <label class="form-check-label" for="clrImg">ลบรูป</label>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'hero' or editing.block_type == 'cta' or editing.block_type == 'image' %}
+            <div class="mb-2">
+                <label class="form-label">ลิงก์ปุ่ม / URL</label>
+                <input class="form-control form-control-sm" name="link_url" value="{{ editing.link_url }}" placeholder="#pricing">
+            </div>
+            <div class="mb-2">
+                <label class="form-label">ข้อความปุ่ม (ไทย)</label>
+                <input class="form-control form-control-sm" name="link_label" value="{{ editing.link_label }}">
+            </div>
+            <div class="mb-2">
+                <label class="form-label">ข้อความปุ่ม (EN)</label>
+                <input class="form-control form-control-sm" name="link_label_en" value="{{ editing.link_label_en }}">
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'hero' %}
+            <hr>
+            <div class="mb-2">
+                <label class="form-label">รูปแบบรูปภาพหัวข้อหลัก</label>
+                <select class="form-select form-select-sm" name="image_layout">
+                    <option value="side" {% if editing.settings.image_layout != 'wide' and editing.settings.image_layout != 'full' %}selected{% endif %}>ด้านขวา (มาตรฐาน)</option>
+                    <option value="wide" {% if editing.settings.image_layout == 'wide' %}selected{% endif %}>ด้านขวาขยายใหญ่</option>
+                    <option value="full" {% if editing.settings.image_layout == 'full' %}selected{% endif %}>เต็มความกว้างใต้หัวข้อ</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">การแสดงหลายรูป</label>
+                <select class="form-select form-select-sm" name="image_display">
+                    <option value="all" {% if editing.settings.image_display != 'carousel' %}selected{% endif %}>แสดงทั้งหมดพร้อมกัน</option>
+                    <option value="carousel" {% if editing.settings.image_display == 'carousel' %}selected{% endif %}>เลื่อนเป็นสไลด์ (Carousel)</option>
+                </select>
+                <div class="form-text">ใช้เมื่อมีรูปมากกว่า 1 รูป</div>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">ความสูงรูปสูงสุด (px)</label>
+                <input class="form-control form-control-sm" type="number" min="120" max="900" name="hero_max_height"
+                       value="{{ editing.settings.max_height|default:420 }}">
+                <div class="form-text">ยิ่งมาก รูปยิ่งใหญ่ (แนะนำ 360–560)</div>
+            </div>
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="hero_lightbox" value="1" id="heroLightbox"
+                       {% if editing.settings.lightbox != False %}checked{% endif %}>
+                <label class="form-check-label" for="heroLightbox">คลิกขยายรูปภาพบนหน้าร้าน</label>
+            </div>
+            <div class="mb-2"><label class="form-label">กล่องด้านขวา — หัวข้อ <span class="text-muted">(ใช้เมื่อไม่มีรูป)</span></label>
+                <input class="form-control form-control-sm" name="side_title" value="{{ editing.settings.side_title|default:'' }}"></div>
+            <div class="mb-2"><label class="form-label">กล่องด้านขวา — หัวข้อ EN</label>
+                <input class="form-control form-control-sm" name="side_title_en" value="{{ editing.settings.side_title_en|default:'' }}"></div>
+            <div class="mb-2"><label class="form-label">กล่องด้านขวา — ข้อความ</label>
+                <textarea class="form-control form-control-sm" name="side_text" rows="3">{{ editing.settings.side_text|default:'' }}</textarea></div>
+            <div class="mb-2"><label class="form-label">ปุ่มรอง</label>
+                <input class="form-control form-control-sm mb-1" name="secondary_cta_label" value="{{ editing.settings.secondary_cta_label|default:'' }}" placeholder="ดูคุณสมบัติ">
+                <input class="form-control form-control-sm" name="secondary_cta_url" value="{{ editing.settings.secondary_cta_url|default:'#features' }}"></div>
+            {% endif %}
+
+            {% if editing.block_type == 'features' %}
+            <div class="mb-2">
+                <label class="form-label">Anchor id</label>
+                <input class="form-control form-control-sm" name="anchor" value="{{ editing.settings.anchor|default:'features' }}">
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong class="small">การ์ดคุณสมบัติ</strong>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="addFeatRow">+ เพิ่มการ์ด</button>
+            </div>
+            <div id="featRows">
+                {% for item in editing.settings.items %}
+                <div class="feat-row">
+                    <input class="form-control form-control-sm mb-1" name="feat_title" value="{{ item.title }}" placeholder="หัวข้อไทย">
+                    <input class="form-control form-control-sm mb-1" name="feat_title_en" value="{{ item.title_en }}" placeholder="Title EN">
+                    <textarea class="form-control form-control-sm mb-1" name="feat_text" rows="2" placeholder="รายละเอียดไทย">{{ item.text }}</textarea>
+                    <textarea class="form-control form-control-sm" name="feat_text_en" rows="2" placeholder="Detail EN">{{ item.text_en }}</textarea>
+                </div>
+                {% empty %}
+                <div class="feat-row">
+                    <input class="form-control form-control-sm mb-1" name="feat_title" placeholder="หัวข้อไทย">
+                    <input class="form-control form-control-sm mb-1" name="feat_title_en" placeholder="Title EN">
+                    <textarea class="form-control form-control-sm mb-1" name="feat_text" rows="2" placeholder="รายละเอียดไทย"></textarea>
+                    <textarea class="form-control form-control-sm" name="feat_text_en" rows="2" placeholder="Detail EN"></textarea>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'products' %}
+            <div class="mb-2">
+                <label class="form-label">Anchor id</label>
+                <input class="form-control form-control-sm" name="anchor" value="{{ editing.settings.anchor|default:'pricing' }}">
+            </div>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="show_catalog" value="1" id="showCatalog"
+                       {% if editing.settings.show_catalog %}checked{% endif %}>
+                <label class="form-check-label" for="showCatalog">แสดงสินค้าจากคลังออนไลน์ด้วย</label>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong class="small">การ์ดแพ็กเกจ</strong>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="addPkgRow">+ เพิ่มการ์ด</button>
+            </div>
+            <div id="pkgRows">
+                {% for item in editing.settings.items %}
+                <div class="feat-row pkg-row">
+                    <input class="form-control form-control-sm mb-1" name="pkg_title" value="{{ item.title }}" placeholder="ชื่อแพ็กเกจ (ไทย)">
+                    <input class="form-control form-control-sm mb-1" name="pkg_title_en" value="{{ item.title_en }}" placeholder="Package name (EN)">
+                    <div class="row g-1 mb-1">
+                        <div class="col-7">
+                            <input class="form-control form-control-sm" name="pkg_price" value="{{ item.price }}" placeholder="ราคา เช่น 1,990">
+                        </div>
+                        <div class="col-5">
+                            <input class="form-control form-control-sm" name="pkg_unit" value="{{ item.unit }}" placeholder="หน่วย เช่น เดือน">
+                        </div>
+                    </div>
+                    <textarea class="form-control form-control-sm mb-1" name="pkg_text" rows="2" placeholder="รายละเอียดไทย">{{ item.text }}</textarea>
+                    <textarea class="form-control form-control-sm mb-1" name="pkg_text_en" rows="2" placeholder="Detail EN">{{ item.text_en }}</textarea>
+                    <input class="form-control form-control-sm mb-1" name="pkg_button" value="{{ item.button }}" placeholder="ข้อความปุ่ม เช่น ติดต่อสั่งซื้อ">
+                    <input class="form-control form-control-sm mb-1" name="pkg_button_en" value="{{ item.button_en }}" placeholder="Button label EN">
+                    <input class="form-control form-control-sm" name="pkg_link" value="{{ item.link }}" placeholder="ลิงก์ปุ่ม เช่น #contact">
+                </div>
+                {% empty %}
+                <div class="feat-row pkg-row">
+                    <input class="form-control form-control-sm mb-1" name="pkg_title" placeholder="ชื่อแพ็กเกจ (ไทย)">
+                    <input class="form-control form-control-sm mb-1" name="pkg_title_en" placeholder="Package name (EN)">
+                    <div class="row g-1 mb-1">
+                        <div class="col-7">
+                            <input class="form-control form-control-sm" name="pkg_price" placeholder="ราคา เช่น 1,990">
+                        </div>
+                        <div class="col-5">
+                            <input class="form-control form-control-sm" name="pkg_unit" placeholder="หน่วย เช่น เดือน">
+                        </div>
+                    </div>
+                    <textarea class="form-control form-control-sm mb-1" name="pkg_text" rows="2" placeholder="รายละเอียดไทย"></textarea>
+                    <textarea class="form-control form-control-sm mb-1" name="pkg_text_en" rows="2" placeholder="Detail EN"></textarea>
+                    <input class="form-control form-control-sm mb-1" name="pkg_button" placeholder="ข้อความปุ่ม เช่น ติดต่อสั่งซื้อ">
+                    <input class="form-control form-control-sm mb-1" name="pkg_button_en" placeholder="Button label EN">
+                    <input class="form-control form-control-sm" name="pkg_link" value="#contact" placeholder="ลิงก์ปุ่ม เช่น #contact">
+                </div>
+                {% endfor %}
+            </div>
+            <p class="small text-muted mt-1 mb-0">กด «+ เพิ่มการ์ด» แล้วกดบันทึกบล็อก — หรือติ๊กแสดงสินค้าจากคลังถ้ามีแพ็กเกจในจัดการสินค้า</p>
+            {% endif %}
+
+            {% if editing.block_type == 'contact' %}
+            <div class="mb-2">
+                <label class="form-label">Anchor id</label>
+                <input class="form-control form-control-sm" name="anchor" value="{{ editing.settings.anchor|default:'' }}">
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'spacer' %}
+            <div class="mb-2">
+                <label class="form-label">ความสูง (px)</label>
+                <input class="form-control form-control-sm" type="number" min="8" max="240" name="spacer_height"
+                       value="{{ editing.settings.height|default:48 }}">
+            </div>
+            {% endif %}
+
+            {% if editing.block_type == 'image' %}
+            <div class="mb-2">
+                <label class="form-label">จัดตำแหน่ง</label>
+                <select class="form-select form-select-sm" name="align">
+                    <option value="left" {% if editing.settings.align == 'left' %}selected{% endif %}>ซ้าย</option>
+                    <option value="center" {% if editing.settings.align != 'left' and editing.settings.align != 'right' %}selected{% endif %}>กลาง</option>
+                    <option value="right" {% if editing.settings.align == 'right' %}selected{% endif %}>ขวา</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">สูงสุด (px)</label>
+                <input class="form-control form-control-sm" type="number" name="max_height" min="80" max="640"
+                       value="{{ editing.settings.max_height|default:320 }}">
+            </div>
+            {% endif %}
+
+            <button type="submit" class="btn btn-primary w-100 mt-2">บันทึกบล็อก</button>
+        </form>
+        <form method="post" class="mt-2" onsubmit="return confirm('ลบบล็อกนี้?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_block">
+            <input type="hidden" name="block_id" value="{{ editing.id }}">
+            <button type="submit" class="btn btn-outline-danger w-100 btn-sm">ลบบล็อก</button>
+        </form>
+        {% else %}
+        <p class="text-muted small mb-0">เลือกบล็อกจากแคนวาสแล้วกด «แก้ไข» หรือเพิ่มบล็อกใหม่จากแถบซ้าย</p>
+        {% endif %}
+    </aside>
+</div>
+
+<script>
+(function () {
+    const el = document.getElementById('lbSortable');
+    if (!el || typeof Sortable === 'undefined') return;
+    const csrf = document.querySelector('#reorderForm input[name=csrfmiddlewaretoken]')?.value;
+    Sortable.create(el, {
+        handle: '.lb-handle',
+        animation: 150,
+        ghostClass: 'lb-sortable-ghost',
+        onEnd: function () {
+            const ids = Array.from(el.querySelectorAll('.lb-block')).map(n => n.dataset.id);
+            const fd = new FormData();
+            fd.append('action', 'reorder');
+            fd.append('order', JSON.stringify(ids.map(Number)));
+            fd.append('csrfmiddlewaretoken', csrf);
+            fetch(window.location.pathname + window.location.search, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd,
+                credentials: 'same-origin',
+            });
+        }
+    });
+    const addFeat = document.getElementById('addFeatRow');
+    const featRows = document.getElementById('featRows');
+    if (addFeat && featRows) {
+        addFeat.addEventListener('click', function () {
+            const div = document.createElement('div');
+            div.className = 'feat-row';
+            div.innerHTML = `
+                <input class="form-control form-control-sm mb-1" name="feat_title" placeholder="หัวข้อไทย">
+                <input class="form-control form-control-sm mb-1" name="feat_title_en" placeholder="Title EN">
+                <textarea class="form-control form-control-sm mb-1" name="feat_text" rows="2" placeholder="รายละเอียดไทย"></textarea>
+                <textarea class="form-control form-control-sm" name="feat_text_en" rows="2" placeholder="Detail EN"></textarea>`;
+            featRows.appendChild(div);
+        });
+    }
+    const addPkg = document.getElementById('addPkgRow');
+    const pkgRows = document.getElementById('pkgRows');
+    if (addPkg && pkgRows) {
+        addPkg.addEventListener('click', function () {
+            const div = document.createElement('div');
+            div.className = 'feat-row pkg-row';
+            div.innerHTML = `
+                <input class="form-control form-control-sm mb-1" name="pkg_title" placeholder="ชื่อแพ็กเกจ (ไทย)">
+                <input class="form-control form-control-sm mb-1" name="pkg_title_en" placeholder="Package name (EN)">
+                <div class="row g-1 mb-1">
+                    <div class="col-7"><input class="form-control form-control-sm" name="pkg_price" placeholder="ราคา เช่น 1,990"></div>
+                    <div class="col-5"><input class="form-control form-control-sm" name="pkg_unit" placeholder="หน่วย เช่น เดือน"></div>
+                </div>
+                <textarea class="form-control form-control-sm mb-1" name="pkg_text" rows="2" placeholder="รายละเอียดไทย"></textarea>
+                <textarea class="form-control form-control-sm mb-1" name="pkg_text_en" rows="2" placeholder="Detail EN"></textarea>
+                <input class="form-control form-control-sm mb-1" name="pkg_button" placeholder="ข้อความปุ่ม เช่น ติดต่อสั่งซื้อ">
+                <input class="form-control form-control-sm mb-1" name="pkg_button_en" placeholder="Button label EN">
+                <input class="form-control form-control-sm" name="pkg_link" value="#contact" placeholder="ลิงก์ปุ่ม เช่น #contact">`;
+            pkgRows.appendChild(div);
+        });
+    }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% load accounting_extras %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>หลักฐานการสำรองข้อมูล — {{ tenant.name }}</title>
+    <style>
+        body { font-family: "Sarabun", "TH Sarabun New", sans-serif; font-size: 16pt; color: #111; margin: 24px; }
+        h1 { font-size: 20pt; margin: 0 0 8px; }
+        .meta { color: #444; font-size: 12pt; margin-bottom: 18px; }
+        table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12pt; }
+        th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; vertical-align: top; }
+        th { background: #f3f4f6; width: 28%; }
+        .note { margin-top: 18px; font-size: 11pt; color: #333; }
+        @media print { .no-print { display: none; } body { margin: 12mm; } }
+    </style>
+</head>
+<body>
+    <div class="no-print" style="margin-bottom:12px;">
+        <button onclick="window.print()">พิมพ์ / บันทึก PDF</button>
+        <a href="{% tenant_url 'accounting:tenant_backup' %}">← กลับ</a>
+    </div>
+    <h1>หลักฐานการสำรองข้อมูล Tenant (Backup Evidence)</h1>
+    <div class="meta">Biz-Flow · ใช้แสดงต่อผู้ตรวจประเมิน / ผู้สอบบัญชี</div>
+    <table>
+        <tr><th>องค์กร (Tenant)</th><td>{{ tenant.name }} ({{ tenant.slug }})</td></tr>
+        <tr><th>เลขอ้างอิง Backup log</th><td>#{{ log.id }}</td></tr>
+        <tr><th>ประเภท</th><td>{{ log.get_trigger_display }}</td></tr>
+        <tr><th>สถานะ</th><td>{{ log.get_status_display }}</td></tr>
+        <tr><th>เวลาเริ่ม</th><td>{% if log.started_at %}{{ log.started_at|date:"d/m/Y H:i:s" }}{% else %}—{% endif %}</td></tr>
+        <tr><th>เวลาเสร็จ</th><td>{% if log.finished_at %}{{ log.finished_at|date:"d/m/Y H:i:s" }}{% else %}—{% endif %}</td></tr>
+        <tr><th>ผู้ร้องขอ</th><td>{{ log.requested_by_username|default:"—" }}</td></tr>
+        <tr><th>ชื่อไฟล์</th><td>{{ log.filename|default:"—" }}</td></tr>
+        <tr><th>ขนาด</th><td>{% if log.size_bytes %}{{ log.size_bytes|filesizeformat }} ({{ log.size_bytes }} bytes){% else %}—{% endif %}</td></tr>
+        <tr><th>SHA-256</th><td style="word-break:break-all;">{{ log.sha256|default:"—" }}</td></tr>
+        <tr><th>รวมไฟล์แนบ</th><td>{% if log.include_media %}ใช่{% else %}ไม่{% endif %}</td></tr>
+        <tr><th>ขอบเขต</th><td>{{ log.scope_summary|default:"—" }}</td></tr>
+        <tr><th>จำนวนใน MANIFEST</th>
+            <td>
+                {% if log.manifest.counts %}
+                media={{ log.manifest.counts.media_files|default:0 }},
+                activity_log={{ log.manifest.counts.activity_log_rows|default:0 }},
+                tax_audit={{ log.manifest.counts.tax_audit_trail_rows|default:0 }},
+                sql_bytes={{ log.manifest.counts.sql_bytes|default:0 }}
+                {% else %}—{% endif %}
+            </td>
+        </tr>
+    </table>
+    <p class="note">
+        เอกสารนี้ยืนยันว่ามีการสำรองข้อมูล Tenant ตามบันทึกในระบบ Biz-Flow
+        ความรับผิดชอบระดับแพลตฟอร์มและลูกค้าเป็นไปตาม
+        <a href="{% url 'sla_notice' %}">SLA สำรอง/กู้คืน</a>
+        และ <a href="{% url 'dpa_notice' %}">DPA</a>
+        · จำนวนครั้งที่ดาวน์โหลดไฟล์นี้จากระบบ: {{ log.download_count }}
+    </p>
+</body>
+</html>

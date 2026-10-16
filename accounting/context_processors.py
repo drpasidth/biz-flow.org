@@ -166,6 +166,17 @@ def fiscal_year(request):
     date_format_meta = get_format_meta(
         getattr(company_setting, 'date_display_format', None) if company_setting else None
     )
+    sidebar_menu_customized = False
+    sidebar_hidden_keys = frozenset()
+    if tenant and request.user.is_authenticated:
+        try:
+            from .sidebar_menu import apply_sidebar_customization
+            sidebar_menu_customized, sidebar_hidden_keys = apply_sidebar_customization(
+                nav_can, company_setting, request, tenant,
+            )
+        except (ProgrammingError, Exception):
+            sidebar_menu_customized = False
+            sidebar_hidden_keys = frozenset()
     return {
         'current_tenant': tenant,
         'current_fy': current_fy,
@@ -205,6 +216,8 @@ def fiscal_year(request):
         'tenant_date_format_example': date_format_meta['example'],
         'tenant_date_input_placeholder': date_format_meta['placeholder'],
         'admin_url_path': getattr(settings, 'ADMIN_URL', 'admin/').lstrip('/'),
+        'sidebar_menu_customized': sidebar_menu_customized,
+        'sidebar_hidden_keys': sidebar_hidden_keys,
     }
 
 

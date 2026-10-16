@@ -2,6 +2,348 @@
 {% load accounting_extras %}
 
 {% block content %}
+{% if storefront_blocks %}
+  {% for block in storefront_blocks %}
+
+    {% if block.block_type == 'hero' %}
+    <section class="sw-hero py-5" {% if block.anchor %}id="{{ block.anchor }}"{% endif %}>
+        <div class="container py-lg-4">
+            {% if block.hero_image_layout == 'full' and block.display_image_urls %}
+            <div class="mb-4">
+                {% if block.display_subtitle %}<div class="sw-kicker mb-2">{{ block.display_subtitle }}</div>{% endif %}
+                {% if block.display_title %}<h1 class="display-5 mb-3">{{ block.display_title }}</h1>{% endif %}
+                {% if block.display_body %}<div class="lead text-secondary mb-4">{{ block.display_body|linebreaksbr }}</div>{% endif %}
+                {% if block.display_link_label %}
+                <a class="btn btn-primary btn-lg me-2" href="{{ block.link_url|default:'#pricing' }}">{{ block.display_link_label }}</a>
+                {% endif %}
+                {% if block.secondary_cta_label %}
+                <a class="btn btn-outline-primary btn-lg" href="{{ block.secondary_cta_url|default:'#features' }}">{{ block.secondary_cta_label }}</a>
+                {% endif %}
+            </div>
+            {% if block.hero_image_display == 'carousel' and block.hero_image_count > 1 %}
+            <div id="swHeroCarousel{{ block.id }}" class="carousel slide mx-auto" data-bs-ride="carousel" data-bs-interval="4500" style="max-width:960px;">
+                <div class="carousel-indicators">
+                    {% for url in block.display_image_urls %}
+                    <button type="button" data-bs-target="#swHeroCarousel{{ block.id }}" data-bs-slide-to="{{ forloop.counter0 }}" {% if forloop.first %}class="active" aria-current="true"{% endif %} aria-label="Slide {{ forloop.counter }}"></button>
+                    {% endfor %}
+                </div>
+                <div class="carousel-inner rounded-4 shadow-sm">
+                    {% for url in block.display_image_urls %}
+                    <div class="carousel-item {% if forloop.first %}active{% endif %}">
+                        {% if block.hero_lightbox %}
+                        <button type="button" class="btn p-0 border-0 bg-transparent w-100 sw-hero-zoom"
+                                data-bs-toggle="modal" data-bs-target="#swHeroLightbox"
+                                data-full="{{ url }}" title="คลิกเพื่อขยาย">
+                            <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}"
+                                 class="d-block w-100 sw-hero-img"
+                                 style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;cursor:zoom-in;">
+                        </button>
+                        {% else %}
+                        <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}" class="d-block w-100"
+                             style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;">
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <button class="carousel-control-prev" type="button" data-bs-target="#swHeroCarousel{{ block.id }}" data-bs-slide="prev">
+                    <span class="carousel-control-prev-icon rounded-circle p-3" style="background-color:rgba(11,58,115,.75);" aria-hidden="true"></span>
+                    <span class="visually-hidden">Previous</span>
+                </button>
+                <button class="carousel-control-next" type="button" data-bs-target="#swHeroCarousel{{ block.id }}" data-bs-slide="next">
+                    <span class="carousel-control-next-icon rounded-circle p-3" style="background-color:rgba(11,58,115,.75);" aria-hidden="true"></span>
+                    <span class="visually-hidden">Next</span>
+                </button>
+            </div>
+            <div class="small text-muted mt-2 text-center">{{ block.hero_image_count }} รูป — เลื่อนดูรูปถัดไป</div>
+            {% else %}
+            <div class="row g-3 justify-content-center">
+                {% for url in block.display_image_urls %}
+                <div class="{% if block.hero_image_count == 1 %}col-12 text-center{% elif block.hero_image_count == 2 %}col-md-6{% else %}col-md-4{% endif %}">
+                    {% if block.hero_lightbox %}
+                    <button type="button" class="btn p-0 border-0 bg-transparent w-100 sw-hero-zoom"
+                            data-bs-toggle="modal" data-bs-target="#swHeroLightbox"
+                            data-full="{{ url }}" title="คลิกเพื่อขยาย">
+                        <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}"
+                             class="img-fluid rounded-4 shadow-sm w-100 sw-hero-img"
+                             style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;cursor:zoom-in;">
+                    </button>
+                    {% else %}
+                    <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}"
+                         class="img-fluid rounded-4 shadow-sm w-100"
+                         style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;">
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if block.hero_lightbox %}
+            <div class="small text-muted mt-2 text-center"><i class="fas fa-search-plus me-1"></i>คลิกเพื่อขยายรูป</div>
+            {% endif %}
+            {% else %}
+            <div class="row align-items-center g-4">
+                <div class="{% if block.hero_image_layout == 'wide' %}col-lg-5{% else %}col-lg-7{% endif %}">
+                    {% if block.display_subtitle %}<div class="sw-kicker mb-2">{{ block.display_subtitle }}</div>{% endif %}
+                    {% if block.display_title %}<h1 class="display-5 mb-3">{{ block.display_title }}</h1>{% endif %}
+                    {% if block.display_body %}<div class="lead text-secondary mb-4">{{ block.display_body|linebreaksbr }}</div>{% endif %}
+                    {% if block.display_link_label %}
+                    <a class="btn btn-primary btn-lg me-2" href="{{ block.link_url|default:'#pricing' }}">{{ block.display_link_label }}</a>
+                    {% endif %}
+                    {% if block.secondary_cta_label %}
+                    <a class="btn btn-outline-primary btn-lg" href="{{ block.secondary_cta_url|default:'#features' }}">{{ block.secondary_cta_label }}</a>
+                    {% endif %}
+                </div>
+                <div class="{% if block.hero_image_layout == 'wide' %}col-lg-7{% else %}col-lg-5{% endif %}">
+                    {% if block.display_image_urls %}
+                        {% if block.hero_image_display == 'carousel' and block.hero_image_count > 1 %}
+                        <div id="swHeroCarousel{{ block.id }}" class="carousel slide" data-bs-ride="carousel" data-bs-interval="4500">
+                            <div class="carousel-indicators">
+                                {% for url in block.display_image_urls %}
+                                <button type="button" data-bs-target="#swHeroCarousel{{ block.id }}" data-bs-slide-to="{{ forloop.counter0 }}" {% if forloop.first %}class="active" aria-current="true"{% endif %} aria-label="Slide {{ forloop.counter }}"></button>
+                                {% endfor %}
+                            </div>
+                            <div class="carousel-inner rounded-4 shadow-sm">
+                                {% for url in block.display_image_urls %}
+                                <div class="carousel-item {% if forloop.first %}active{% endif %}">
+                                    {% if block.hero_lightbox %}
+                                    <button type="button" class="btn p-0 border-0 bg-transparent d-block w-100 text-start sw-hero-zoom"
+                                            data-bs-toggle="modal" data-bs-target="#swHeroLightbox"
+                                            data-full="{{ url }}" title="คลิกเพื่อขยาย">
+                                        <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}"
+                                             class="img-fluid w-100 sw-hero-img"
+                                             style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;cursor:zoom-in;">
+                                    </button>
+                                    {% else %}
+                                    <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}" class="img-fluid w-100"
+                                         style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;">
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <button class="carousel-control-prev" type="button" data-bs-target="#swHeroCarousel{{ block.id }}" data-bs-slide="prev">
+                                <span class="carousel-control-prev-icon rounded-circle p-3" style="background-color:rgba(11,58,115,.75);" aria-hidden="true"></span>
+                                <span class="visually-hidden">Previous</span>
+                            </button>
+                            <button class="carousel-control-next" type="button" data-bs-target="#swHeroCarousel{{ block.id }}" data-bs-slide="next">
+                                <span class="carousel-control-next-icon rounded-circle p-3" style="background-color:rgba(11,58,115,.75);" aria-hidden="true"></span>
+                                <span class="visually-hidden">Next</span>
+                            </button>
+                        </div>
+                        <div class="small text-muted mt-1">{{ block.hero_image_count }} รูป — เลื่อนดูรูปถัดไป</div>
+                        {% else %}
+                        <div class="d-flex flex-column gap-3">
+                            {% for url in block.display_image_urls %}
+                            <div>
+                                {% if block.hero_lightbox %}
+                                <button type="button" class="btn p-0 border-0 bg-transparent d-block w-100 text-start sw-hero-zoom"
+                                        data-bs-toggle="modal" data-bs-target="#swHeroLightbox"
+                                        data-full="{{ url }}" title="คลิกเพื่อขยาย">
+                                    <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}"
+                                         class="img-fluid rounded-4 shadow-sm w-100 sw-hero-img"
+                                         style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;cursor:zoom-in;">
+                                </button>
+                                {% else %}
+                                <img src="{{ url }}" alt="{{ block.display_title }} {{ forloop.counter }}"
+                                     class="img-fluid rounded-4 shadow-sm w-100"
+                                     style="max-height:{{ block.image_max_height|default:420 }}px;object-fit:cover;">
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if block.hero_lightbox %}
+                        <div class="small text-muted mt-1"><i class="fas fa-search-plus me-1"></i>คลิกเพื่อขยายรูป</div>
+                        {% endif %}
+                    {% else %}
+                    <div class="p-4 rounded-4 text-white" style="background:linear-gradient(160deg,#0b3a73,#1d6fbf);">
+                        <div class="small text-uppercase mb-2" style="letter-spacing:.08em;">สำหรับธุรกิจ</div>
+                        <h2 class="h3">{% if block.display_side_title %}{{ block.display_side_title }}{% else %}Software{% endif %}</h2>
+                        {% if block.display_side_text %}<p class="mb-0">{{ block.display_side_text|linebreaksbr }}</p>{% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    {% elif block.block_type == 'heading' %}
+    <section class="py-4">
+        <div class="container text-center">
+            {% if block.display_title %}<h2 style="color:#0b3a73;">{{ block.display_title }}</h2>{% endif %}
+            {% if block.display_subtitle %}<p class="text-secondary mb-0">{{ block.display_subtitle }}</p>{% endif %}
+        </div>
+    </section>
+
+    {% elif block.block_type == 'text' %}
+    <section class="py-4">
+        <div class="container" style="max-width:820px;">
+            {% if block.display_title %}<h3 style="color:#0b3a73;" class="mb-3">{{ block.display_title }}</h3>{% endif %}
+            {% if block.display_body %}<div class="text-secondary">{{ block.display_body|linebreaksbr }}</div>{% endif %}
+        </div>
+    </section>
+
+    {% elif block.block_type == 'image' %}
+    <section class="py-4">
+        <div class="container text-{{ block.image_align|default:'center' }}">
+            {% if block.image %}
+            {% if block.link_url %}<a href="{{ block.link_url }}">{% endif %}
+            <img src="{{ block.image.url }}" alt="{{ block.display_title }}" class="img-fluid rounded-3"
+                 style="max-height:{{ block.image_max_height|default:320 }}px;">
+            {% if block.link_url %}</a>{% endif %}
+            {% endif %}
+            {% if block.display_title %}<div class="mt-2 fw-semibold">{{ block.display_title }}</div>{% endif %}
+            {% if block.display_body %}<div class="small text-secondary">{{ block.display_body }}</div>{% endif %}
+        </div>
+    </section>
+
+    {% elif block.block_type == 'features' %}
+    <section {% if block.anchor %}id="{{ block.anchor }}"{% else %}id="features"{% endif %} class="py-5" style="background:#f7fbfe;">
+        <div class="container">
+            <h2 class="text-center mb-1" style="color:#0b3a73;">{% firstof block.display_title "คุณสมบัติ" %}</h2>
+            {% if block.display_subtitle %}<p class="text-center text-secondary mb-4">{{ block.display_subtitle }}</p>{% endif %}
+            <div class="row g-3">
+                {% for item in block.display_features %}
+                <div class="col-md-6 col-lg-3">
+                    <div class="sw-module">
+                        <div class="fw-bold mb-2" style="color:#0b3a73;">{{ item.title }}</div>
+                        <div class="small text-secondary">{{ item.text }}</div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12 text-center text-muted">ยังไม่มีรายการคุณสมบัติ — แก้ไขในตัวสร้างเลย์เอาต์</div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    {% elif block.block_type == 'products' %}
+    <section {% if block.anchor %}id="{{ block.anchor }}"{% else %}id="pricing"{% endif %} class="py-5">
+        <div class="container">
+            <h2 class="text-center mb-1" style="color:#0b3a73;">{% firstof block.display_title "ราคาและบริการ" %}</h2>
+            {% if block.display_subtitle %}<p class="text-center text-secondary mb-4">{{ block.display_subtitle }}</p>{% endif %}
+            <div class="row g-4 justify-content-center">
+                {% for pkg in block.display_packages %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="sw-price">
+                        <div class="head">
+                            <div class="h4 mb-1">{{ pkg.title }}</div>
+                            {% if pkg.price %}<div class="display-6 fw-bold">{{ pkg.price }}</div>{% endif %}
+                            {% if pkg.unit %}<div class="small">/ {{ pkg.unit }}</div>{% endif %}
+                        </div>
+                        <div class="p-4 d-flex flex-column">
+                            {% if pkg.text %}<p class="text-secondary flex-grow-1">{{ pkg.text|linebreaksbr }}</p>{% else %}<div class="flex-grow-1"></div>{% endif %}
+                            <a class="btn btn-primary w-100" href="{{ pkg.link }}">{{ pkg.button }}</a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+
+                {% if block.show_catalog_products or not block.display_packages %}
+                {% for product in products %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="sw-price">
+                        <div class="head">
+                            <div class="h4 mb-1">{{ product.display_name|default:product.name }}</div>
+                            <div class="display-6 fw-bold">{{ product.online_display_price|currency }}</div>
+                            {% if product.unit %}<div class="small">/ {{ product.unit }}</div>{% endif %}
+                        </div>
+                        <div class="p-4 d-flex flex-column">
+                            <p class="text-secondary flex-grow-1">{{ product.display_description|default:product.description|linebreaksbr }}</p>
+                            {% if product.show_cart %}
+                            <form method="post" action="{% tenant_url 'accounting:online_add_to_cart' %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="product_id" value="{{ product.id }}">
+                                <input type="hidden" name="qty" value="1">
+                                <button class="btn btn-primary w-100" type="submit">สั่งซื้อแพ็กเกจนี้</button>
+                            </form>
+                            {% elif product.online_link_url %}
+                            <a class="btn btn-outline-primary w-100" href="{{ product.online_link_url }}">{{ product.display_link_label|default:"รายละเอียด" }}</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                {% if not block.display_packages %}
+                <div class="col-12"><div class="alert alert-light border text-center mb-0">ยังไม่มีแพ็กเกจ — เพิ่มการ์ดในตัวสร้างเลย์เอาต์ หรือเพิ่มสินค้าออนไลน์</div></div>
+                {% endif %}
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {% elif block.block_type == 'contact' %}
+    <section {% if block.anchor %}id="{{ block.anchor }}"{% else %}id="contact"{% endif %} class="py-5" style="background:#f7fbfe;">
+        <div class="container">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <h2 style="color:#0b3a73;">{% firstof block.display_title "ติดต่อเรา" %}</h2>
+                    {% if block.display_body %}<p class="text-secondary">{{ block.display_body|linebreaksbr }}</p>{% endif %}
+                </div>
+                <div class="col-lg-7">
+                    <form method="post" action="{% tenant_url 'accounting:online_contact_submit' %}" class="bg-white p-4 rounded-4 border">
+                        {% csrf_token %}
+                        <input type="text" name="hp_leave_blank" value="" autocomplete="off" tabindex="-1" style="position:absolute;left:-9999px;">
+                        <div class="row g-3">
+                            <div class="col-md-6"><label>ชื่อ</label><input type="text" name="name" required></div>
+                            <div class="col-md-6"><label>อีเมล</label><input type="email" name="email" required></div>
+                            <div class="col-md-6"><label>โทรศัพท์</label><input type="tel" name="phone"></div>
+                            <div class="col-md-6"><label>เรื่อง</label><input type="text" name="subject" placeholder="สอบถามแพ็กเกจซอฟต์แวร์"></div>
+                            <div class="col-12"><label>ข้อความ</label><textarea name="message" rows="4" required></textarea></div>
+                            <div class="col-12"><button class="btn btn-primary" type="submit">ส่งข้อความ</button></div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {% elif block.block_type == 'cta' %}
+    <section class="py-5">
+        <div class="container">
+            <div class="p-4 p-lg-5 rounded-4 text-center text-white" style="background:linear-gradient(120deg,#0b3a73,#1d6fbf);">
+                {% if block.display_title %}<h2 class="h3 mb-2">{{ block.display_title }}</h2>{% endif %}
+                {% if block.display_body %}<p class="mb-3 opacity-90">{{ block.display_body }}</p>{% endif %}
+                {% if block.display_link_label %}
+                <a class="btn btn-light btn-lg" href="{{ block.link_url|default:'#pricing' }}">{{ block.display_link_label }}</a>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {% elif block.block_type == 'spacer' %}
+    <div style="height:{{ block.spacer_height|default:48 }}px;" aria-hidden="true"></div>
+    {% endif %}
+
+  {% endfor %}
+
+  {# Lightbox for hero image enlarge #}
+  <div class="modal fade" id="swHeroLightbox" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+      <div class="modal-content bg-transparent border-0">
+        <div class="modal-body p-0 text-center position-relative">
+          <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close" style="z-index:2;"></button>
+          <img id="swHeroLightboxImg" src="" alt="" class="img-fluid rounded-3 shadow" style="max-height:90vh;width:auto;max-width:100%;">
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var modal = document.getElementById('swHeroLightbox');
+    if (!modal) return;
+    modal.addEventListener('show.bs.modal', function (ev) {
+      var btn = ev.relatedTarget;
+      var img = document.getElementById('swHeroLightboxImg');
+      if (btn && img) {
+        img.src = btn.getAttribute('data-full') || '';
+      }
+    });
+  })();
+  </script>
+
+{% else %}
+{# Fallback: classic fixed Software layout #}
 <section class="sw-hero py-5">
     <div class="container py-lg-4">
         <div class="row align-items-center g-4">
@@ -119,4 +461,5 @@
         </div>
     </div>
 </section>
+{% endif %}
 {% endblock %}

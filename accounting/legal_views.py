@@ -154,3 +154,12 @@ def dpa_notice_view(request):
         'processors': external_processors(),
         **_legal_context(),
     })
+
+
+@require_GET
+def sla_notice_view(request):
+    """SLA สำรองข้อมูล กู้คืน และการคืนข้อมูลเมื่อยกเลิกบริการ"""
+    return render(request, 'accounting/legal_sla.html', {
+        'section': 'sla',
+        **_legal_context(),
+    })

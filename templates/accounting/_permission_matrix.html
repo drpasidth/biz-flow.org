@@ -1,13 +1,38 @@
 {% load accounting_extras %}
+<div class="permission-matrix">
 <div class="table-responsive">
     <table class="table table-sm table-bordered align-middle mb-0">
         <thead class="table-light">
             <tr>
                 <th>{% ui "perm.feature" %}</th>
-                <th class="text-center" style="width:4rem;">{% ui "perm.view" %}</th>
-                <th class="text-center" style="width:4rem;">{% ui "perm.create" %}</th>
-                <th class="text-center" style="width:4rem;">{% ui "perm.update" %}</th>
-                <th class="text-center" style="width:4rem;">{% ui "perm.delete" %}</th>
+                <th class="text-center" style="width:7rem;">
+                    <div>{% ui "perm.view" %}</div>
+                    <div class="btn-group btn-group-sm mt-1" role="group" aria-label="เลือกสิทธิ์ดูทั้งหมด">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'view', true)">ติ๊กทั้งหมด</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'view', false)">ล้างทั้งหมด</button>
+                    </div>
+                </th>
+                <th class="text-center" style="width:7rem;">
+                    <div>{% ui "perm.create" %}</div>
+                    <div class="btn-group btn-group-sm mt-1" role="group" aria-label="เลือกสิทธิ์สร้างทั้งหมด">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'create', true)">ติ๊กทั้งหมด</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'create', false)">ล้างทั้งหมด</button>
+                    </div>
+                </th>
+                <th class="text-center" style="width:7rem;">
+                    <div>{% ui "perm.update" %}</div>
+                    <div class="btn-group btn-group-sm mt-1" role="group" aria-label="เลือกสิทธิ์แก้ไขทั้งหมด">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'update', true)">ติ๊กทั้งหมด</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'update', false)">ล้างทั้งหมด</button>
+                    </div>
+                </th>
+                <th class="text-center" style="width:7rem;">
+                    <div>{% ui "perm.delete" %}</div>
+                    <div class="btn-group btn-group-sm mt-1" role="group" aria-label="เลือกสิทธิ์ลบทั้งหมด">
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'delete', true)">ติ๊กทั้งหมด</button>
+                        <button type="button" class="btn btn-outline-secondary py-0 px-1" onclick="permSetAction(this, 'delete', false)">ล้างทั้งหมด</button>
+                    </div>
+                </th>
             </tr>
         </thead>
         <tbody>
@@ -39,4 +64,5 @@
             {% endfor %}
         </tbody>
     </table>
+</div>
 </div>

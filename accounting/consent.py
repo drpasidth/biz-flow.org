@@ -5,10 +5,12 @@ from __future__ import annotations
 # Bump together with legal_privacy.html / legal_terms.html when text changes.
 PRIVACY_VERSION = '1.1'
 PRIVACY_EFFECTIVE_DATE = '22 สิงหาคม 2569'
-TERMS_VERSION = '1.1'
-TERMS_EFFECTIVE_DATE = '22 สิงหาคม 2569'
-DPA_VERSION = '1.0'
-DPA_EFFECTIVE_DATE = '21 สิงหาคม 2569'
+TERMS_VERSION = '1.2'
+TERMS_EFFECTIVE_DATE = '15 ตุลาคม 2569'
+DPA_VERSION = '1.1'
+DPA_EFFECTIVE_DATE = '15 ตุลาคม 2569'
+SLA_VERSION = '1.0'
+SLA_EFFECTIVE_DATE = '15 ตุลาคม 2569'
 
 PURPOSE_SIGNUP = 'signup'
 PURPOSE_CHECKOUT = 'checkout'
@@ -40,6 +42,8 @@ def legal_versions():
         'terms_effective_date': terms_effective_date,
         'dpa_version': DPA_VERSION,
         'dpa_effective_date': DPA_EFFECTIVE_DATE,
+        'sla_version': SLA_VERSION,
+        'sla_effective_date': SLA_EFFECTIVE_DATE,
     }
 
 

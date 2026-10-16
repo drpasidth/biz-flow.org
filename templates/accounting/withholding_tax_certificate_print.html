@@ -176,10 +176,10 @@
                       <div class="mb-1">ออกให้ตลอดไป <span class="checkbox">{% if certificate.payer_condition == 'ongoing' %}✓{% endif %}</span> &nbsp;&nbsp; ออกให้ครั้งเดียว <span class="checkbox">{% if certificate.payer_condition == 'once' %}✓{% endif %}</span></div>
                       <div class="d-flex align-items-end gap-2 mt-2" style="min-height:56px;">
                           {% if certificate.show_signature and company_settings.signature_image %}
-                          <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" style="max-height:48px; max-width:140px; object-fit:contain;">
+                          <img src="{{ company_settings.signature_image.url }}" alt="ลายเซ็น" style="width:140px; height:48px; object-fit:contain; object-position:center bottom;">
                           {% endif %}
                           {% if certificate.show_stamp and company_settings.stamp_image %}
-                          <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" style="max-height:52px; max-width:52px; object-fit:contain;">
+                          <img src="{{ company_settings.stamp_image.url }}" alt="ตรายาง" style="width:52px; height:52px; object-fit:contain; object-position:center center;">
                           {% endif %}
                       </div>
                       <div class="small-text mt-1">

@@ -1531,6 +1531,7 @@
                     <li><a href="{% url 'manual_pdpa' %}">คู่มือ PDPA</a></li>
                     <li><a href="{% url 'terms_of_service' %}">เงื่อนไขการใช้บริการ</a></li>
                     <li><a href="{% url 'dpa_notice' %}">DPA / ผู้ประมวลผล</a></li>
+                    <li><a href="{% url 'sla_notice' %}">SLA สำรองข้อมูล / กู้คืน</a></li>
                     <li><a href="{% static 'brochure/biz-flow-all-features-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิกฟีเจอร์ทั้งหมด</a></li>
                     <li><a href="{% static 'brochure/biz-flow-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิกฟังก์ชัน + ภาษีสรรพากร</a></li>
                     <li><a href="{% static 'brochure/biz-flow-ai-ocr-infographic.html' %}" target="_blank" rel="noopener">อินโฟกราฟิก AI-OCR อ่านใบเสร็จ</a></li>
@@ -1547,6 +1548,8 @@
                 <a href="{% url 'terms_of_service' %}" style="color:inherit;text-decoration:underline;">เงื่อนไข</a>
                 ·
                 <a href="{% url 'dpa_notice' %}" style="color:inherit;text-decoration:underline;">DPA</a>
+                ·
+                <a href="{% url 'sla_notice' %}" style="color:inherit;text-decoration:underline;">SLA สำรองข้อมูล</a>
             </span>
         </div>
         {% if rd_software_notice %}

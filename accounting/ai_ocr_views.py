@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.files.base import ContentFile
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -923,27 +924,19 @@ def build_po_prefill_from_action(tenant, action):
 def _file_like_from_saved(doc):
     """Wrap saved FieldFile so webhook/multipart sees the original filename."""
     f = doc.file
-    f.open('rb')
-
-    class _NamedUpload:
-        def __init__(self, file_obj, name, content_type, size):
-            self._file = file_obj
-            self.name = name
-            self.content_type = content_type
-            self.size = size
-
-        def seek(self, *args, **kwargs):
-            return self._file.seek(*args, **kwargs)
-
-        def read(self, *args, **kwargs):
-            return self._file.read(*args, **kwargs)
-
-    return _NamedUpload(
-        f,
-        doc.original_name or Path(f.name).name,
-        doc.content_type or 'application/octet-stream',
-        getattr(f, 'size', 0) or 0,
-    )
+    name = doc.original_name or Path(f.name).name
+    content_type = doc.content_type or 'application/octet-stream'
+    try:
+        f.open('rb')
+        upload = ContentFile(f.read(), name=name)
+    finally:
+        try:
+            f.close()
+        except Exception:
+            pass
+    upload.content_type = content_type
+    upload.size = getattr(upload, 'size', 0) or getattr(f, 'size', 0) or 0
+    return upload
 
 
 def _save_document_for_later(request, tenant, uploaded, note=''):
