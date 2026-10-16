@@ -101,6 +101,19 @@ if defined DRY (
 ) else (
   echo [OK] GitHub updated with version %VERSION%
   echo      https://github.com/drpasidth/biz-flow.org/releases/tag/%VERSION%
+  echo.
+  echo [Cloud] Deploy VERSION/CHANGELOG + sync App Version DB ...
+  %PY% scripts\deploy_app_version_changelog.py
+  if errorlevel 1 (
+    echo [WARN] Cloud file deploy failed — App Version on biz-flow.org may be stale.
+  ) else (
+    %PY% scripts\_sync_app_version_cloud.py
+    if errorlevel 1 (
+      echo [WARN] Cloud DB sync failed — open App Version and add %VERSION% manually.
+    ) else (
+      echo [OK] Cloud App Version synced to %VERSION%
+    )
+  )
 )
 echo.
 exit /b 0
