@@ -17,13 +17,19 @@
 </div>
 
 <div class="alert alert-info small">
-    <strong>วิธีใส่ revision บน GitHub เมื่ออัปเดต</strong>
-    <ol class="mb-0 mt-1">
+    <strong>Version strategy (ISO/IEC 29110) — รูปแบบ <code>x.y.z</code></strong>
+    <ul class="mb-2 mt-1">
+        <li><strong>x (MAJOR)</strong> — เปลี่ยนฐานสำคัญ / ไม่เข้ากันกับของเดิม</li>
+        <li><strong>y (MINOR)</strong> — ฟีเจอร์ใหม่ที่เข้ากันได้ย้อนหลัง</li>
+        <li><strong>z (PATCH)</strong> — แก้บั๊ก / ปรับเล็กน้อย</li>
+    </ul>
+    วันที่ปล่อยเป็นแค่ metadata ใน changelog — <em>ไม่</em> ใช้เป็นส่วนของเลขเวอร์ชัน
+    <ol class="mb-0 mt-2">
         <li>เพิ่มเวอร์ชันด้านล่าง (ติ๊กเขียน CHANGELOG) หรือรัน
-            <code>python scripts/bump_revision.py vYYYY.MM.DD --notes "สรุป" --tag --push</code></li>
+            <code>python scripts/bump_revision.py 1.5.1 --notes "สรุป" --tag --push</code></li>
         <li>Commit + push โค้ดขึ้น <code>main</code></li>
-        <li>ติด git tag ชื่อเดียวกับเลขเวอร์ชัน แล้ว
-            <code>git push origin --tags</code> — จะเห็นที่ GitHub → <em>Releases / Tags</em></li>
+        <li>ติด git tag ชื่อ <code>x.y.z</code> แล้ว
+            <code>git push origin --tags</code> — เห็นที่ GitHub → <em>Releases / Tags</em></li>
     </ol>
 </div>
 
@@ -36,7 +42,7 @@
                 <input type="hidden" name="action" value="create_version">
                 <div class="mb-3">
                     <label class="form-label">Version / Revision</label>
-                    <input type="text" name="version" class="form-control" placeholder="เช่น v2026.10.17 หรือ v1.3.0" required>
+                    <input type="text" name="version" class="form-control" placeholder="เช่น 1.5.1 หรือ 1.6.0 (x.y.z)" pattern="v?[0-9]+\.[0-9]+\.[0-9]+" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Release date</label>

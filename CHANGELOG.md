@@ -1,11 +1,23 @@
 # Biz-Flow Changelog
 
-เลข revision ใช้รูปแบบ `vYYYY.MM.DD` หรือ `vMAJOR.MINOR.PATCH`  
-บน GitHub ให้ติด **git tag** ชื่อเดียวกับเลขเวอร์ชันเมื่อ push อัปเดต
+## Version strategy (ISO/IEC 29110 aligned)
+
+เลขเวอร์ชันใช้รูปแบบ **`x.y.z`** (ไม่ใช้วันที่เป็น suffix) ตามความคืบหน้าของการพัฒนาซอฟต์แวร์
+และแนวทางระบุเวอร์ชัน/คอนฟิกูเรชันใน ISO/IEC 29110:
+
+| ส่วน | ความหมาย | เมื่อไหร่เพิ่ม |
+|------|----------|----------------|
+| **x** (MAJOR) | เปลี่ยนฐานสำคัญ / ไม่เข้ากันกับเวอร์ชันก่อน (breaking) | baseline ใหม่, เปลี่ยนสถาปัตยกรรมหรือสัญญา API หลัก |
+| **y** (MINOR) | เพิ่มความสามารถใหม่ที่เข้ากันได้ย้อนหลัง | ฟีเจอร์ใหม่, โมดูลใหม่ |
+| **z** (PATCH) | แก้ข้อผิดพลาด / ปรับปรุงเล็กน้อย | bug fix, ปรับข้อความ, hardening |
+
+- ไฟล์ `VERSION` เก็บเลขปัจจุบัน เช่น `1.5.0`
+- GitHub tag ใช้เลขเดียวกัน เช่น `1.5.0` (หรือ `v1.5.0` ถ้าต้องการ prefix `v` — ต้องสม่ำเสมอ)
+- วันที่ในหัวข้อ changelog เป็นวันที่ปล่อย ไม่ใช่ส่วนของเลขเวอร์ชัน
 
 ---
 
-## [v2026.10.16] — 2026-10-16
+## [1.5.0] — 2026-10-16
 
 ### Added
 - Tenant backup pack (ZIP): SQL + media + activity log + tax audit trail
@@ -14,22 +26,29 @@
 - Storefront layout builder
 - Public SLA page (`/sla/`) for backup/restore responsibilities
 - DPA / Terms updates for PDPA backup retention and processor role
+- Superuser release log panel (reads `CHANGELOG.md` / `VERSION`)
+
+### Notes
+- Replaces interim date-style tag `v2026.10.16` with ISO 29110-style `x.y.z`
 
 ### Git
-- Commit: `a8374e5`
-- Tag: `v2026.10.16`
+- Tag: `1.5.0`
 
 ---
 
 ## How to bump revision on GitHub
 
-1. Update `VERSION` and add a section at the top of this file.
-2. Commit and push to `main`.
-3. Create and push a tag matching the version:
+1. Decide bump type: patch → `1.5.1`, minor → `1.6.0`, major → `2.0.0`
+2. Update `VERSION` and add a `## [x.y.z]` section at the top of this file
+3. Commit, tag, and push:
 
 ```bash
-git tag -a v2026.10.16 -m "v2026.10.16 — release notes summary"
-git push origin main --tags
+python scripts/bump_revision.py 1.5.1 --notes "Fix …" --tag --push
 ```
 
-Or use: `python scripts/bump_revision.py v2026.10.17 --notes "Short summary"`
+หรือ:
+
+```bash
+git tag -a 1.5.1 -m "1.5.1 — patch summary"
+git push origin main --tags
+```

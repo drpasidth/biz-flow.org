@@ -1,10 +1,25 @@
 """Read/write VERSION + CHANGELOG.md for superuser App Version panel."""
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 
 from django.conf import settings
+
+# ISO 29110-style product version: x.y.z (optional leading v)
+VERSION_RE = re.compile(r'^v?(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)$')
+
+
+def normalize_version(version: str) -> str:
+    """Return canonical x.y.z (no 'v' prefix). Raises ValueError if invalid."""
+    raw = (version or '').strip()
+    m = VERSION_RE.match(raw)
+    if not m:
+        raise ValueError(
+            'เลขเวอร์ชันต้องเป็น x.y.z ตาม ISO 29110 (เช่น 1.5.0) — ไม่ใช้รูปแบบวันที่'
+        )
+    return f"{int(m.group('major'))}.{int(m.group('minor'))}.{int(m.group('patch'))}"
 
 
 def version_path() -> Path:
@@ -36,7 +51,7 @@ def read_changelog_file() -> str:
 
 
 def write_version_file(version: str) -> None:
-    version_path().write_text(version.strip() + '\n', encoding='utf-8')
+    version_path().write_text(normalize_version(version) + '\n', encoding='utf-8')
 
 
 def prepend_changelog_entry(
@@ -48,10 +63,10 @@ def prepend_changelog_entry(
     git_tag: str = '',
 ) -> str:
     """
-    Insert a new ## [version] section after the header block.
+    Insert a new ## [x.y.z] section after the first strategy/header block.
     Returns the full new changelog text.
     """
-    version = version.strip()
+    version = normalize_version(version)
     release_date = release_date or date.today()
     date_str = release_date.isoformat()
     notes = (notes or '').strip()
@@ -66,7 +81,7 @@ def prepend_changelog_entry(
         if git_commit:
             body_lines.append(f'- Commit: `{git_commit}`')
         if git_tag:
-            body_lines.append(f'- Tag: `{git_tag}`')
+            body_lines.append(f'- Tag: `{git_tag or version}`')
         body_lines.append('')
 
     entry = (
@@ -79,15 +94,14 @@ def prepend_changelog_entry(
     if not existing.strip():
         existing = (
             '# Biz-Flow Changelog\n\n'
-            'เลข revision ใช้รูปแบบ `vYYYY.MM.DD` หรือ `vMAJOR.MINOR.PATCH`\n\n---\n\n'
+            '## Version strategy (ISO/IEC 29110 aligned)\n\n'
+            'เลขเวอร์ชันใช้รูปแบบ **`x.y.z`** ตามความคืบหน้าของการพัฒนา\n\n---\n\n'
         )
 
-    # Avoid duplicate section for same version
     marker = f'## [{version}]'
     if marker in existing:
         return existing
 
-    # Insert after first horizontal rule following the title, else after first blank line block
     insert_at = existing.find('\n---\n')
     if insert_at >= 0:
         insert_at += len('\n---\n')

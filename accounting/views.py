@@ -3445,6 +3445,7 @@ def app_version_view(request):
         return HttpResponse('Forbidden — superuser only', status=403)
 
     from .release_log import (
+        normalize_version,
         prepend_changelog_entry,
         read_changelog_file,
         read_version_file,
@@ -3455,14 +3456,19 @@ def app_version_view(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         if action in {'create_version', 'edit_version'}:
-            version_text = request.POST.get('version', '').strip()
+            version_raw = request.POST.get('version', '').strip()
             release_date = request.POST.get('release_date') or date.today()
             notes = request.POST.get('notes', '').strip()
             is_current = request.POST.get('is_current') == 'on'
             write_files = request.POST.get('write_changelog') == 'on'
 
-            if not version_text:
+            if not version_raw:
                 messages.error(request, 'กรุณาระบุเลขเวอร์ชัน')
+                return tenant_redirect(request, 'accounting:app_version')
+            try:
+                version_text = normalize_version(version_raw)
+            except ValueError as exc:
+                messages.error(request, str(exc))
                 return tenant_redirect(request, 'accounting:app_version')
 
             version_id = request.POST.get('version_id')
@@ -3471,7 +3477,7 @@ def app_version_view(request):
             if duplicate:
                 messages.error(request, f'มีเวอร์ชัน {version_text} อยู่แล้ว')
                 return tenant_redirect(request, 'accounting:app_version')
-            # Normalize release_date string → date
+            # Normalize release_date string → date (release metadata only; not part of x.y.z)
             if isinstance(release_date, str):
                 try:
                     release_date = date.fromisoformat(release_date)
@@ -3498,7 +3504,7 @@ def app_version_view(request):
                     messages.success(
                         request,
                         f'บันทึกเวอร์ชัน {app_version.version} แล้ว · อัปเดต VERSION/CHANGELOG.md แล้ว '
-                        f'(อย่าลืม commit + git tag แล้ว push)',
+                        f'(อย่าลืม commit + git tag {app_version.version} แล้ว push)',
                     )
                 except OSError as exc:
                     messages.warning(
