@@ -17,6 +17,17 @@
 
 ---
 
+## [2.0.1] — 2026-10-16
+
+### Notes
+- Minor change in Product Repository in Git Hub
+
+### Git
+- Tag: `2.0.1`
+- Base commit (before release commit): `2752b72`
+
+---
+
 ## [2.0.0] — 2026-10-16
 
 ### Notes
