@@ -3444,6 +3444,14 @@ def app_version_view(request):
     if not request.user.is_superuser:
         return HttpResponse('Forbidden — superuser only', status=403)
 
+    from .release_log import (
+        prepend_changelog_entry,
+        read_changelog_file,
+        read_version_file,
+        save_changelog_file,
+        write_version_file,
+    )
+
     if request.method == 'POST':
         action = request.POST.get('action')
         if action in {'create_version', 'edit_version'}:
@@ -3451,6 +3459,7 @@ def app_version_view(request):
             release_date = request.POST.get('release_date') or date.today()
             notes = request.POST.get('notes', '').strip()
             is_current = request.POST.get('is_current') == 'on'
+            write_files = request.POST.get('write_changelog') == 'on'
 
             if not version_text:
                 messages.error(request, 'กรุณาระบุเลขเวอร์ชัน')
@@ -3462,6 +3471,12 @@ def app_version_view(request):
             if duplicate:
                 messages.error(request, f'มีเวอร์ชัน {version_text} อยู่แล้ว')
                 return tenant_redirect(request, 'accounting:app_version')
+            # Normalize release_date string → date
+            if isinstance(release_date, str):
+                try:
+                    release_date = date.fromisoformat(release_date)
+                except ValueError:
+                    release_date = date.today()
             app_version.version = version_text
             app_version.release_date = release_date
             app_version.notes = notes
@@ -3469,12 +3484,38 @@ def app_version_view(request):
             if app_version.is_current:
                 AppVersion.objects.exclude(pk=app_version.pk).update(is_current=False)
             app_version.save()
-            messages.success(request, f'บันทึกเวอร์ชัน {app_version.version} แล้ว')
+            if write_files or action == 'create_version':
+                try:
+                    if app_version.is_current:
+                        write_version_file(version_text)
+                    if action == 'create_version':
+                        prepend_changelog_entry(
+                            version=version_text,
+                            release_date=app_version.release_date,
+                            notes=notes,
+                            git_tag=version_text,
+                        )
+                    messages.success(
+                        request,
+                        f'บันทึกเวอร์ชัน {app_version.version} แล้ว · อัปเดต VERSION/CHANGELOG.md แล้ว '
+                        f'(อย่าลืม commit + git tag แล้ว push)',
+                    )
+                except OSError as exc:
+                    messages.warning(
+                        request,
+                        f'บันทึกเวอร์ชันในฐานข้อมูลแล้ว แต่เขียนไฟล์ไม่สำเร็จ: {exc}',
+                    )
+            else:
+                messages.success(request, f'บันทึกเวอร์ชัน {app_version.version} แล้ว')
         elif action == 'set_current':
             app_version = get_object_or_404(AppVersion, pk=request.POST.get('version_id'))
             AppVersion.objects.exclude(pk=app_version.pk).update(is_current=False)
             app_version.is_current = True
             app_version.save(update_fields=['is_current', 'updated_at'])
+            try:
+                write_version_file(app_version.version)
+            except OSError:
+                pass
             messages.success(request, f'ตั้ง {app_version.version} เป็นเวอร์ชันปัจจุบันแล้ว')
         elif action == 'delete_version':
             app_version = get_object_or_404(AppVersion, pk=request.POST.get('version_id'))
@@ -3486,14 +3527,25 @@ def app_version_view(request):
                     latest.is_current = True
                     latest.save(update_fields=['is_current', 'updated_at'])
             messages.success(request, f'ลบเวอร์ชัน {deleted_version} แล้ว')
+        elif action == 'save_changelog':
+            content = request.POST.get('changelog_text') or ''
+            try:
+                save_changelog_file(content)
+                messages.success(request, 'บันทึก CHANGELOG.md แล้ว — commit ขึ้น GitHub เพื่อเก็บประวัติ')
+            except OSError as exc:
+                messages.error(request, f'บันทึก CHANGELOG.md ไม่สำเร็จ: {exc}')
         return tenant_redirect(request, 'accounting:app_version')
 
     versions = AppVersion.objects.all()
     current_version = versions.filter(is_current=True).first()
+    file_version = read_version_file()
+    changelog_text = read_changelog_file()
     return render(request, 'accounting/app_version.html', {
         'section': 'app_version',
         'versions': versions,
         'current_version': current_version,
+        'file_version': file_version,
+        'changelog_text': changelog_text,
         'today': date.today(),
     })
 

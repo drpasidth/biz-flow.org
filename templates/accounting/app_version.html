@@ -4,11 +4,27 @@
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
         <h1 class="mb-0">🏷️ Manage App Version</h1>
-        <small class="text-muted">จัดการเลขเวอร์ชันของระบบ</small>
+        <small class="text-muted">เลข revision + Release log (CHANGELOG.md) — สำหรับ Superuser</small>
     </div>
-    {% if current_version %}
-    <span class="badge bg-success fs-6">Current: {{ current_version.version }}</span>
-    {% endif %}
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        {% if file_version %}
+        <span class="badge bg-primary fs-6">File VERSION: {{ file_version }}</span>
+        {% endif %}
+        {% if current_version %}
+        <span class="badge bg-success fs-6">DB Current: {{ current_version.version }}</span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="alert alert-info small">
+    <strong>วิธีใส่ revision บน GitHub เมื่ออัปเดต</strong>
+    <ol class="mb-0 mt-1">
+        <li>เพิ่มเวอร์ชันด้านล่าง (ติ๊กเขียน CHANGELOG) หรือรัน
+            <code>python scripts/bump_revision.py vYYYY.MM.DD --notes "สรุป" --tag --push</code></li>
+        <li>Commit + push โค้ดขึ้น <code>main</code></li>
+        <li>ติด git tag ชื่อเดียวกับเลขเวอร์ชัน แล้ว
+            <code>git push origin --tags</code> — จะเห็นที่ GitHub → <em>Releases / Tags</em></li>
+    </ol>
 </div>
 
 <div class="row g-3">
@@ -19,8 +35,8 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="create_version">
                 <div class="mb-3">
-                    <label class="form-label">Version</label>
-                    <input type="text" name="version" class="form-control" placeholder="เช่น v1.2.0" required>
+                    <label class="form-label">Version / Revision</label>
+                    <input type="text" name="version" class="form-control" placeholder="เช่น v2026.10.17 หรือ v1.3.0" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Release date</label>
@@ -28,11 +44,15 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Release notes</label>
-                    <textarea name="notes" class="form-control" rows="5" placeholder="รายละเอียดการเปลี่ยนแปลง"></textarea>
+                    <textarea name="notes" class="form-control" rows="5" placeholder="รายละเอียดการเปลี่ยนแปลง (ขึ้นบรรทัดใหม่ได้)"></textarea>
                 </div>
-                <div class="form-check mb-3">
+                <div class="form-check mb-2">
                     <input type="checkbox" name="is_current" id="newIsCurrent" class="form-check-input" checked>
                     <label for="newIsCurrent" class="form-check-label">ตั้งเป็นเวอร์ชันปัจจุบัน</label>
+                </div>
+                <div class="form-check mb-3">
+                    <input type="checkbox" name="write_changelog" id="writeChangelog" class="form-check-input" checked>
+                    <label for="writeChangelog" class="form-check-label">เขียนลงไฟล์ VERSION + CHANGELOG.md</label>
                 </div>
                 <button type="submit" class="btn btn-primary w-100">บันทึกเวอร์ชัน</button>
             </form>
@@ -40,8 +60,8 @@
     </div>
 
     <div class="col-lg-8">
-        <div class="panel p-3">
-            <h5 class="mb-3">รายการเวอร์ชัน</h5>
+        <div class="panel p-3 mb-3">
+            <h5 class="mb-3">รายการเวอร์ชัน (ฐานข้อมูล)</h5>
             <div class="table-responsive">
                 <table class="table table-striped table-hover align-middle">
                     <thead>
@@ -67,7 +87,7 @@
                             </td>
                             <td style="max-width: 280px; white-space: pre-wrap;">{{ version.notes|default:"—" }}</td>
                             <td class="text-end">
-                                <div class="d-flex gap-1 justify-content-end">
+                                <div class="d-flex gap-1 justify-content-end flex-wrap">
                                     <button type="button" class="btn btn-sm btn-outline-primary"
                                             data-bs-toggle="modal" data-bs-target="#editVersionModal"
                                             data-id="{{ version.id }}"
@@ -103,6 +123,22 @@
                 </table>
             </div>
         </div>
+
+        <div class="panel p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                <h5 class="mb-0">Release log — CHANGELOG.md</h5>
+                <span class="small text-muted">ไฟล์ใน root โปรเจกต์ · อ่าน/แก้ได้เฉพาะ Superuser</span>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_changelog">
+                <textarea name="changelog_text" class="form-control font-monospace" rows="18" style="font-size:0.85rem;">{{ changelog_text }}</textarea>
+                <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+                    <div class="small text-muted">หลังแก้แล้วควร <code>git add CHANGELOG.md VERSION && git commit && git push</code> และ <code>git tag</code></div>
+                    <button type="submit" class="btn btn-outline-primary">บันทึกไฟล์ CHANGELOG.md</button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
@@ -130,9 +166,13 @@
                         <label class="form-label">Release notes</label>
                         <textarea name="notes" id="editNotes" class="form-control" rows="5"></textarea>
                     </div>
-                    <div class="form-check">
+                    <div class="form-check mb-2">
                         <input type="checkbox" name="is_current" id="editIsCurrent" class="form-check-input">
                         <label for="editIsCurrent" class="form-check-label">ตั้งเป็นเวอร์ชันปัจจุบัน</label>
+                    </div>
+                    <div class="form-check">
+                        <input type="checkbox" name="write_changelog" id="editWriteChangelog" class="form-check-input">
+                        <label for="editWriteChangelog" class="form-check-label">อัปเดตไฟล์ VERSION (เมื่อเป็น current)</label>
                     </div>
                 </div>
                 <div class="modal-footer">
