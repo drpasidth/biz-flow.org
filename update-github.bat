@@ -96,8 +96,12 @@ if not "%RC%"=="0" (
   exit /b %RC%
 )
 
-echo [OK] GitHub updated with version %VERSION%
-echo      https://github.com/drpasidth/biz-flow.org/releases/tag/%VERSION%
+if defined DRY (
+  echo [OK] Dry-run finished — nothing was pushed.
+) else (
+  echo [OK] GitHub updated with version %VERSION%
+  echo      https://github.com/drpasidth/biz-flow.org/releases/tag/%VERSION%
+)
 echo.
 exit /b 0
 
