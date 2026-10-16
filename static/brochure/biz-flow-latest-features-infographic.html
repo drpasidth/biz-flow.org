@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biz-Flow — ฟีเจอร์ล่าสุด v2.0.x · Backup · Version · SLA</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --brand: #0f766e;
+            --brand-deep: #0b3d3a;
+            --brand-mid: #14b8a6;
+            --ink: #102a27;
+            --muted: #5b6b73;
+            --paper: #ffffff;
+            --mist: #f3faf8;
+            --line: #d7e5e1;
+            --gold: #c9a227;
+            --backup: #0e7490;
+            --ver: #166534;
+            --sla: #9a3412;
+            --git: #1e3a5f;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Prompt', sans-serif;
+            background:
+                radial-gradient(ellipse 55% 45% at 100% 0%, rgba(14,116,144,.22), transparent 55%),
+                radial-gradient(ellipse 50% 40% at 0% 100%, rgba(20,184,166,.2), transparent 50%),
+                #8fa3a0;
+            color: var(--ink);
+            line-height: 1.4;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .toolbar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+            background: rgba(11, 61, 58, .96);
+            color: #fff;
+            padding: .65rem 1.2rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+            font-size: .84rem;
+        }
+        .toolbar a, .toolbar button {
+            font-family: inherit; color: #fff; text-decoration: none;
+            background: var(--brand-mid); border: none; border-radius: 999px;
+            padding: .4rem .95rem; cursor: pointer; font-weight: 600; font-size: .82rem;
+        }
+        .toolbar .links { display: flex; gap: .5rem; flex-wrap: wrap; }
+        .wrap {
+            padding: 4.2rem 1rem 2rem;
+            display: flex; flex-direction: column; align-items: center; gap: 1.25rem;
+        }
+        .sheet {
+            width: 297mm;
+            min-height: 210mm;
+            background: var(--paper);
+            box-shadow: 0 16px 40px rgba(11,61,58,.22);
+            overflow: hidden;
+        }
+        .hero {
+            background: linear-gradient(118deg, #042f2e 0%, #0b3d3a 38%, #0e7490 72%, #14b8a6 100%);
+            color: #fff;
+            padding: 8mm 12mm 7mm;
+            display: grid;
+            grid-template-columns: 1.45fr .55fr;
+            gap: 8mm;
+            align-items: end;
+        }
+        .hero .brand {
+            font-family: 'Syne', sans-serif;
+            font-weight: 800; font-size: 1rem; letter-spacing: -.03em;
+            opacity: .95;
+        }
+        .hero h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 1.72rem; font-weight: 800; letter-spacing: -.03em;
+            line-height: 1.12; margin: 2mm 0 2.5mm;
+        }
+        .hero p { font-size: .74rem; font-weight: 300; opacity: .93; max-width: 48em; }
+        .hero-badges { display: flex; flex-wrap: wrap; gap: 2mm; margin-top: 3.5mm; }
+        .hero-badges span {
+            border: 1px solid rgba(255,255,255,.35);
+            border-radius: 999px;
+            padding: 1.1mm 3mm;
+            font-size: .55rem; font-weight: 600;
+            background: rgba(255,255,255,.1);
+        }
+        .hero-aside {
+            background: rgba(255,255,255,.12);
+            border: 1px solid rgba(255,255,255,.25);
+            padding: 4mm;
+        }
+        .hero-aside b {
+            display: block; font-size: .7rem; font-weight: 700; margin-bottom: 2mm;
+            color: #fde68a;
+        }
+        .hero-aside ul { list-style: none; font-size: .6rem; line-height: 1.55; opacity: .95; }
+        .hero-aside li { padding-left: 3.5mm; position: relative; margin-bottom: 1mm; }
+        .hero-aside li::before {
+            content: ''; position: absolute; left: 0; top: .55em;
+            width: 1.7mm; height: 1.7mm; background: var(--gold);
+        }
+        .body { padding: 5.5mm 12mm 7mm; }
+        .kicker {
+            font-size: .58rem; font-weight: 700; letter-spacing: .14em;
+            text-transform: uppercase; color: var(--backup); margin-bottom: 1.2mm;
+        }
+        .section-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 1rem; font-weight: 800; color: var(--brand-deep);
+            letter-spacing: -.02em; margin-bottom: 3.5mm;
+        }
+        .pillars {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 3mm;
+            margin-bottom: 5mm;
+        }
+        .pillar {
+            border: 1px solid var(--line);
+            border-top: 3.5px solid var(--brand);
+            background: #fff;
+            padding: 3.5mm 3mm;
+            min-height: 38mm;
+        }
+        .pillar.b1 { border-top-color: var(--backup); }
+        .pillar.b2 { border-top-color: var(--ver); }
+        .pillar.b3 { border-top-color: var(--sla); }
+        .pillar.b4 { border-top-color: var(--git); }
+        .pillar .ico {
+            font-size: 1.15rem; line-height: 1; margin-bottom: 1.5mm;
+        }
+        .pillar h3 {
+            font-size: .78rem; font-weight: 700; color: var(--brand-deep);
+            margin-bottom: 1.5mm; line-height: 1.25;
+        }
+        .pillar ul { list-style: none; font-size: .55rem; color: var(--muted); line-height: 1.45; }
+        .pillar li { padding: .35mm 0 .35mm 2.8mm; position: relative; }
+        .pillar li::before {
+            content: ''; position: absolute; left: 0; top: .7em;
+            width: 1.4mm; height: 1.4mm; background: var(--brand-mid);
+        }
+
+        .flow-row {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 2mm;
+            margin-bottom: 5mm;
+        }
+        .flow-step {
+            border: 1px solid var(--line);
+            background: var(--mist);
+            padding: 3mm 2.2mm;
+            text-align: center;
+        }
+        .flow-step .num {
+            font-family: 'Syne', sans-serif;
+            font-size: 1rem; font-weight: 800; color: var(--backup);
+            margin-bottom: 1mm;
+        }
+        .flow-step h3 { font-size: .68rem; font-weight: 700; color: var(--brand-deep); margin-bottom: 1mm; }
+        .flow-step p { font-size: .52rem; color: var(--muted); line-height: 1.35; }
+
+        .split {
+            display: grid;
+            grid-template-columns: 1.15fr .85fr;
+            gap: 4mm;
+            margin-bottom: 4mm;
+        }
+        .panel {
+            border: 1px solid var(--line);
+            background: #fff;
+            padding: 4mm;
+        }
+        .panel h3 {
+            font-size: .8rem; font-weight: 700; color: var(--brand-deep);
+            margin-bottom: 2mm;
+        }
+        .panel p, .panel li { font-size: .58rem; color: var(--muted); line-height: 1.45; }
+        .panel ul { list-style: none; margin-top: 1.5mm; }
+        .panel li { padding: .5mm 0 .5mm 3mm; position: relative; }
+        .panel li::before {
+            content: ''; position: absolute; left: 0; top: .7em;
+            width: 1.5mm; height: 1.5mm; background: var(--gold);
+        }
+        .ver-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2.5mm;
+            margin-top: 2.5mm;
+        }
+        .ver-card {
+            background: var(--mist);
+            border: 1px solid var(--line);
+            padding: 2.5mm;
+            text-align: center;
+        }
+        .ver-card b {
+            display: block;
+            font-family: 'Syne', sans-serif;
+            font-size: .95rem; color: var(--ver);
+            margin-bottom: .8mm;
+        }
+        .ver-card span { font-size: .52rem; color: var(--muted); display: block; line-height: 1.35; }
+
+        .cmd-box {
+            background: var(--git);
+            color: #e2e8f0;
+            padding: 3.5mm 4mm;
+            font-family: Consolas, 'Courier New', monospace;
+            font-size: .55rem;
+            line-height: 1.55;
+            margin-top: 2mm;
+        }
+        .cmd-box .cmt { color: #94a3b8; }
+
+        .footer {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 4mm; margin-top: 3mm;
+            padding-top: 3mm; border-top: 1px solid var(--line);
+            font-size: .52rem; color: var(--muted);
+        }
+        .footer strong { color: var(--brand-deep); }
+        .footer a { color: var(--brand); text-decoration: none; font-weight: 600; }
+
+        @media print {
+            body { background: #fff; }
+            .toolbar { display: none; }
+            .wrap { padding: 0; }
+            .sheet { box-shadow: none; page-break-after: always; }
+        }
+        @page { size: A4 landscape; margin: 8mm; }
+    </style>
+</head>
+<body>
+<div class="toolbar">
+    <div><strong>Biz-Flow</strong> · อินโฟกราฟิกฟีเจอร์ล่าสุด (v2.0.x)</div>
+    <div class="links">
+        <a href="biz-flow-all-features-infographic.html">ฟีเจอร์ทั้งหมด</a>
+        <a href="biz-flow-infographic.html">อินโฟกราฟิกหลัก</a>
+        <a href="biz-flow-ai-ocr-infographic.html">AI-OCR</a>
+        <button type="button" onclick="window.print()">พิมพ์ / PDF</button>
+    </div>
+</div>
+
+<div class="wrap">
+    <!-- ========== PAGE 1 ========== -->
+    <article class="sheet">
+        <header class="hero">
+            <div>
+                <div class="brand">Biz-Flow · Release Spotlight</div>
+                <h1>ฟีเจอร์ล่าสุด: สำรองข้อมูล Tenant · Version x.y.z · SLA / PDPA</h1>
+                <p>
+                    ชุดอัปเดตสำหรับลูกค้าองค์กรและผู้ดูแลระบบ — สำรองข้อมูลครบชุดได้เอง,
+                    กำหนดเวลาอัตโนมัติ, หลักฐาน Backup log, กลยุทธ์เวอร์ชันตาม ISO/IEC 29110,
+                    และข้อตกลงสำรอง/กู้คืนที่ชัดเจน
+                </p>
+                <div class="hero-badges">
+                    <span>Tenant Backup Pack (ZIP)</span>
+                    <span>Scheduled Export</span>
+                    <span>Backup Evidence</span>
+                    <span>ISO 29110 · x.y.z</span>
+                    <span>SLA / DPA</span>
+                    <span>GitHub BAT tools</span>
+                    <span>Current · 2.0.1</span>
+                </div>
+            </div>
+            <aside class="hero-aside">
+                <b>เหมาะกับใคร</b>
+                <ul>
+                    <li>Tenant Admin — สำรอง/กู้คืนข้อมูลองค์กร</li>
+                    <li>ผู้ตรวจประเมิน — ใช้ Backup log เป็นหลักฐาน</li>
+                    <li>Superuser — จัดการ App Version / CHANGELOG</li>
+                    <li>ทีมพัฒนา — release ขึ้น GitHub ด้วยเลข x.y.z</li>
+                </ul>
+            </aside>
+        </header>
+
+        <div class="body">
+            <div class="kicker">Four pillars</div>
+            <div class="section-title">เสาหลักของชุดอัปเดตล่าสุด</div>
+            <div class="pillars">
+                <div class="pillar b1">
+                    <div class="ico">🗄️</div>
+                    <h3>Tenant Backup Pack</h3>
+                    <ul>
+                        <li>Export ZIP ชุดเดียว: SQL + ไฟล์แนบ</li>
+                        <li>Activity log / การอนุมัติ-เปลี่ยนแปลง</li>
+                        <li>Tax Audit Trail (ประวัติเวอร์ชันเอกสาร)</li>
+                        <li>MANIFEST.json + SHA-256</li>
+                    </ul>
+                </div>
+                <div class="pillar b2">
+                    <div class="ico">🏷️</div>
+                    <h3>Version x.y.z</h3>
+                    <ul>
+                        <li>ตาม ISO/IEC 29110 — ไม่ใช้วันที่เป็นเลขเวอร์ชัน</li>
+                        <li>x=MAJOR · y=MINOR · z=PATCH</li>
+                        <li>ไฟล์ VERSION + CHANGELOG.md</li>
+                        <li>หน้า App Version (Superuser)</li>
+                    </ul>
+                </div>
+                <div class="pillar b3">
+                    <div class="ico">📜</div>
+                    <h3>SLA / DPA / PDPA</h3>
+                    <ul>
+                        <li>SLA สำรอง/กู้คืน (/sla/)</li>
+                        <li>ความรับผิดชอบแพลตฟอร์ม vs ลูกค้า</li>
+                        <li>DPA — ผู้ประมวลผลข้อมูลสำรอง</li>
+                        <li>นโยบายลบเมื่อยกเลิกบริการ</li>
+                    </ul>
+                </div>
+                <div class="pillar b4">
+                    <div class="ico">🚀</div>
+                    <h3>GitHub Release Tools</h3>
+                    <ul>
+                        <li>update-github.bat — ปล่อยเวอร์ชัน</li>
+                        <li>check-github-version.bat — ตรวจ tag</li>
+                        <li>Sync คลาวด์ App Version อัตโนมัติ</li>
+                        <li>คู่มือ Word สำหรับทีม</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="kicker">Backup journey</div>
+            <div class="section-title">เส้นทางสำรองข้อมูลที่ลูกค้าทำเองได้</div>
+            <div class="flow-row">
+                <div class="flow-step">
+                    <div class="num">01</div>
+                    <h3>เข้าเมนู</h3>
+                    <p>ตั้งค่า → สำรองข้อมูล (Tenant Admin)</p>
+                </div>
+                <div class="flow-step">
+                    <div class="num">02</div>
+                    <h3>Export ZIP</h3>
+                    <p>เลือกใส่ไฟล์แนบ แล้วเริ่มสำรอง</p>
+                </div>
+                <div class="flow-step">
+                    <div class="num">03</div>
+                    <h3>รอสถานะ</h3>
+                    <p>Queued → Running → Success</p>
+                </div>
+                <div class="flow-step">
+                    <div class="num">04</div>
+                    <h3>ดาวน์โหลด</h3>
+                    <p>ไฟล์ชุดเต็มจาก Backup log</p>
+                </div>
+                <div class="flow-step">
+                    <div class="num">05</div>
+                    <h3>หลักฐาน</h3>
+                    <p>พิมพ์หน้า Evidence / PDF</p>
+                </div>
+                <div class="flow-step">
+                    <div class="num">06</div>
+                    <h3>ตั้งเวลา</h3>
+                    <p>รายวัน / สัปดาห์ / เดือน อัตโนมัติ</p>
+                </div>
+            </div>
+
+            <div class="split">
+                <div class="panel">
+                    <h3>สิ่งที่อยู่ในไฟล์ ZIP</h3>
+                    <ul>
+                        <li><strong>data/*.sql</strong> — ข้อมูลธุรกิจทั้ง Tenant (นำเข้าได้ที่ Import SQL)</li>
+                        <li><strong>media/</strong> — ไฟล์แนบ สลิป โลโก้ หลักฐานจ่าย</li>
+                        <li><strong>logs/activity_log.json</strong> — บันทึกผู้ใช้ / อนุมัติ / เปลี่ยนแปลง</li>
+                        <li><strong>logs/tax_audit_trail.json</strong> — ประวัติแก้ไขเอกสารภาษี-บัญชี</li>
+                        <li><strong>MANIFEST.json + README_BACKUP.txt</strong> — สรุปขอบเขตสำหรับผู้ตรวจ</li>
+                    </ul>
+                </div>
+                <div class="panel">
+                    <h3>Backup log = หลักฐานผู้ตรวจ</h3>
+                    <ul>
+                        <li>เวลาเริ่ม–เสร็จ · ผู้ร้องขอ · ขนาดไฟล์</li>
+                        <li>SHA-256 สำหรับยืนยันความถูกต้อง</li>
+                        <li>หน้า Evidence พิมพ์/บันทึก PDF ได้</li>
+                        <li>เก็บสำเนา ZIP นอกระบบตาม SLA</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer">
+                <span><strong>Biz-Flow</strong> · static/brochure/biz-flow-latest-features-infographic.html · หน้า 1/2</span>
+                <span>พิมพ์แนวนอน A4 · Current release <strong>2.0.1</strong></span>
+            </div>
+        </div>
+    </article>
+
+    <!-- ========== PAGE 2 ========== -->
+    <article class="sheet">
+        <header class="hero" style="padding:7mm 12mm 6mm;">
+            <div>
+                <div class="brand">Biz-Flow · Version &amp; Compliance</div>
+                <h1>Version Strategy · GitHub BAT · SLA ที่ลูกค้าต้องรู้</h1>
+                <p>
+                    เลขเวอร์ชันสะท้อนความคืบหน้าของซอฟต์แวร์ตาม ISO/IEC 29110 —
+                    ปล่อยขึ้น GitHub ด้วยคำสั่งเดียว และซิงก์หน้า App Version บนคลาวด์ให้อัตโนมัติ
+                </p>
+            </div>
+            <aside class="hero-aside">
+                <b>ลิงก์สำคัญ</b>
+                <ul>
+                    <li>/backup/ — สำรองข้อมูล Tenant</li>
+                    <li>/sla/ — SLA สำรอง/กู้คืน</li>
+                    <li>/dpa/ — ข้อตกลงประมวลผลข้อมูล</li>
+                    <li>App Version — Superuser only</li>
+                </ul>
+            </aside>
+        </header>
+
+        <div class="body">
+            <div class="kicker">ISO / IEC 29110</div>
+            <div class="section-title">เลขเวอร์ชันแบบ x.y.z — ไม่ใช้วันที่เป็น suffix</div>
+            <div class="ver-grid" style="margin-bottom:5mm;">
+                <div class="ver-card">
+                    <b>x · MAJOR</b>
+                    <span>เปลี่ยนฐานสำคัญ / breaking<br>เช่น 2.0.0</span>
+                </div>
+                <div class="ver-card">
+                    <b>y · MINOR</b>
+                    <span>ฟีเจอร์ใหม่เข้ากันได้ย้อนหลัง<br>เช่น 1.6.0</span>
+                </div>
+                <div class="ver-card">
+                    <b>z · PATCH</b>
+                    <span>แก้บั๊ก / ปรับเล็กน้อย<br>เช่น 2.0.1</span>
+                </div>
+            </div>
+
+            <div class="split">
+                <div class="panel">
+                    <h3>อัปเดตขึ้น GitHub (PowerShell)</h3>
+                    <p>อยู่ที่โฟลเดอร์ <strong>E:\biz-flow</strong> แล้วรันด้วย <strong>.\</strong> นำหน้า</p>
+                    <div class="cmd-box">
+                        <span class="cmt">:: ปล่อยเวอร์ชันใหม่</span><br>
+                        .\update-github.bat 2.0.2 "Fix description"<br>
+                        .\update-github.bat 1.6.0 "New feature"<br><br>
+                        <span class="cmt">:: ทดลองก่อน (ไม่ push)</span><br>
+                        .\update-github.bat 2.0.2 "preview" /DRY<br><br>
+                        <span class="cmt">:: ตรวจเวอร์ชันบน GitHub</span><br>
+                        .\check-github-version.bat<br>
+                        .\check-github-version.bat /BROWSER
+                    </div>
+                    <ul style="margin-top:2.5mm;">
+                        <li>เขียน VERSION + CHANGELOG.md อัตโนมัติ</li>
+                        <li>สร้าง git tag x.y.z แล้ว push</li>
+                        <li>Deploy + sync หน้า App Version บนคลาวด์</li>
+                    </ul>
+                </div>
+                <div class="panel">
+                    <h3>SLA สำรองข้อมูล (สรุป)</h3>
+                    <ul>
+                        <li><strong>แพลตฟอร์ม:</strong> สำรองระดับระบบอย่างน้อยรายวัน · เก็บ ≥ 30 วัน</li>
+                        <li><strong>ลูกค้า:</strong> Export ชุดเต็ม / ตั้งเวลาเอง · เก็บสำเนานอกระบบ</li>
+                        <li><strong>Self-service:</strong> ไม่คิดค่าเพิ่มตามแพ็กเกจปกติ</li>
+                        <li><strong>Assisted restore:</strong> ค่าบริการตามงาน (เริ่มต้นตาม SLA)</li>
+                        <li><strong>ยกเลิกบริการ:</strong> คืนข้อมูล 30 วัน · ลบสำรองภายใน 60 วัน (เว้นกฎหมายกำหนด)</li>
+                        <li>รายละเอียดเต็ม: <strong>https://biz-flow.org/sla/</strong></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="split" style="margin-top:1mm;">
+                <div class="panel">
+                    <h3>หน้า App Version (Superuser)</h3>
+                    <ul>
+                        <li>Badge <strong>File VERSION</strong> จากไฟล์บนเซิร์ฟเวอร์</li>
+                        <li>ตารางเวอร์ชันในฐานข้อมูล + Current</li>
+                        <li>อ่าน/แก้ <strong>CHANGELOG.md</strong> ได้ในหน้าเดียวกัน</li>
+                        <li>หลังปล่อยด้วย BAT — คลาวด์จะ sync ให้อัตโนมัติ</li>
+                        <li>ถ้าไม่เห็นเวอร์ชันใหม่: รีเฟรชหน้า หรือตรวจว่า deploy/sync สำเร็จ</li>
+                    </ul>
+                </div>
+                <div class="panel">
+                    <h3>Custom Menu + อื่น ๆ ในชุดนี้</h3>
+                    <ul>
+                        <li><strong>Custom Menu</strong> — Tenant Admin ซ่อน/แสดงเมนูมาตรฐาน</li>
+                        <li><strong>Storefront layout builder</strong> — จัดเลย์เอาต์หน้าร้าน</li>
+                        <li><strong>คู่มือ Word</strong> — BizFlow_GitHub_Version_BAT_Manual.docx</li>
+                        <li>รองรับหลักฐาน ISO / ผู้ตรวจประเมินด้านสำรองข้อมูล</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer">
+                <span><strong>Biz-Flow</strong> · หน้า 2/2 · github.com/drpasidth/biz-flow.org</span>
+                <span>
+                    <a href="/sla/">SLA</a> ·
+                    <a href="/dpa/">DPA</a> ·
+                    <a href="https://github.com/drpasidth/biz-flow.org/tags">GitHub Tags</a>
+                </span>
+            </div>
+        </div>
+    </article>
+</div>
+</body>
+</html>
