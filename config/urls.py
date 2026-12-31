@@ -15,6 +15,12 @@ from accounting.views import (
     session_keep_alive_view,
 )
 from accounting.package_views import packages_view
+from accounting.superadmin_views import (
+    platform_panel_view,
+    platform_status_view,
+    platform_backup_download_view,
+    platform_batch_download_view,
+)
 from accounting.contact_views import contact_view, contact_messages_admin_view
 from accounting.legal_views import (
     privacy_notice_view,
@@ -91,6 +97,10 @@ urlpatterns = [
     path('tenants/', tenants_view, name='tenants'),
     path('tenants/<int:tenant_id>/export-sql/', tenant_export_sql_view, name='tenant_export_sql'),
     path('tenants/<int:tenant_id>/import-sql/', tenant_import_sql_view, name='tenant_import_sql'),
+    path('platform/', platform_panel_view, name='platform_panel'),
+    path('platform/status.json', platform_status_view, name='platform_status'),
+    path('platform/backups/<int:log_id>/download/', platform_backup_download_view, name='platform_backup_download'),
+    path('platform/batches/<int:batch_id>/download/', platform_batch_download_view, name='platform_batch_download'),
     path('packages/', packages_view, name='packages'),
     path('package-payments/', package_payments_admin_view, name='package_payments_admin'),
     path('applicants/', package_applicants_view, name='package_applicants'),

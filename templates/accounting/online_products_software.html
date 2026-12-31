@@ -232,7 +232,7 @@
                         </div>
                         <div class="p-4 d-flex flex-column">
                             {% if pkg.text %}<p class="text-secondary flex-grow-1">{{ pkg.text|linebreaksbr }}</p>{% else %}<div class="flex-grow-1"></div>{% endif %}
-                            <a class="btn btn-primary w-100" href="{{ pkg.link }}">{{ pkg.button }}</a>
+                            <a class="btn btn-primary w-100" href="{{ block.purchase_link|default:pkg.link }}">{{ pkg.button }}</a>
                         </div>
                     </div>
                 </div>
@@ -249,7 +249,9 @@
                         </div>
                         <div class="p-4 d-flex flex-column">
                             <p class="text-secondary flex-grow-1">{{ product.display_description|default:product.description|linebreaksbr }}</p>
-                            {% if product.show_cart %}
+                            {% if block.purchase_link %}
+                            <a class="btn btn-primary w-100" href="{{ block.purchase_link }}">สั่งซื้อแพ็กเกจนี้</a>
+                            {% elif product.show_cart %}
                             <form method="post" action="{% tenant_url 'accounting:online_add_to_cart' %}">
                                 {% csrf_token %}
                                 <input type="hidden" name="product_id" value="{{ product.id }}">

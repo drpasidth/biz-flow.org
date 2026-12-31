@@ -10,6 +10,7 @@
     <div class="d-flex gap-2 flex-wrap">
         <a href="{% tenant_url 'accounting:inventory' %}" class="btn btn-outline-secondary">📦 สต็อคสินค้า</a>
         <a href="{% tenant_url 'accounting:company_settings' %}" class="btn btn-outline-secondary">📍 ตั้งค่าคลัง</a>
+        <a href="{% tenant_url 'accounting:stock_issue_dn_list' %}" class="btn btn-outline-success">📋 เบิกตามใบส่งของ</a>
         <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#transferModal">🔁 ย้ายระหว่างคลัง</button>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#stockDocModal">➕ เบิก / รับสินค้า</button>
     </div>
@@ -86,6 +87,7 @@
                     <th>ประเภท</th>
                     <th>สินค้า</th>
                     <th>คลัง</th>
+                    <th>Lot / Batch</th>
                     <th class="text-end">จำนวน</th>
                     <th>หน่วย</th>
                     <th class="text-end">ต้นทุน/หน่วย</th>
@@ -102,6 +104,8 @@
                             <span class="badge bg-info text-dark">ย้ายคลัง</span>
                         {% elif move.ref_type == 'stock_receive' or move.move_type == 'in' and move.ref_type != 'transfer' %}
                             <span class="badge bg-success">รับสินค้า</span>
+                        {% elif move.ref_type == 'dn_issue' %}
+                            <span class="badge bg-warning text-dark">เบิก → ใบส่งของ</span>
                         {% elif move.ref_type == 'job_issue' %}
                             <span class="badge bg-warning text-dark">เบิก → Job</span>
                         {% else %}
@@ -118,6 +122,7 @@
                             <div class="text-muted">↔ {{ move.transfer_warehouse.code }}</div>
                         {% endif %}
                     </td>
+                    <td class="small">{% if move.lot_number %}<span class="badge bg-light text-dark border">{{ move.lot_number }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
                     <td class="text-end fw-semibold">{{ move.qty|floatformat:2 }}</td>
                     <td>{{ move.product.unit|default:'—' }}</td>
                     <td class="text-end">{{ move.cost|currency }}</td>
@@ -131,7 +136,7 @@
                     <td class="small">{{ move.note|default:'—' }}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="9" class="text-center text-muted py-4">ยังไม่มีรายการเบิก/รับ/ย้าย</td></tr>
+                <tr><td colspan="10" class="text-center text-muted py-4">ยังไม่มีรายการเบิก/รับ/ย้าย</td></tr>
             {% endfor %}
             </tbody>
         </table>

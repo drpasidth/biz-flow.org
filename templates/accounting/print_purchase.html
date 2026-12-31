@@ -2,371 +2,266 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
     <title>{{ purchase.doc_kind_label }} {{ purchase.pur_no }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
+        :root { --doc-fs: 13.5px; }
+        :root { --po-accent: {{ accent_color|default:'#e91e8c' }}; }
+        * { box-sizing: border-box; }
         body {
-            font-family: 'Sarabun', sans-serif;
-            font-size: 14px;
-            padding: 20px;
-            max-width: 800px;
-            margin: 0 auto;
-        }
-        .company-header {
-            margin-bottom: 20px;
-            padding-bottom: 15px;
-            border-bottom: 2px solid #000;
-        }
-        .company-name {
-            font-size: 20px;
-            font-weight: bold;
-            margin-bottom: 5px;
-        }
-        .company-info {
-            font-size: 12px;
-            color: #555;
-            margin: 2px 0;
-        }
-        .header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        .header h1 {
-            font-size: 24px;
+            font-family: 'Sarabun', Tahoma, sans-serif;
+            background: #e5e7eb;
+            color: #111827;
+            font-size: var(--doc-fs);
             margin: 0;
         }
-        .header h2 {
-            font-size: 18px;
-            margin: 5px 0;
+        @page { size: A4; margin: 10mm; }
+        html, body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+        .print-toolbar { max-width: 210mm; margin: 12px auto; }
+        .print-options {
+            display: inline-block; text-align: left; margin-bottom: 12px; padding: 12px 16px;
+            border: 1px solid #e5e7eb; border-radius: 8px; background: #fafafa;
         }
-        .info-box {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 20px;
+        .layout-badge {
+            display: inline-block; background: var(--po-accent); color: #fff;
+            font-size: calc(var(--doc-fs) * 0.8889); font-weight: 700; padding: 4px 10px; border-radius: 4px;
         }
-        .info-section {
-            flex: 1;
+
+        .sheet {
+            width: 210mm; min-height: 297mm; margin: 0 auto 24px;
+            background: #fff; padding: 12mm 14mm 14mm;
+            box-shadow: 0 2px 10px rgba(0,0,0,.08);
         }
-        .info-section h3 {
-            font-size: 14px;
-            margin: 0 0 10px 0;
-            border-bottom: 1px solid #000;
-            padding-bottom: 5px;
+
+        .po-top { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; }
+        .po-left { flex: 1 1 56%; max-width: 56%; }
+        .po-right { flex: 0 0 40%; max-width: 40%; }
+
+        .po-logo img, .po-logo svg { max-height: 58px; max-width: 160px; }
+        .po-co-name { font-size: calc(var(--doc-fs) * 1.037); font-weight: 700; margin-top: 6px; line-height: 1.35; }
+        .po-line { font-size: calc(var(--doc-fs) * 0.8889); line-height: 1.45; color: #1f2937; white-space: pre-line; }
+
+        .po-vendor-lbl {
+            color: var(--po-accent); font-weight: 700; font-size: calc(var(--doc-fs) * 0.963);
+            margin-top: 16px; margin-bottom: 2px;
         }
-        .info-row {
-            margin: 5px 0;
+        .po-vendor-name { font-weight: 700; font-size: var(--doc-fs); line-height: 1.35; }
+
+        .po-title {
+            color: var(--po-accent); font-size: calc(var(--doc-fs) * 2.6667); font-weight: 800;
+            line-height: 1.05; margin: 0 0 12px; text-align: right;
+            letter-spacing: -0.02em;
         }
-        .info-label {
-            font-weight: bold;
+        .po-meta { width: 100%; border-collapse: collapse; }
+        .po-meta td { padding: 2px 0; vertical-align: top; font-size: calc(var(--doc-fs) * 0.963); }
+        .po-meta-k {
+            color: var(--po-accent); font-weight: 600; width: 36%;
+            white-space: nowrap; padding-right: 12px; text-align: left;
         }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 20px;
+        .po-meta-v { font-weight: 700; text-align: left; }
+        .po-meta-v.accent { color: var(--po-accent); }
+
+        /* Peak-like table: pink head, light horizontal rules */
+        .po-table { width: 100%; border-collapse: collapse; margin-top: 18px; table-layout: fixed; }
+        .po-table thead th {
+            background: var(--po-accent) !important;
+            color: #fff !important;
+            font-size: calc(var(--doc-fs) * 0.8889); font-weight: 700;
+            padding: 9px 6px; text-align: center;
+            border: none;
         }
-        table th, table td {
-            border: 1px solid #000;
-            padding: 8px;
-            text-align: left;
+        .po-table tbody td {
+            border: none;
+            border-bottom: 1px solid #e5e7eb;
+            padding: 9px 6px;
+            vertical-align: top;
+            font-size: calc(var(--doc-fs) * 0.963);
         }
-        table th {
-            background-color: #f0f0f0;
-            text-align: center;
+        .po-table .c-num { width: 36px; text-align: center; }
+        .po-table .c-desc { text-align: left; }
+        .po-table .c-qty { width: 78px; text-align: center; }
+        .po-table .c-price { width: 108px; text-align: right; }
+        .po-table .c-disc { width: 70px; text-align: right; }
+        .po-table .c-amt { width: 108px; text-align: right; }
+        .po-unit { display: block; font-size: calc(var(--doc-fs) * 0.8889); color: #4b5563; margin-top: 1px; }
+        .po-pad { height: 120px; }
+
+        .po-bottom {
+            display: flex; justify-content: space-between; align-items: flex-start;
+            gap: 20px; margin-top: 10px;
         }
-        table .text-end {
-            text-align: right;
+        .po-words { flex: 1; font-size: calc(var(--doc-fs) * 0.963); font-weight: 700; padding-top: 4px; }
+        .po-totals { border-collapse: collapse; min-width: 270px; }
+        .po-totals td { padding: 3px 0; font-size: calc(var(--doc-fs) * 0.963); }
+        .po-tot-k {
+            color: var(--po-accent); font-weight: 600; text-align: right;
+            padding-right: 18px; white-space: nowrap;
         }
-        table .text-center {
-            text-align: center;
+        .po-tot-v { font-weight: 700; text-align: right; white-space: nowrap; }
+        .po-tot-grand td {
+            border-top: 2px solid var(--po-accent);
+            padding-top: 6px; font-weight: 800;
         }
-        .totals {
-            margin-top: 20px;
+
+        .po-note { margin-top: 14px; }
+        .po-sigs {
+            display: flex; justify-content: space-between; gap: 2rem;
+            margin-top: 52px;
         }
-        .totals .row {
-            display: flex;
-            justify-content: flex-end;
-            margin: 5px 0;
+        .po-sig { flex: 1 1 0; text-align: center; max-width: 48%; }
+        .po-sig-party { min-height: 2.4em; font-size: calc(var(--doc-fs) * 0.963); line-height: 1.35; margin-bottom: 6px; }
+        .po-sig-space {
+            min-height: 96px; margin-bottom: 8px;
+            display: flex; align-items: flex-end; justify-content: center;
         }
-        .totals .label {
-            width: 150px;
-            padding-right: 10px;
-            text-align: right;
+        .doc-sign-images { display: flex; justify-content: center; align-items: flex-end; gap: 12px; width: 100%; }
+        .doc-signature-img { width: 150px; height: 56px; object-fit: contain; object-position: center bottom; display: block; }
+        .doc-stamp-img { width: 72px; height: 72px; object-fit: contain; display: block; }
+        .po-sig-lines { display: flex; justify-content: center; gap: 1.5rem; }
+        .po-sig-line {
+            border-top: 1px solid #94a3b8; padding-top: 8px; width: 140px;
+            font-size: calc(var(--doc-fs) * 0.8889); color: #334155;
         }
-        .totals .value {
-            width: 120px;
-            text-align: right;
-            font-weight: bold;
-        }
-        .footer {
-            margin-top: 50px;
-            display: flex;
-            justify-content: space-between;
-        }
-        .signature-box {
-            text-align: center;
-            width: 200px;
-        }
-        .signature-line {
-            border-top: 1px solid #000;
-            margin-top: 60px;
-            padding-top: 5px;
-        }
-        .attachment-page {
-            page-break-before: always;
-            break-before: page;
-            margin-top: 24px;
-        }
-        .attachment-page h3 {
-            font-size: 16px;
-            margin: 0 0 12px 0;
-            border-bottom: 1px solid #000;
-            padding-bottom: 6px;
-        }
-        .attachment-page img {
-            display: block;
-            max-width: 100%;
-            max-height: 260mm;
-            margin: 0 auto;
-            object-fit: contain;
-        }
-        .attachment-missing {
-            margin-top: 24px;
-            padding: 12px;
-            border: 1px dashed #999;
-            color: #555;
-            font-size: 13px;
-        }
+
+        .attachment-page { page-break-before: always; break-before: page; margin-top: 24px; }
+        .attachment-page h3 { font-size: calc(var(--doc-fs) * 1.1852); margin: 0 0 12px 0; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; }
+        .attachment-page img { display: block; max-width: 100%; max-height: 260mm; margin: 0 auto; object-fit: contain; }
+        .attachment-missing { margin-top: 24px; padding: 12px; border: 1px dashed #999; color: #555; font-size: calc(var(--doc-fs) * 0.963); }
+
         @media print {
-            body {
-                padding: 0;
+            .no-print { display: none !important; }
+            body { background: #fff !important; }
+            .sheet {
+                width: 100% !important; min-height: 0 !important; margin: 0 !important;
+                padding: 0 !important; box-shadow: none !important;
             }
-            .no-print {
-                display: none;
+            .po-table thead th {
+                background: var(--po-accent) !important; color: #fff !important;
+                -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
             }
-            .attachment-page {
-                margin-top: 0;
-            }
+            .po-sigs { display: flex !important; }
+            .attachment-page { margin-top: 0; }
         }
     </style>
 </head>
 <body>
-    <div class="company-header">
-        <div class="company-name">{{ company_settings.company_name|default:'บริษัท ของท่าน จำกัด' }}</div>
-        <div class="company-info">{{ company_settings.address|default:'ที่อยู่บริษัท' }}</div>
-        <div class="company-info">เลขประจำตัวผู้เสียภาษี {{ company_settings.tax_id|default:'-' }}</div>
-        <div class="company-info">โทรศัพท์ {{ company_settings.phone|default:'-' }}</div>
-    </div>
-
-    <div class="header">
-        {% if purchase.doc_kind == 'hire' %}
-        <h1>ใบสั่งจ้าง</h1>
-        <h2>HIRE ORDER</h2>
-        {% elif purchase.doc_kind == 'service' %}
-        <h1>ใบสั่งค่าบริการ</h1>
-        <h2>SERVICE ORDER</h2>
-        {% else %}
-        <h1>ใบสั่งซื้อ</h1>
-        <h2>PURCHASE ORDER</h2>
-        {% endif %}
-    </div>
-
-    <div class="info-box">
-        <div class="info-section">
-            <h3>ผู้จำหน่าย (Supplier)</h3>
-            <div class="info-row"><span class="info-label">ชื่อ:</span> {{ purchase.supplier.name }}</div>
-            <div class="info-row"><span class="info-label">ที่อยู่:</span> {{ purchase.supplier.address|default:"-" }}</div>
-            <div class="info-row"><span class="info-label">เบอร์โทร:</span> {{ purchase.supplier.phone|default:"-" }}</div>
-        </div>
-        <div class="info-section">
-            <h3>รายละเอียด (Details)</h3>
-            <div class="info-row"><span class="info-label">เลขที่:</span> {{ purchase.pur_no }}</div>
-            <div class="info-row"><span class="info-label">วันที่:</span> {{ purchase.pdate|date:"d/m/Y" }}</div>
-            <div class="info-row"><span class="info-label">ครบกำหนด:</span> {{ purchase.due_date|date:"d/m/Y" }}</div>
-            <div class="info-row"><span class="info-label">สถานะ:</span>
-                {% if purchase.status == 'paid' %}ชำระแล้ว{% else %}ค้างชำระ{% endif %}
-            </div>
-        </div>
-    </div>
-
-    <table>
-        <thead>
-            <tr>
-                <th style="width: 50px;">ลำดับ</th>
-                <th>รายการ</th>
-                <th style="width: 100px;">จำนวน</th>
-                <th style="width: 80px;">หน่วย</th>
-                <th style="width: 120px;">ราคาต่อหน่วย</th>
-                <th style="width: 120px;">จำนวนเงิน</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in purchase.items.all %}
-            <tr>
-                <td class="text-center">{{ forloop.counter }}</td>
-                <td>{% if item.description %}{{ item.description }}{% elif item.product %}{{ item.product.name }}{% else %}—{% endif %}</td>
-                <td class="text-end">{{ item.qty }}</td>
-                <td class="text-center">{% if item.unit %}{{ item.unit }}{% elif item.product %}{{ item.product.unit|default:'-' }}{% else %}-{% endif %}</td>
-                <td class="text-end">{{ item.cost|currency }}</td>
-                <td class="text-end">{{ item.amount|currency }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-    <div class="totals">
-        <div class="row">
-            <div class="label">ยอดก่อน VAT:</div>
-            <div class="value">{{ purchase.subtotal|currency }}</div>
-        </div>
-        <div class="row">
-            <div class="label">VAT 7%:</div>
-            <div class="value">{{ purchase.vat|currency }}</div>
-        </div>
-        <div class="row" style="font-size: 16px;">
-            <div class="label">รวมทั้งสิ้น:</div>
-            <div class="value">{{ purchase.total|currency }}</div>
-        </div>
-        {% if purchase.withholding_tax %}
-        <div class="row">
-            <div class="label">ภาษีหัก ณ ที่จ่าย:</div>
-            <div class="value">-{{ purchase.withholding_tax|currency }}</div>
-        </div>
-        <div class="row" style="font-size: 16px;">
-            <div class="label">จ่ายสุทธิ:</div>
-            <div class="value">{{ purchase.net_payable|currency }}</div>
-        </div>
-        {% endif %}
-    </div>
-
-    {% if purchase.note %}
-    <div style="margin-top: 20px;">
-        <strong>หมายเหตุ:</strong> {{ purchase.note }}
-    </div>
-    {% endif %}
-
-    <div class="footer">
-        <div class="signature-box">
-            <div>ผู้สั่งซื้อ</div>
-            <div class="signature-line">วันที่ ....../....../......</div>
-        </div>
-        <div class="signature-box">
-            <div>ผู้จัดการ</div>
-            <div class="signature-line">วันที่ ....../....../......</div>
-        </div>
-        <div class="signature-box">
-            <div>ผู้รับสินค้า</div>
-            <div class="signature-line">วันที่ ....../....../......</div>
-        </div>
-    </div>
-
-    {% if attachment_pages %}
-        {% for page in attachment_pages %}
-        <div class="attachment-page">
-            <h3>เอกสารแนบ — {{ page.label }}</h3>
-            <img src="{{ page.data_uri }}" alt="{{ page.label }}">
-        </div>
-        {% endfor %}
-    {% elif include_attachment and has_attachment %}
-        <div class="attachment-missing no-print">
-            มีไฟล์แนบ ({{ purchase.attachment_name|default:'ไฟล์แนบ' }}) แต่ไม่สามารถรวมในหน้าพิมพ์ได้ —
-            <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener">เปิดไฟล์แนบ</a>
-        </div>
-    {% endif %}
-
-    {% if wht_pages %}
-        {% for page in wht_pages %}
-        <div class="attachment-page">
-            <h3>{{ page.label }}</h3>
-            <img src="{{ page.data_uri }}" alt="{{ page.label }}">
-        </div>
-        {% endfor %}
-    {% elif include_wht and has_wht %}
-        <div class="attachment-missing no-print">
-            มีใบหัก ณ ที่จ่าย แต่ไม่สามารถรวมในหน้าพิมพ์ได้
-            {% if wht_certificate %}
-            — <a href="{% tenant_url 'accounting:withholding_tax_certificate_print' wht_certificate.id %}?inline=1" target="_blank" rel="noopener">เปิดใบหัก ณ ที่จ่าย</a>
-            {% endif %}
-        </div>
-    {% endif %}
-
-    <div class="no-print" style="margin-top: 30px; text-align: center;">
-        <form method="get" id="printOptionsForm" style="display:inline-block; text-align:left; margin-bottom: 16px; padding: 12px 16px; border: 1px solid #ccc; border-radius: 8px; background: #fafafa;">
-            <div style="font-weight: 600; margin-bottom: 8px;">เอกสารที่จะพิมพ์</div>
-            <div style="margin-bottom: 6px; color: #333;">✓ {{ purchase.doc_kind_label }} (พิมพ์เสมอ)</div>
-            {% if has_attachment %}
-            <label style="display:block; margin-bottom: 6px;">
-                <input type="checkbox" name="attachment" value="1" {% if include_attachment %}checked{% endif %}>
-                พิมพ์ไฟล์แนบ ({{ purchase.attachment_name|default:'ไฟล์แนบ' }})
-            </label>
-            {% else %}
-            <input type="hidden" name="attachment" value="0">
-            <div style="margin-bottom: 6px; color: #888;">ไม่มีไฟล์แนบ</div>
-            {% endif %}
-            {% if has_wht %}
-            <label style="display:block; margin-bottom: 6px;">
-                <input type="checkbox" name="wht" value="1" {% if include_wht %}checked{% endif %}>
-                พิมพ์ใบหัก ณ ที่จ่าย{% if wht_certificate %} ({{ wht_certificate.certificate_no }}){% endif %}
-            </label>
-            {% else %}
-            <input type="hidden" name="wht" value="0">
-            <div style="margin-bottom: 6px; color: #888;">ไม่มีใบหัก ณ ที่จ่าย</div>
-            {% endif %}
-            <input type="hidden" name="autoprint" value="0">
-            <button type="submit" style="margin-top: 8px; padding: 6px 12px;">อัปเดตเอกสาร</button>
-        </form>
-        <div>
-            <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px;">
+<!-- peak-po-layout 2026-10-23c accent={{ accent_color }} -->
+<div class="print-toolbar no-print">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <a href="javascript:history.back()" class="btn btn-outline-secondary btn-sm">← ย้อนกลับ</a>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <span class="layout-badge">Peak PO · {{ accent_color|default:'#e91e8c' }}</span>
+            {% include 'accounting/_print_sign_stamp_toolbar.html' %}
+            {% include 'accounting/_print_fontsize.html' with fs_key='print_purchase' fs_default='13.5' fs_min=9 fs_max=19 %}
+            <button onclick="window.print()" class="btn btn-success btn-sm">
                 🖨️ พิมพ์{% if attachment_pages or wht_pages %} (รวม {% if attachment_pages %}แนบ {{ attachment_pages|length }}{% endif %}{% if attachment_pages and wht_pages %} + {% endif %}{% if wht_pages %}ใบหัก {{ wht_pages|length }}{% endif %} หน้า){% endif %}
             </button>
-            {% if has_attachment %}
-            <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener" style="padding: 10px 20px; font-size: 16px; margin-left: 10px; display: inline-block; border: 1px solid #666; text-decoration: none; color: #111;">📎 เปิดไฟล์แนบ</a>
-            {% endif %}
-            <button onclick="window.close()" style="padding: 10px 20px; font-size: 16px; margin-left: 10px;">ปิด</button>
+            <button onclick="window.close()" class="btn btn-outline-secondary btn-sm">ปิด</button>
         </div>
-        {% if attachment_included %}
-        <div style="margin-top: 10px; color: #0f766e; font-size: 13px;">รวมเอกสารแนบในงานพิมพ์แล้ว</div>
-        {% endif %}
-        {% if wht_included %}
-        <div style="margin-top: 4px; color: #0f766e; font-size: 13px;">รวมใบหัก ณ ที่จ่ายในงานพิมพ์แล้ว</div>
-        {% endif %}
-        {% if include_wht and has_wht and not wht_included %}
-        <div style="margin-top: 4px; color: #b45309; font-size: 13px;">ไม่สามารถสร้างภาพใบหัก ณ ที่จ่ายได้ — ใช้ปุ่มเปิดใบหักแยก</div>
-        {% endif %}
     </div>
 
-    <script>
-        document.getElementById('printOptionsForm')?.addEventListener('submit', function () {
-            const att = this.querySelector('input[name="attachment"][type="checkbox"]');
-            const wht = this.querySelector('input[name="wht"][type="checkbox"]');
-            if (att && !att.checked) {
-                let hidden = this.querySelector('input[name="attachment"][type="hidden"]');
-                if (!hidden) {
-                    hidden = document.createElement('input');
-                    hidden.type = 'hidden';
-                    hidden.name = 'attachment';
-                    this.appendChild(hidden);
-                }
-                hidden.value = '0';
-                att.disabled = true;
-            }
-            if (wht && !wht.checked) {
-                let hidden = this.querySelector('input[name="wht"][type="hidden"]');
-                if (!hidden) {
-                    hidden = document.createElement('input');
-                    hidden.type = 'hidden';
-                    hidden.name = 'wht';
-                    this.appendChild(hidden);
-                }
-                hidden.value = '0';
-                wht.disabled = true;
-            }
-        });
-        {% if auto_print %}
-        window.onload = function() {
-            window.print();
-        };
+    <form method="get" id="printOptionsForm" class="print-options">
+        <div class="fw-semibold mb-2">เอกสารที่จะพิมพ์</div>
+        <div class="mb-1">✓ {{ purchase.doc_kind_label }} (พิมพ์เสมอ)</div>
+        {% if has_attachment %}
+        <label class="d-block mb-1">
+            <input type="checkbox" name="attachment" value="1" {% if include_attachment %}checked{% endif %}>
+            พิมพ์ไฟล์แนบ ({{ purchase.attachment_name|default:'ไฟล์แนบ' }})
+        </label>
+        {% else %}
+        <input type="hidden" name="attachment" value="0">
+        <div class="mb-1 text-muted">ไม่มีไฟล์แนบ</div>
         {% endif %}
-    </script>
+        {% if has_wht %}
+        <label class="d-block mb-1">
+            <input type="checkbox" name="wht" value="1" {% if include_wht %}checked{% endif %}>
+            พิมพ์ใบหัก ณ ที่จ่าย{% if wht_certificate %} ({{ wht_certificate.certificate_no }}){% endif %}
+        </label>
+        {% else %}
+        <input type="hidden" name="wht" value="0">
+        <div class="mb-1 text-muted">ไม่มีใบหัก ณ ที่จ่าย</div>
+        {% endif %}
+        <input type="hidden" name="autoprint" value="0">
+        <button type="submit" class="btn btn-sm btn-outline-primary mt-2">อัปเดตเอกสาร</button>
+    </form>
+    {% if has_attachment %}
+    <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary ms-2">📎 เปิดไฟล์แนบ</a>
+    {% endif %}
+</div>
+
+<div class="sheet">
+    {% include "accounting/_purchase_print_copy.html" %}
+</div>
+
+{% if attachment_pages %}
+    {% for page in attachment_pages %}
+    <div class="sheet attachment-page">
+        <h3 class="no-print">เอกสารแนบ — {{ page.label }}</h3>
+        <img src="{{ page.data_uri }}" alt="{{ page.label }}">
+    </div>
+    {% endfor %}
+{% elif include_attachment and has_attachment %}
+    <div class="attachment-missing no-print">
+        มีไฟล์แนบ ({{ purchase.attachment_name|default:'ไฟล์แนบ' }}) แต่ไม่สามารถรวมในหน้าพิมพ์ได้ —
+        <a href="{{ purchase.attachment.url }}" target="_blank" rel="noopener">เปิดไฟล์แนบ</a>
+    </div>
+{% endif %}
+
+{% if wht_pages %}
+    {% for page in wht_pages %}
+    <div class="sheet attachment-page">
+        <h3 class="no-print">{{ page.label }}</h3>
+        <img src="{{ page.data_uri }}" alt="{{ page.label }}">
+    </div>
+    {% endfor %}
+{% elif include_wht and has_wht %}
+    <div class="attachment-missing no-print">
+        มีใบหัก ณ ที่จ่าย แต่ไม่สามารถรวมในหน้าพิมพ์ได้
+        {% if wht_certificate %}
+        — <a href="{% tenant_url 'accounting:withholding_tax_certificate_print' wht_certificate.id %}?inline=1" target="_blank" rel="noopener">เปิดใบหัก ณ ที่จ่าย</a>
+        {% endif %}
+    </div>
+{% endif %}
+
+<script>
+document.getElementById('printOptionsForm')?.addEventListener('submit', function () {
+    const att = this.querySelector('input[name="attachment"][type="checkbox"]');
+    const wht = this.querySelector('input[name="wht"][type="checkbox"]');
+    if (att && !att.checked) {
+        let hidden = this.querySelector('input[name="attachment"][type="hidden"]');
+        if (!hidden) {
+            hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'attachment';
+            this.appendChild(hidden);
+        }
+        hidden.value = '0';
+        att.disabled = true;
+    }
+    if (wht && !wht.checked) {
+        let hidden = this.querySelector('input[name="wht"][type="hidden"]');
+        if (!hidden) {
+            hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'wht';
+            this.appendChild(hidden);
+        }
+        hidden.value = '0';
+        wht.disabled = true;
+    }
+});
+{% if auto_print %}
+window.onload = function () { window.print(); };
+{% endif %}
+</script>
+{% include 'accounting/_print_sign_stamp_script.html' %}
 </body>
 </html>

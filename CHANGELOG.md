@@ -17,6 +17,17 @@
 
 ---
 
+## [2.0.3] — 2026-12-31
+
+### Notes
+- Fix CSP blocking jsDelivr source maps
+
+### Git
+- Tag: `2.0.3`
+- Base commit (before release commit): `20215cc`
+
+---
+
 ## [2.0.1] — 2026-10-16
 
 ### Notes

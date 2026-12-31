@@ -232,6 +232,14 @@
                     <input type="range" class="form-range mt-2" id="logoHeightRange" min="24" max="200" step="1"
                            value="{{ form.instance.logo_height|default:72 }}">
                 </div>
+                <div class="col-12 col-lg-4">
+                    <label class="form-label fw-semibold" for="id_doc_font_size">ขนาดตัวอักษรเอกสารพิมพ์</label>
+                    <div class="input-group">
+                        {{ form.doc_font_size }}
+                        <span class="input-group-text">px</span>
+                    </div>
+                    <div class="form-text">ขนาดตัวอักษรเนื้อหา 8–24 (ค่าเริ่มต้น 16) ปรับเพิ่มเติมได้ที่หน้าพิมพ์</div>
+                </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold" for="id_signature_image">✍️ ลายเซ็นอิเล็กทรอนิกส์</label>
                     <div class="d-flex flex-wrap align-items-start gap-3">

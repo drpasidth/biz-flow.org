@@ -32,6 +32,7 @@ class TenantMiddleware:
             or request.path.startswith('/sla/')
             or request.path.startswith('/manual-pdpa')
             or request.path.startswith('/security/')
+            or request.path.startswith('/platform/')
             or request.path.startswith('/media/')
             or request.path == '/manual-accounting.html'
             or request.path == '/manual-accounting.docx'

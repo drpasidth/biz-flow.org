@@ -145,6 +145,45 @@ def record_stock_move(
     )
 
 
+def lot_balances(tenant, product, warehouse):
+    """Lot / batch on hand of one product at one warehouse, rebuilt from the stock moves.
+
+    Returns (lots, untagged):
+      lots     = [{'lot': name, 'qty': Decimal}] (qty > 0), in order of first receipt
+      untagged = Decimal qty received without a lot number
+    Stock issued without a lot is taken from untagged stock first, then from the oldest lot (FIFO).
+    Lot-tagged issues are taken from that lot only.
+    """
+    lots = {}
+    untagged = Decimal('0')
+    moves = StockMove.objects.filter(
+        tenant=tenant, product=product, warehouse=warehouse,
+    ).order_by('sdate', 'id')
+    for m in moves:
+        qty = Decimal(str(m.qty or 0))
+        lot = (m.lot_number or '').strip()
+        if m.move_type != 'out':
+            if lot:
+                lots[lot] = lots.get(lot, Decimal('0')) + qty
+            else:
+                untagged += qty
+            continue
+        if lot:
+            lots[lot] = lots.get(lot, Decimal('0')) - qty
+            continue
+        take = min(untagged, qty) if untagged > 0 else Decimal('0')
+        untagged -= take
+        rest = qty - take
+        for name in lots:
+            if rest <= 0:
+                break
+            t = min(max(lots[name], Decimal('0')), rest)
+            lots[name] -= t
+            rest -= t
+    rows = [{'lot': name, 'qty': qty} for name, qty in lots.items() if qty > 0]
+    return rows, max(untagged, Decimal('0'))
+
+
 @transaction.atomic
 def reverse_stock_move(move: StockMove):
     """Undo a stock move against its warehouse (or default) and delete the move."""

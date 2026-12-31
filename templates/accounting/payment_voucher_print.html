@@ -17,6 +17,7 @@
         </a>
         <div class="d-flex align-items-center gap-3 flex-wrap">
             {% include 'accounting/_print_lang_toolbar.html' %}
+            {% include 'accounting/_print_fontsize.html' with fs_key='payment_voucher' fs_default=company_settings.doc_font_size fs_min=8 fs_max=24 %}
             <button onclick="window.print()" class="btn btn-primary">
                 <span class="lang-th">พิมพ์{{ doc_title_th }}</span><span class="lang-en">Print</span>
             </button>

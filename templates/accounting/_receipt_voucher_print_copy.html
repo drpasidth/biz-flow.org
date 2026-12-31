@@ -1,14 +1,14 @@
 {% load accounting_extras %}
 <div class="document document-copy card border-0 shadow-sm{% if page_break %} page-break{% endif %}">
     <div class="card-body">
-        <div class="doc-header mb-3">
+        <div class="doc-header mb-1">
             <div class="doc-header-left">
                 {% include "accounting/_doc_logo.html" %}
                 <div class="fw-bold fs-5">
                     <div class="lang-th">{{ company_print.name_th }}</div>
                     <div class="lang-en">{{ company_print.name_en }}</div>
                 </div>
-                <div class="small mt-2" style="white-space: pre-line;">
+                <div class="small mt-1" style="white-space: pre-line;">
                     <div class="lang-th">{{ company_print.address_th }}</div>
                     <div class="lang-en">{{ company_print.address_en }}</div>
                 </div>
@@ -21,7 +21,7 @@
                     {{ company_settings.phone|default:'-' }}
                 </div>
                 <div class="section-divider"></div>
-                <div class="small-label fw-semibold mt-2">
+                <div class="small-label fw-semibold mt-1">
                     <span class="lang-th">ผู้จ่ายเงิน</span><span class="lang-en">Payer</span><span class="lang-both-only">ผู้จ่ายเงิน / Payer</span>
                 </div>
                 <div class="fw-bold">{% firstof voucher.payer_name voucher.customer.name '—' %}</div>
@@ -84,8 +84,8 @@
             </div>
         </div>
 
-        <div class="table-responsive mb-4">
-            <table class="table doc-table">
+        <div class="table-responsive mb-2">
+            <table class="table doc-table mb-0">
                 <thead>
                     <tr>
                         <th style="width: 60px;">#</th>
@@ -121,7 +121,7 @@
             </table>
         </div>
 
-        <div class="row align-items-start mb-5">
+        <div class="row align-items-start mb-2">
             <div class="col-lg-6 mb-3 mb-lg-0">
                 <div class="amount-words">
                     <span class="lang-th">({{ voucher.total_amount|bahttext }})</span>
@@ -176,10 +176,10 @@
         </div>
 
         {% if collections %}
-        <div id="paymentDetailsSection{{ section_suffix }}" class="row mb-5">
+        <div id="paymentDetailsSection{{ section_suffix }}" class="row mb-2">
             <div class="col-12">
                 <div class="section-divider"></div>
-                <div class="fw-semibold mt-3 mb-2" style="color:{{ accent_color }};">
+                <div class="fw-semibold mt-1 mb-1" style="color:{{ accent_color }};">
                     <span class="lang-th">ประวัติการรับ</span><span class="lang-en">Collection History</span>
                 </div>
                 <table class="table table-sm table-bordered mb-0">
@@ -218,7 +218,7 @@
         {% endif %}
 
         {% if voucher.note %}
-        <div class="small text-muted mb-4">
+        <div class="small text-muted mb-1">
             <span class="lang-th">หมายเหตุ:</span><span class="lang-en">Note:</span> {{ voucher.note }}
         </div>
         {% endif %}

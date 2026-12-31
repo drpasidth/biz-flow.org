@@ -356,10 +356,13 @@ def delivery_note_detail_view(request, dn_id):
                         wh = ensure_default_warehouse(tenant)
                         dn.warehouse = wh
                     for item in dn.items.select_related('product', 'sales_order_item'):
-                        if item.product and item.product.product_type == 'product' and (item.qty or 0) > 0:
+                        # Stock already issued against this DN (เบิกตามใบส่งของ) is not deducted again.
+                        to_deduct = Decimal(str(item.qty or 0)) - Decimal(str(item.qty_issued or 0))
+                        if item.product and item.product.product_type == 'product' and to_deduct > 0:
+                            item.product.refresh_from_db(fields=['qty'])
                             cost = item.product.cost or Decimal('0.00')
                             _stock_out(
-                                tenant, item.product, item.qty, dn.dndate,
+                                tenant, item.product, to_deduct, dn.dndate,
                                 cost=cost,
                                 ref_type='delivery_note',
                                 ref_id=dn.dn_no,
@@ -383,8 +386,17 @@ def delivery_note_detail_view(request, dn_id):
             return tenant_redirect(request, 'accounting:delivery_note_detail', dn.id)
 
         if action == 'void' and dn.status == 'draft':
-            dn.status = 'void'
-            dn.save(update_fields=['status', 'updated_at'])
+            from .models import StockMove
+            from .warehouse_stock import reverse_stock_move
+            with transaction.atomic():
+                # Put back any stock that was issued against this DN (เบิกตามใบส่งของ).
+                issued = StockMove.objects.filter(tenant=tenant, ref_type='dn_issue', ref_id=dn.dn_no).select_related('product')
+                for move in issued:
+                    move.product.refresh_from_db(fields=['qty'])
+                    reverse_stock_move(move)
+                dn.items.update(qty_issued=Decimal('0.00'))
+                dn.status = 'void'
+                dn.save(update_fields=['status', 'updated_at'])
             messages.warning(request, f'ยกเลิกใบส่งของ {dn.dn_no}')
             return tenant_redirect(request, 'accounting:delivery_notes')
 
@@ -392,6 +404,46 @@ def delivery_note_detail_view(request, dn_id):
         'section': 'delivery_notes',
         'dn': dn,
         'items': list(dn.items.all()),
+    })
+
+
+def sales_order_print_view(request, so_id):
+    """พิมพ์ใบสั่งขาย — รูปแบบ Peak-style ตาม SalesOrder.pdf."""
+    if not hasattr(request, 'tenant') or not request.tenant:
+        return HttpResponse('Tenant not found', status=404)
+    tenant = request.tenant
+    so = get_object_or_404(
+        SalesOrder.objects.select_related('customer', 'salesperson', 'quotation')
+        .prefetch_related('items__product'),
+        pk=so_id, tenant=tenant,
+    )
+    from .print_i18n import company_print_names
+    from .views import get_company_setting_safe
+
+    company_settings = get_company_setting_safe(tenant)
+    accent = '#7c3aed'
+    if company_settings and getattr(company_settings, 'billing_note_color', None):
+        # Prefer a strong purple when company still has the old pale yellow default
+        color = (company_settings.billing_note_color or '').strip()
+        if color and color.upper() not in ('#FFFACD', '#FFFF00', '#FFFFFF'):
+            accent = color
+    return render(request, 'accounting/sales_order_print.html', {
+        'so': so,
+        'items': list(so.items.all()),
+        'company_settings': company_settings,
+        'company_print': company_print_names(company_settings),
+        'accent_color': accent,
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
+        'section': 'sales_orders',
     })
 
 

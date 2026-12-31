@@ -16,6 +16,7 @@ from . import installment_views
 from . import petty_cash_views
 from . import bank_recon_views
 from . import sales_order_views
+from . import dn_issue_views
 from . import goods_receipt_views
 from . import currency_views
 from . import custom_menu_views
@@ -43,11 +44,15 @@ urlpatterns = [
     path('quotations/<int:quot_id>/print/', views.quotation_print_view, name='quotation_print'),
     path('sales-orders/', sales_order_views.sales_orders_view, name='sales_orders'),
     path('sales-orders/<int:so_id>/', sales_order_views.sales_order_detail_view, name='sales_order_detail'),
+    path('sales-orders/<int:so_id>/print/', sales_order_views.sales_order_print_view, name='sales_order_print'),
     path('sales-orders/<int:so_id>/delivery-note/', sales_order_views.create_delivery_note_from_so_view, name='create_delivery_note_from_so'),
     path('sales-orders/<int:so_id>/convert-to-invoice/', sales_order_views.convert_sales_order_to_invoice_view, name='convert_sales_order_to_invoice'),
     path('delivery-notes/', sales_order_views.delivery_notes_view, name='delivery_notes'),
     path('delivery-notes/<int:dn_id>/', sales_order_views.delivery_note_detail_view, name='delivery_note_detail'),
     path('delivery-notes/<int:dn_id>/print/', sales_order_views.delivery_note_print_standalone_view, name='delivery_note_print_standalone'),
+    path('delivery-notes/issue/', dn_issue_views.stock_issue_dn_list_view, name='stock_issue_dn_list'),
+    path('delivery-notes/<int:dn_id>/issue/', dn_issue_views.delivery_note_issue_view, name='delivery_note_issue'),
+    path('delivery-notes/<int:dn_id>/issue-slip/', dn_issue_views.delivery_note_issue_slip_view, name='delivery_note_issue_slip'),
     path('goods-receipts/', goods_receipt_views.goods_receipts_view, name='goods_receipts'),
     path('goods-receipts/from-purchase/<int:purchase_id>/', goods_receipt_views.create_grn_from_purchase_view, name='create_grn_from_purchase'),
     path('goods-receipts/<int:grn_id>/', goods_receipt_views.goods_receipt_detail_view, name='goods_receipt_detail'),

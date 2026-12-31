@@ -449,13 +449,22 @@ def tenants_view(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create':
-            slug = request.POST.get('slug')
-            name = request.POST.get('name')
+            from .tenant_storage import TenantStorageError, apply_storage_from_post
+
+            slug = (request.POST.get('slug') or '').strip()
+            name = (request.POST.get('name') or '').strip()
             package_id = request.POST.get('package_id')
-            if Tenant.objects.filter(slug=slug).exists():
+            if not slug or not name:
+                messages.error(request, 'กรุณาระบุ slug และชื่อบริษัท')
+            elif Tenant.objects.filter(slug=slug).exists():
                 messages.error(request, f'Tenant slug "{slug}" already exists')
             else:
                 tenant = Tenant(slug=slug, name=name)
+                try:
+                    storage_notes = apply_storage_from_post(tenant, request.POST)
+                except TenantStorageError as exc:
+                    messages.error(request, str(exc))
+                    return redirect('tenants')
                 package = None
                 if package_id:
                     package = Package.objects.filter(pk=package_id).first()
@@ -472,8 +481,43 @@ def tenants_view(request):
                     f'สร้าง Tenant {tenant.name} แล้ว'
                     + (f' · แพ็กเกจ {package.name}' if package else '')
                     + (f' (ทดลองใช้ {package.trial_days} วัน)' if package and package.trial_days else '')
-                    + ' (โหลดผังบัญชีเริ่มต้นแล้ว)',
+                    + ' (โหลดผังบัญชีเริ่มต้นแล้ว)'
+                    + (f' · ที่เก็บ: {"; ".join(storage_notes)}' if storage_notes else ''),
                 )
+        elif action == 'update_storage':
+            from .tenant_storage import TenantStorageError, apply_storage_from_post
+
+            tenant = get_object_or_404(Tenant, pk=request.POST.get('tenant_id'))
+            post = request.POST.copy()
+            # Keep existing password when editing PG and the field is left blank
+            if (
+                (post.get('db_backend') or '').strip().lower() in ('postgresql', 'postgres', 'pgsql', 'pg')
+                and not (post.get('db_password') or '').strip()
+                and tenant.db_password
+            ):
+                post['db_password'] = tenant.db_password
+            if (
+                (post.get('db_backend') or '').strip().lower() in ('postgresql', 'postgres', 'pgsql', 'pg')
+                and not (post.get('db_user') or '').strip()
+                and tenant.db_user
+            ):
+                post['db_user'] = tenant.db_user
+            try:
+                notes = apply_storage_from_post(tenant, post)
+                tenant.save(update_fields=[
+                    'db_backend', 'db_url', 'db_user', 'db_password',
+                    'db_host', 'db_port', 'db_name', 'db_sqlite_path',
+                    'db_status', 'db_last_error',
+                ])
+                messages.success(
+                    request,
+                    f'อัปเดตที่เก็บข้อมูลของ {tenant.name} แล้ว · ' + '; '.join(notes),
+                )
+            except TenantStorageError as exc:
+                tenant.db_status = 'error'
+                tenant.db_last_error = str(exc)
+                tenant.save(update_fields=['db_status', 'db_last_error'])
+                messages.error(request, f'อัปเดตที่เก็บข้อมูลไม่สำเร็จ: {exc}')
         elif action == 'activate':
             tenant_id = request.POST.get('tenant_id')
             tenant = get_object_or_404(Tenant, pk=tenant_id)
@@ -6422,15 +6466,33 @@ def quotations_view(request):
         messages.success(request, f'สร้างใบเสนอราคา {quot.quot_no} เรียบร้อยแล้ว')
         return _quotations_redirect(request)
     if request.method == 'POST' and request.POST.get('action') == 'update_status':
-        quot = get_object_or_404(Quotation, pk=request.POST.get('quot_id'), tenant=tenant)
-        quot.status = request.POST.get('status', quot.status)
+        quot_id = (request.POST.get('quot_id') or '').strip()
+        if not quot_id.isdigit():
+            messages.error(request, 'ไม่พบใบเสนอราคาที่ต้องการอัปเดต กรุณาลองใหม่อีกครั้ง')
+            return _quotations_redirect(request)
+        quot = get_object_or_404(Quotation, pk=quot_id, tenant=tenant)
+        new_status = (request.POST.get('status') or '').strip()
+        if new_status not in dict(Quotation.STATUS_CHOICES):
+            messages.error(request, 'สถานะไม่ถูกต้อง')
+            return _quotations_redirect(request)
+        quot.status = new_status
         quot.save(update_fields=['status'])
-        messages.success(request, f'อัปเดตสถานะ {quot.quot_no} แล้ว')
+        messages.success(request, f'อัปเดตสถานะ {quot.quot_no} เป็น "{quot.get_status_display()}" แล้ว')
         return _quotations_redirect(request)
     if request.method == 'POST' and request.POST.get('action') == 'delete_quotation':
-        quot = get_object_or_404(Quotation, pk=request.POST.get('quot_id'), tenant=tenant)
+        quot_id = (request.POST.get('quot_id') or '').strip()
+        if not quot_id.isdigit():
+            messages.error(request, 'ไม่พบใบเสนอราคาที่ต้องการลบ กรุณาเปิดเมนูลบอีกครั้ง')
+            return _quotations_redirect(request)
+        quot = get_object_or_404(Quotation, pk=quot_id, tenant=tenant)
         quot_no = quot.quot_no
-        quot.delete()
+        try:
+            quot.delete()
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).exception('quotation delete failed: tenant=%s quotation_id=%s', tenant.pk, quot_id)
+            messages.error(request, f'ลบใบเสนอราคา {quot_no} ไม่สำเร็จ: {exc}')
+            return _quotations_redirect(request)
         messages.success(request, f'ลบใบเสนอราคา {quot_no} เรียบร้อยแล้ว')
         return _quotations_redirect(request)
     quot_prefill = None
@@ -10351,7 +10413,7 @@ def stock_issue_receive_view(request):
     moves_qs = (
         StockMove.objects.filter(
             tenant=tenant,
-            ref_type__in=['stock_issue', 'stock_receive', 'job_issue', 'transfer'],
+            ref_type__in=['stock_issue', 'stock_receive', 'job_issue', 'transfer', 'dn_issue'],
         )
         .select_related('product', 'warehouse', 'transfer_warehouse')
     )
@@ -11956,9 +12018,21 @@ def print_purchase_view(request, purchase_id):
     attachment_pages = _purchase_attachment_print_pages(purchase) if include_attachment else []
     wht_pages = _purchase_wht_print_pages(wht_certificate) if include_wht else []
     auto_print = request.GET.get('autoprint', '1' if has_option_params else '0') == '1'
+    from .print_i18n import company_print_names
+    ordered_by = ''
+    user = getattr(request, 'user', None)
+    if user and getattr(user, 'is_authenticated', False):
+        ordered_by = (user.get_full_name() or '').strip() or getattr(user, 'username', '') or ''
+    # Peak PurchaseOrder.pdf accent (hardcoded — do not use pale receipt pink).
+    accent = '#e91e8c'
+    items = list(purchase.items.all())
     context = {
         'purchase': purchase,
+        'items': items,
         'company_settings': company_settings,
+        'company_print': company_print_names(company_settings),
+        'accent_color': accent,
+        'ordered_by': ordered_by,
         'thb': thb,
         'attachment_pages': attachment_pages,
         'wht_pages': wht_pages,
@@ -11970,6 +12044,16 @@ def print_purchase_view(request, purchase_id):
         'wht_included': bool(wht_pages),
         'auto_print': auto_print,
         'wht_certificate': wht_certificate,
+        'show_doc_signature': bool(
+            company_settings
+            and company_settings.signature_image
+            and getattr(company_settings, 'show_signature_on_docs', True)
+        ),
+        'show_doc_stamp': bool(
+            company_settings
+            and company_settings.stamp_image
+            and getattr(company_settings, 'show_stamp_on_docs', True)
+        ),
     }
     return render(request, 'accounting/print_purchase.html', context)
 

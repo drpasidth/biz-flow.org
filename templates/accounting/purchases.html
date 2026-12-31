@@ -1545,12 +1545,13 @@ document.getElementById('deleteModal').addEventListener('show.bs.modal', functio
         const attLabel = document.getElementById('printOptAttachmentLabel');
         const hint = document.getElementById('printOptHint');
         attCb.disabled = !hasAttachment;
-        attCb.checked = hasAttachment;
+        // Default off so the generated Peak-style PO is what opens first (not a scanned Peak PDF attachment).
+        attCb.checked = false;
         attLabel.textContent = hasAttachment
             ? `พิมพ์ไฟล์แนบ (${attachmentName})`
             : 'พิมพ์ไฟล์แนบ (ไม่มีไฟล์แนบ)';
         whtCb.disabled = !hasWht;
-        whtCb.checked = hasWht;
+        whtCb.checked = false;
         const notes = [];
         if (!hasAttachment) notes.push('รายการนี้ไม่มีไฟล์แนบ');
         if (!hasWht) notes.push('รายการนี้ยังไม่มีใบหัก ณ ที่จ่าย');
@@ -1561,9 +1562,9 @@ document.getElementById('deleteModal').addEventListener('show.bs.modal', functio
         const params = new URLSearchParams();
         params.set('attachment', document.getElementById('printOptAttachment').checked ? '1' : '0');
         params.set('wht', document.getElementById('printOptWht').checked ? '1' : '0');
-        params.set('autoprint', '1');
+        params.set('autoprint', '0');
         const sep = printUrl.includes('?') ? '&' : '?';
-        window.open(printUrl + sep + params.toString(), '_blank');
+        window.open(printUrl + sep + params.toString() + '&v=20261023c', '_blank');
         bootstrap.Modal.getInstance(modal)?.hide();
     });
 })();

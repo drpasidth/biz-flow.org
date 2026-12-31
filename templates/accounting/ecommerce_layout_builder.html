@@ -387,6 +387,13 @@
                        {% if editing.settings.show_catalog %}checked{% endif %}>
                 <label class="form-check-label" for="showCatalog">แสดงสินค้าจากคลังออนไลน์ด้วย</label>
             </div>
+            <div class="mb-2">
+                <label class="form-label">ลิงก์ปุ่มสั่งซื้อ (Pricing)</label>
+                <input class="form-control form-control-sm" type="url" name="purchase_link"
+                       value="{{ editing.settings.purchase_link|default:'https://biz-flow.org' }}"
+                       placeholder="https://biz-flow.org">
+                <div class="form-text">ใช้กับปุ่มสั่งซื้อของแพ็กเกจและสินค้าซอฟต์แวร์ในบล็อก Pricing</div>
+            </div>
             <div class="d-flex justify-content-between align-items-center mb-1">
                 <strong class="small">การ์ดแพ็กเกจ</strong>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="addPkgRow">+ เพิ่มการ์ด</button>

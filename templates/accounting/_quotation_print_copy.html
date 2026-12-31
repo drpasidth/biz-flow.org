@@ -71,7 +71,7 @@
             {% if quot.vat_type == 'inclusive' %}
             <tr><td class="text-primary-soft text-end pe-3">ราคาเสนอ (รวม VAT)</td><td class="text-end fw-semibold">{{ quot.subtotal|currency }}</td></tr>
             {% if quot.discount %}<tr><td class="text-primary-soft text-end pe-3">ส่วนลด{% if quot.discount_type == 'percent' %} ({{ quot.discount_percent }}%){% endif %}</td><td class="text-end fw-semibold">{{ quot.discount|currency }}</td></tr>{% endif %}
-            <tr><td class="text-primary-soft text-end pe-3">ยอดรวม (ก่อน VAT)</td><td class="text-end fw-semibold">{{ quot.total|currency }}</td></tr>
+            <tr><td class="text-primary-soft text-end pe-3">ยอดรวม (ก่อน VAT)</td><td class="text-end fw-semibold">{{ quot.amount_ex_vat|currency }}</td></tr>
             <tr><td class="text-primary-soft text-end pe-3">VAT 7% (รวมอยู่ในราคา)</td><td class="text-end fw-semibold">{{ quot.vat|currency }}</td></tr>
             <tr style="border-top:2px solid #059669;"><td class="text-primary-soft text-end pe-3 fw-bold">ยอดสุทธิ (ราคาเสนอ)</td><td class="text-end fw-bold fs-6">{{ quot.total|currency }}</td></tr>
             {% else %}

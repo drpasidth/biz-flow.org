@@ -168,24 +168,40 @@
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <button class="dropdown-item text-primary status-btn"
-                                        data-id="{{ q.id }}" data-status="sent">📨 ทำเครื่องหมายว่าส่งแล้ว</button>
+                                <form method="post" class="m-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_status">
+                                    <input type="hidden" name="quot_id" value="{{ q.id }}">
+                                    <input type="hidden" name="status" value="sent">
+                                    <button type="submit" class="dropdown-item text-primary">📨 ทำเครื่องหมายว่าส่งแล้ว</button>
+                                </form>
                             </li>
                             <li>
-                                <button class="dropdown-item text-success status-btn"
-                                        data-id="{{ q.id }}" data-status="accepted">✅ ยอมรับ</button>
+                                <form method="post" class="m-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_status">
+                                    <input type="hidden" name="quot_id" value="{{ q.id }}">
+                                    <input type="hidden" name="status" value="accepted">
+                                    <button type="submit" class="dropdown-item text-success">✅ ยอมรับ</button>
+                                </form>
                             </li>
                             <li>
-                                <button class="dropdown-item text-danger status-btn"
-                                        data-id="{{ q.id }}" data-status="rejected">❌ ปฏิเสธ</button>
+                                <form method="post" class="m-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_status">
+                                    <input type="hidden" name="quot_id" value="{{ q.id }}">
+                                    <input type="hidden" name="status" value="rejected">
+                                    <button type="submit" class="dropdown-item text-danger">❌ ปฏิเสธ</button>
+                                </form>
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
-                                <button type="button" class="dropdown-item text-danger delete-quot-btn"
-                                        data-bs-toggle="modal" data-bs-target="#deleteQuotModal"
-                                        data-id="{{ q.id }}" data-no="{{ q.quot_no }}">
-                                    🗑️ ลบ
-                                </button>
+                                <form method="post" class="m-0" onsubmit="return confirm('ต้องการลบใบเสนอราคา {{ q.quot_no|escapejs }} ใช่หรือไม่?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_quotation">
+                                    <input type="hidden" name="quot_id" value="{{ q.id }}">
+                                    <button type="submit" class="dropdown-item text-danger">🗑️ ลบ</button>
+                                </form>
                             </li>
                         </ul>
                     </div>
@@ -197,39 +213,15 @@
     </div>
 </div>
 
-<!-- Hidden status update form -->
-<form method="post" id="statusForm" style="display:none;">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="update_status">
-    <input type="hidden" name="quot_id" id="statusQuotId">
-    <input type="hidden" name="status" id="statusValue">
-</form>
-
-<div class="modal fade" id="deleteQuotModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
-                <h5 class="modal-title">ยืนยันการลบ</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="delete_quotation">
-                <input type="hidden" name="quot_id" id="deleteQuotId">
-                <div class="modal-body">
-                    ต้องการลบใบเสนอราคา <strong id="deleteQuotNo"></strong> ใช่หรือไม่?
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
-                    <button type="submit" class="btn btn-danger">ยืนยันลบ</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+<template id="productOptionsTemplate">
+{% for p in products %}
+<option value="{{ p.id }}" data-price="{{ p.price }}" data-unit="{{ p.unit }}" data-name="{{ p.name }}">{{ p.code }} — {{ p.name }}</option>
+{% endfor %}
+</template>
 
 <!-- ===== Create Quotation Modal ===== -->
-<div class="modal fade" id="createQuotModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade{% if quot_prefill %} show{% endif %}" id="createQuotModal" tabindex="-1"
+     {% if quot_prefill %}style="display:block; background:rgba(0,0,0,.5);" aria-modal="true" role="dialog"{% else %}aria-hidden="true"{% endif %}>
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         {# form เป็น modal-content เพื่อให้ modal-dialog-scrollable เลื่อนได้ #}
         <form method="post" class="modal-content" id="quotForm">
@@ -244,7 +236,11 @@
                     📄 สร้างใบเสนอราคา
                     {% endif %}
                 </h5>
+                {% if quot_prefill %}
+                <a href="{% tenant_url 'accounting:quotations' %}" class="btn-close btn-close-white" aria-label="Close"></a>
+                {% else %}
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                {% endif %}
             </div>
             <div class="modal-body px-4">
                     <!-- Header fields -->
@@ -428,7 +424,11 @@
                     </div>
             </div>
             <div class="modal-footer bg-light">
+                {% if quot_prefill %}
+                <a href="{% tenant_url 'accounting:quotations' %}" class="btn btn-outline-secondary">ยกเลิก</a>
+                {% else %}
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                {% endif %}
                 <button type="submit" class="btn btn-primary px-4">
                     {% if quot_prefill %}💾 บันทึกเป็นใบเสนอราคาใหม่{% else %}💾 บันทึกใบเสนอราคา{% endif %}
                 </button>
@@ -443,8 +443,8 @@
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script>
-$(document).ready(function () {
-    $('#quotTable').DataTable({
+if (window.jQuery && window.jQuery.fn && window.jQuery.fn.DataTable) {
+    window.jQuery('#quotTable').DataTable({
         language: {
             search: 'ค้นหา:', lengthMenu: 'แสดง _MENU_ รายการ',
             info: 'รายการที่ _START_–_END_ จาก _TOTAL_',
@@ -455,42 +455,28 @@ $(document).ready(function () {
         order: [[0, 'desc']],
         columnDefs: [{ orderable: false, targets: '.no-sort' }],
     });
+}
 
-    const quotationsFilterForm = document.getElementById('quotationsDateFilterForm');
-    if (quotationsFilterForm) {
-        const customRadio = document.getElementById('qtFilterCustom');
-        quotationsFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
-            input.addEventListener('change', function () {
-                if (customRadio) customRadio.checked = true;
-            });
+const quotationsFilterForm = document.getElementById('quotationsDateFilterForm');
+if (quotationsFilterForm) {
+    const customRadio = document.getElementById('qtFilterCustom');
+    quotationsFilterForm.querySelectorAll('input[type="date"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            if (customRadio) customRadio.checked = true;
         });
-        quotationsFilterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
-            input.addEventListener('change', function () {
-                if (input.value !== 'custom') {
-                    quotationsFilterForm.submit();
-                }
-            });
-        });
-    }
-});
-
-// ---- Status update ----
-document.querySelectorAll('.status-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-        document.getElementById('statusQuotId').value = this.dataset.id;
-        document.getElementById('statusValue').value = this.dataset.status;
-        document.getElementById('statusForm').submit();
     });
-});
-
-document.getElementById('deleteQuotModal').addEventListener('show.bs.modal', function (event) {
-    const button = event.relatedTarget;
-    document.getElementById('deleteQuotId').value = button.dataset.id;
-    document.getElementById('deleteQuotNo').textContent = button.dataset.no || '';
-});
+    quotationsFilterForm.querySelectorAll('input[name="date_filter"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            if (input.value !== 'custom') {
+                quotationsFilterForm.submit();
+            }
+        });
+    });
+}
 
 // ---- Quotation form calculator ----
-const productOptions = `{% for p in products %}<option value="{{ p.id }}" data-price="{{ p.price }}" data-unit="{{ p.unit }}" data-name="{{ p.name }}">{{ p.code }} — {{ p.name }}</option>{% endfor %}`;
+const productOptionsTemplate = document.getElementById('productOptionsTemplate');
+const productOptions = productOptionsTemplate ? productOptionsTemplate.innerHTML.trim() : '';
 
 function qRowTotal(row) {
     const qty = parseFloat(row.querySelector('.q-qty').value) || 0;

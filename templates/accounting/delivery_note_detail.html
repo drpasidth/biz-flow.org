@@ -13,14 +13,16 @@
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:delivery_note_print_standalone' dn.id %}" target="_blank">พิมพ์</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:delivery_note_issue_slip' dn.id %}" target="_blank">ใบเบิก (Lot/Batch)</a>
         {% if dn.status == 'draft' %}
+        <a class="btn btn-primary btn-sm" href="{% tenant_url 'accounting:delivery_note_issue' dn.id %}">📦 เบิกสินค้า (เลือก Lot)</a>
         <form method="post">{% csrf_token %}
             <input type="hidden" name="action" value="confirm">
             <button class="btn btn-success btn-sm" onclick="return confirm('ยืนยันส่งของและตัดสต็อก?');">ยืนยันส่งของ</button>
         </form>
         <form method="post">{% csrf_token %}
             <input type="hidden" name="action" value="void">
-            <button class="btn btn-outline-danger btn-sm">ยกเลิก</button>
+            <button class="btn btn-outline-danger btn-sm" onclick="return confirm('ยกเลิกใบส่งของ? สต็อกที่เบิกไว้แล้วจะถูกคืน');">ยกเลิก</button>
         </form>
         {% endif %}
     </div>
@@ -29,13 +31,14 @@
 <div class="panel p-0">
     <div class="table-responsive">
         <table class="table mb-0 align-middle">
-            <thead><tr><th>รายละเอียด</th><th class="text-end">จำนวน</th><th>หน่วย</th></tr></thead>
+            <thead><tr><th>รายละเอียด</th><th class="text-end">จำนวน</th><th>หน่วย</th><th class="text-end">เบิกแล้ว</th></tr></thead>
             <tbody>
             {% for item in items %}
                 <tr>
                     <td>{{ item.description }}</td>
                     <td class="text-end">{{ item.qty }}</td>
                     <td>{{ item.unit }}</td>
+                    <td class="text-end">{{ item.qty_issued|floatformat:2 }}</td>
                 </tr>
             {% endfor %}
             </tbody>

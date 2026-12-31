@@ -7,6 +7,8 @@
     <title>{{ invoice.inv_no }} — {{ doc_title_th }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
+        :root { --doc-fs: {{ company_settings.doc_font_size|default:16 }}px; }
+        body { font-size: var(--doc-fs); }
         body { font-family: "Sarabun", Arial, sans-serif; background: #f8fafc; color: #111827; }
         @page { size: A4; margin: 12mm; }
         html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -15,12 +17,12 @@
         .slip + .slip { margin-top: 24px; }
         .title-primary { color: {{ accent_color }}; }
         .meta-box { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 8px; padding: 12px 14px; }
-        .doc-table thead th { background: {{ accent_color }}; color: #fff; font-size: 13px; }
+        .doc-table thead th { background: {{ accent_color }}; color: #fff; font-size: calc(var(--doc-fs) * 0.8125); }
         .doc-table td, .doc-table th { padding: 10px 8px; vertical-align: middle; }
         .storage-cell { font-weight: 700; color: #0f766e; }
         .signature-line { border-top: 1px solid #94a3b8; margin-top: 56px; padding-top: 8px; text-align: center; min-width: 160px; }
         .page-break { page-break-after: always; break-after: page; }
-        .slip-count-badge { font-size: 13px; }
+        .slip-count-badge { font-size: calc(var(--doc-fs) * 0.8125); }
         @media print {
             .no-print { display: none !important; }
             body { background: #fff !important; margin: 0 !important; }
@@ -42,6 +44,7 @@
             {% else %}
             <span class="badge text-bg-success slip-count-badge">คลังเดียวกัน — พิมพ์ใบเดียว</span>
             {% endif %}
+            {% include 'accounting/_print_fontsize.html' with fs_key='warehouse_issue' fs_default=company_settings.doc_font_size fs_min=8 fs_max=24 %}
             <button onclick="window.print()" class="btn btn-success">🖨️ พิมพ์ใบเบิกของ</button>
         </div>
     </div>

@@ -145,6 +145,12 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Superuser panel → GitHub code repository (token is read from env/.env, never stored in DB)
+GITHUB_REPO_URL = os.environ.get('GITHUB_REPO_URL', '').strip()   # blank = use git remote "origin"
+GITHUB_BRANCH = os.environ.get('GITHUB_BRANCH', '').strip()       # blank = current branch
+GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '').strip()
+GITHUB_REPO_PATH = os.environ.get('GITHUB_REPO_PATH', '').strip() or str(BASE_DIR)
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGOUT_REDIRECT_URL = '/'

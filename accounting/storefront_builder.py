@@ -161,6 +161,10 @@ def get_storefront_blocks(tenant, style='software', page_key='home', *, lang='th
         )
         settings = b.settings or {}
         b.show_catalog_products = bool(settings.get('show_catalog', False)) if b.block_type == StorefrontBlock.BLOCK_PRODUCTS else False
+        b.purchase_link = (
+            (settings.get('purchase_link') or 'https://biz-flow.org').strip()
+            if b.block_type == StorefrontBlock.BLOCK_PRODUCTS else ''
+        )
         if lang == 'en':
             b.display_side_title = (settings.get('side_title_en') or settings.get('side_title') or '').strip()
             b.display_side_text = (settings.get('side_text_en') or settings.get('side_text') or '').strip()
@@ -376,6 +380,7 @@ def ecommerce_layout_builder_view(request):
                 defaults['settings'] = {
                     'anchor': 'pricing',
                     'show_catalog': False,
+                    'purchase_link': 'https://biz-flow.org',
                     'items': [
                         {
                             'title': 'แพ็กเกจเริ่มต้น',
@@ -498,6 +503,9 @@ def ecommerce_layout_builder_view(request):
                 settings['items'] = _parse_package_items(request)
                 settings['anchor'] = (request.POST.get('anchor') or 'pricing').strip() or 'pricing'
                 settings['show_catalog'] = request.POST.get('show_catalog') == '1'
+                settings['purchase_link'] = (
+                    request.POST.get('purchase_link') or 'https://biz-flow.org'
+                ).strip()
             elif block.block_type == StorefrontBlock.BLOCK_CONTACT:
                 settings['anchor'] = (request.POST.get('anchor') or '').strip()
             elif block.block_type == StorefrontBlock.BLOCK_IMAGE:

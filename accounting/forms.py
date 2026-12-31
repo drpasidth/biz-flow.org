@@ -550,7 +550,7 @@ class CompanySettingForm(forms.ModelForm):
             'smtp_host', 'smtp_port', 'smtp_use_tls', 'smtp_use_ssl',
             'smtp_username', 'smtp_password', 'smtp_from_email',
             'line_id',
-            'logo', 'logo_height', 'signature_image', 'stamp_image',
+            'logo', 'logo_height', 'doc_font_size', 'signature_image', 'stamp_image',
             'show_signature_on_docs', 'show_stamp_on_docs',
             'vat_rate', 'social_security_rate', 'social_security_max',
             'base_currency',
@@ -601,6 +601,9 @@ class CompanySettingForm(forms.ModelForm):
             'logo': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'logo_height': forms.NumberInput(attrs={
                 'class': 'form-control', 'min': '24', 'max': '200', 'step': '1',
+            }),
+            'doc_font_size': forms.NumberInput(attrs={
+                'class': 'form-control', 'min': '8', 'max': '24', 'step': '1',
             }),
             'signature_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'stamp_image': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
@@ -702,6 +705,14 @@ class CompanySettingForm(forms.ModelForm):
         except (TypeError, ValueError):
             value = 72
         return max(24, min(200, value))
+
+    def clean_doc_font_size(self):
+        value = self.cleaned_data.get('doc_font_size') or 16
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            value = 16
+        return max(8, min(24, value))
 
     def clean_pos_print_font_size(self):
         value = self.cleaned_data.get('pos_print_font_size') or 13

@@ -6,12 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ payment.pay_no }} — ใบสำคัญจ่ายเงิน</title>
     <style>
+        :root { --doc-fs: 12px; }
         html, body {
             margin: 0; padding: 0;
             font-family: Tahoma, Arial, sans-serif;
             background: #f1f5f9;
             color: #111827;
-            font-size: 12px;
+            font-size: var(--doc-fs);
             line-height: 1.35;
         }
         .toolbar {
@@ -72,7 +73,7 @@
             transform: translate(-50%, -50%);
             background: #fff;
             color: #64748b;
-            font-size: 9px;
+            font-size: calc(var(--doc-fs) * 0.75);
             padding: 0 6px;
         }
         .header {
@@ -83,13 +84,13 @@
             padding-bottom: 2.5mm;
             margin-bottom: 2.5mm;
         }
-        .company-name { font-size: 14px; font-weight: 700; margin: 0 0 1mm; }
-        .muted { color: #64748b; font-size: 10.5px; }
+        .company-name { font-size: calc(var(--doc-fs) * 1.1667); font-weight: 700; margin: 0 0 1mm; }
+        .muted { color: #64748b; font-size: calc(var(--doc-fs) * 0.875); }
         .title-block { text-align: right; }
-        .doc-title { margin: 0; font-size: 18px; font-weight: 700; color: {{ accent_color }}; }
+        .doc-title { margin: 0; font-size: calc(var(--doc-fs) * 1.5); font-weight: 700; color: {{ accent_color }}; }
         .copy-label {
             display: inline-block;
-            font-size: 10px;
+            font-size: calc(var(--doc-fs) * 0.8333);
             font-weight: 700;
             border: 1px solid {{ accent_color }};
             color: {{ accent_color }};
@@ -110,7 +111,7 @@
             background: #f8fafc;
         }
         .box-title {
-            font-size: 10px;
+            font-size: calc(var(--doc-fs) * 0.8333);
             font-weight: 700;
             color: {{ accent_color }};
             margin-bottom: 1mm;
@@ -130,12 +131,12 @@
         }
         .pay-method .method-badge {
             font-weight: 700;
-            font-size: 13px;
+            font-size: calc(var(--doc-fs) * 1.0833);
             color: {{ accent_color }};
             white-space: nowrap;
             min-width: 56px;
         }
-        .pay-method .bank-details { flex: 1; font-size: 11px; }
+        .pay-method .bank-details { flex: 1; font-size: calc(var(--doc-fs) * 0.9167); }
         .items {
             width: 100%;
             border-collapse: collapse;
@@ -145,7 +146,7 @@
         .items th {
             background: {{ accent_color }};
             color: #fff;
-            font-size: 10.5px;
+            font-size: calc(var(--doc-fs) * 0.875);
             padding: 1.5mm 2mm;
             text-align: left;
         }
@@ -153,7 +154,7 @@
             border-bottom: 1px solid #e2e8f0;
             padding: 1.5mm 2mm;
             vertical-align: top;
-            font-size: 11px;
+            font-size: calc(var(--doc-fs) * 0.9167);
         }
         .items .num { width: 22px; text-align: center; }
         .items .amt { width: 85px; text-align: right; font-weight: 600; white-space: nowrap; }
@@ -164,12 +165,12 @@
             align-items: end;
             margin-top: auto;
         }
-        .amount-words { font-size: 11px; font-weight: 600; }
-        .totals td { padding: 0.5mm 0; font-size: 11px; }
+        .amount-words { font-size: calc(var(--doc-fs) * 0.9167); font-weight: 600; }
+        .totals td { padding: 0.5mm 0; font-size: calc(var(--doc-fs) * 0.9167); }
         .totals .label { text-align: right; padding-right: 3mm; color: #475569; }
         .totals .value { text-align: right; font-weight: 600; white-space: nowrap; }
         .totals .grand .label, .totals .grand .value {
-            font-size: 13px;
+            font-size: calc(var(--doc-fs) * 1.0833);
             font-weight: 700;
             color: {{ accent_color }};
             border-top: 1px solid #cbd5e1;
@@ -181,7 +182,7 @@
             gap: 8mm;
             text-align: center;
             margin-top: 3mm;
-            font-size: 10.5px;
+            font-size: calc(var(--doc-fs) * 0.875);
         }
         .sign-line {
             border-top: 1px solid #94a3b8;
@@ -196,7 +197,7 @@
             background: #fff;
             padding: 10px;
         }
-        .attachment-page h3 { font-size: 13px; margin: 0 0 8px; }
+        .attachment-page h3 { font-size: calc(var(--doc-fs) * 1.0833); margin: 0 0 8px; }
         .attachment-page img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
         @media print {
             @page { size: A4 portrait; margin: 0; }
@@ -242,6 +243,7 @@
 <body>
 <div class="toolbar no-print">
     <a href="{{ back_url }}" class="btn">ย้อนกลับ</a>
+    {% include 'accounting/_print_fontsize.html' with fs_key='payment' fs_default='12' fs_min=8 fs_max=17 %}
     <button type="button" class="btn btn-primary" id="printPaymentBtn">🖨️ พิมพ์ PDF</button>
 </div>
 
@@ -265,7 +267,7 @@
     <div class="meta-grid">
         <div class="box">
             <div class="box-title">ผู้รับเงิน / ผู้จำหน่าย</div>
-            <div class="val" style="font-weight:700; font-size:12.5px;">{{ payment.supplier.name|default:'-' }}</div>
+            <div class="val" style="font-weight:700; font-size: calc(var(--doc-fs) * 1.0417);">{{ payment.supplier.name|default:'-' }}</div>
             {% if payment.supplier.tax_id %}
             <div class="muted">เลขประจำตัวผู้เสียภาษี {{ payment.supplier.tax_id }}</div>
             {% endif %}

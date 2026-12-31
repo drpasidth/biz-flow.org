@@ -1538,6 +1538,51 @@ class Tenant(models.Model):
         default='',
         verbose_name='หมายเหตุตอนสมัคร',
     )
+    # Dedicated storage preference (configured by platform superuser on create)
+    DB_BACKEND_SQLITE = 'sqlite'
+    DB_BACKEND_POSTGRES = 'postgresql'
+    DB_BACKEND_CHOICES = [
+        (DB_BACKEND_SQLITE, 'SQLite3'),
+        (DB_BACKEND_POSTGRES, 'PostgreSQL'),
+    ]
+    db_backend = models.CharField(
+        max_length=20,
+        choices=DB_BACKEND_CHOICES,
+        default=DB_BACKEND_SQLITE,
+        verbose_name='ที่เก็บข้อมูล (Storage)',
+        help_text='เลือกตอนสร้าง Tenant — SQLite3 ไฟล์ หรือ PostgreSQL แยก',
+    )
+    db_url = models.CharField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name='PostgreSQL URL',
+        help_text='เช่น postgresql://host:5432/dbname (ไม่ต้องใส่ user/password ใน URL)',
+    )
+    db_user = models.CharField(max_length=150, blank=True, default='', verbose_name='PostgreSQL username')
+    db_password = EncryptedCharField(
+        max_length=512,
+        blank=True,
+        default='',
+        verbose_name='PostgreSQL password',
+    )
+    db_host = models.CharField(max_length=255, blank=True, default='', verbose_name='PostgreSQL host')
+    db_port = models.PositiveIntegerField(null=True, blank=True, verbose_name='PostgreSQL port')
+    db_name = models.CharField(max_length=150, blank=True, default='', verbose_name='Database name')
+    db_sqlite_path = models.CharField(
+        max_length=500,
+        blank=True,
+        default='',
+        verbose_name='พาธไฟล์ SQLite3',
+    )
+    db_status = models.CharField(
+        max_length=20,
+        blank=True,
+        default='',
+        verbose_name='สถานะที่เก็บข้อมูล',
+        help_text='ready / pending / error',
+    )
+    db_last_error = models.TextField(blank=True, default='', verbose_name='ข้อผิดพลาดที่เก็บข้อมูลล่าสุด')
     created_at = models.DateTimeField(auto_now_add=True)
 
     PACKAGE_EXPIRY_WARN_DAYS = 60
@@ -1549,6 +1594,11 @@ class Tenant(models.Model):
 
     def __str__(self):
         return f'{self.slug} — {self.name}'
+
+    @property
+    def storage_label(self):
+        from .tenant_storage import storage_summary
+        return storage_summary(self)
 
     def apply_package(self, package, *, start_trial=True, trial_days=None):
         """Assign package and set trial window when the package has trial_days."""
@@ -2166,6 +2216,7 @@ class TenantBackupLog(models.Model):
         MANUAL = 'manual', 'ลูกค้าสำรองเอง'
         SCHEDULED = 'scheduled', 'ตามกำหนดเวลา'
         PLATFORM = 'platform', 'ระดับแพลตฟอร์ม'
+        PRE_RESTORE = 'pre_restore', 'สำรองอัตโนมัติก่อนกู้คืน'
 
     class Status(models.TextChoices):
         QUEUED = 'queued', 'รอคิว'
@@ -2214,6 +2265,14 @@ class TenantBackupLog(models.Model):
     manifest = models.JSONField(default=dict, blank=True)
     error_message = models.TextField(blank=True, default='')
     download_count = models.PositiveIntegerField(default=0)
+    batch = models.ForeignKey(
+        'PlatformBackupBatch',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='logs',
+        verbose_name='ชุดสำรองทุก Tenant',
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
@@ -2227,6 +2286,183 @@ class TenantBackupLog(models.Model):
 
     def __str__(self):
         return f'{self.tenant.slug} [{self.status}] {self.filename or self.pk}'
+
+
+class PlatformBackupBatch(models.Model):
+    """One superuser 'Backup all tenants' run (one TenantBackupLog per tenant)."""
+
+    class Status(models.TextChoices):
+        RUNNING = 'running', 'กำลังสำรอง'
+        SUCCESS = 'success', 'สำเร็จทั้งหมด'
+        PARTIAL = 'partial', 'สำเร็จบางส่วน'
+        FAILED = 'failed', 'ไม่สำเร็จ'
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='platform_backup_batches',
+    )
+    created_by_username = models.CharField(max_length=150, blank=True, default='')
+    class Delivery(models.TextChoices):
+        SERVER = 'server', 'เก็บบน Server'
+        DOWNLOAD = 'download', 'Download เป็น ZIP (ลบสำเนาบน Server หลังดาวน์โหลดสำเร็จ)'
+        BOTH = 'both', 'เก็บบน Server และ Download ZIP'
+
+    include_media = models.BooleanField(default=True)
+    delivery = models.CharField(max_length=20, choices=Delivery.choices, default=Delivery.SERVER)
+    downloaded_at = models.DateTimeField(null=True, blank=True)
+    server_copies_removed = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.RUNNING, db_index=True)
+    total_tenants = models.PositiveIntegerField(default=0)
+    done_count = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'Backup ทุก Tenant'
+        verbose_name_plural = 'Backup ทุก Tenant'
+
+    def __str__(self):
+        return f'Platform backup #{self.pk} [{self.status}] {self.done_count}/{self.total_tenants}'
+
+
+class TenantRestoreLog(models.Model):
+    """Logbook of restoring one tenant's data from a backup pack (superuser)."""
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'รอคิว'
+        RUNNING = 'running', 'กำลังกู้คืน'
+        SUCCESS = 'success', 'สำเร็จ'
+        FAILED = 'failed', 'ไม่สำเร็จ'
+
+    class SourceKind(models.TextChoices):
+        BACKUP_LOG = 'backup_log', 'ไฟล์สำรองบนเซิร์ฟเวอร์'
+        UPLOAD = 'upload', 'อัปโหลดไฟล์'
+
+    tenant = models.ForeignKey('Tenant', on_delete=models.CASCADE, related_name='restore_logs')
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenant_restore_requests',
+    )
+    requested_by_username = models.CharField(max_length=150, blank=True, default='')
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    source_kind = models.CharField(max_length=20, choices=SourceKind.choices, default=SourceKind.BACKUP_LOG)
+    source_backup_log = models.ForeignKey(
+        'TenantBackupLog',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='restores_from',
+    )
+    source_filename = models.CharField(max_length=255, blank=True, default='')
+    source_tenant_slug = models.CharField(max_length=100, blank=True, default='')
+    upload_path = models.CharField(max_length=500, blank=True, default='')
+    restore_media = models.BooleanField(default=True)
+    pre_restore_backup = models.ForeignKey(
+        'TenantBackupLog',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='restores_protected',
+    )
+    inserted_rows = models.PositiveIntegerField(default=0)
+    media_restored = models.PositiveIntegerField(default=0)
+    error_message = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'Restore log (Tenant)'
+        verbose_name_plural = 'Restore log (Tenant)'
+
+    def __str__(self):
+        return f'{self.tenant.slug} restore [{self.status}] {self.source_filename or self.pk}'
+
+
+class GitHubPushLog(models.Model):
+    """Logbook of code pushes from the superuser panel to the GitHub repository."""
+
+    STATUS_SUCCESS = 'success'
+    STATUS_FAILED = 'failed'
+    STATUS_SKIPPED = 'skipped'
+    STATUS_CHOICES = [
+        (STATUS_SUCCESS, 'สำเร็จ'),
+        (STATUS_FAILED, 'ล้มเหลว'),
+        (STATUS_SKIPPED, 'ข้าม'),
+    ]
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    triggered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='github_push_logs',
+    )
+    username = models.CharField(max_length=150, blank=True, default='')
+    repo_url = models.URLField(max_length=500, blank=True, default='')
+    branch = models.CharField(max_length=120, blank=True, default='')
+    commit_sha = models.CharField(max_length=64, blank=True, default='')
+    commit_message = models.CharField(max_length=500, blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_FAILED, db_index=True)
+    summary = models.CharField(max_length=500, blank=True, default='')
+    detail = models.TextField(blank=True, default='')
+    files_changed = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'GitHub Push Log'
+        verbose_name_plural = 'GitHub Push Logs'
+
+    def __str__(self):
+        return f'[{self.status}] {self.commit_message or self.summary or self.pk}'
+
+
+class CodeVersion(models.Model):
+    """Logbook of code versions (Git tags) created from the superuser panel."""
+
+    STATUS_SUCCESS = 'success'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_SUCCESS, 'สำเร็จ'),
+        (STATUS_FAILED, 'ล้มเหลว'),
+    ]
+
+    version = models.CharField(max_length=60, db_index=True)
+    notes = models.TextField(blank=True, default='')
+    commit_sha = models.CharField(max_length=64, blank=True, default='')
+    commit_subject = models.CharField(max_length=500, blank=True, default='')
+    branch = models.CharField(max_length=120, blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_FAILED, db_index=True)
+    pushed_to_github = models.BooleanField(default=False)
+    summary = models.CharField(max_length=500, blank=True, default='')
+    detail = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='code_versions',
+    )
+    username = models.CharField(max_length=150, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        verbose_name = 'Code Version'
+        verbose_name_plural = 'Code Versions'
+
+    def __str__(self):
+        return f'{self.version} [{self.status}]'
 
 
 class TaxAuditTrail(models.Model):
@@ -2747,6 +2983,11 @@ class CompanySetting(models.Model):
         blank=True,
         verbose_name='ตรายางบริษัท',
         help_text='แสดงข้างลายเซ็นฝั่งบริษัทบนเอกสารพิมพ์',
+    )
+    doc_font_size = models.PositiveSmallIntegerField(
+        default=16,
+        verbose_name='ขนาดตัวอักษรเอกสารพิมพ์ (px)',
+        help_text='ขนาดตัวอักษรเนื้อหาในเอกสารพิมพ์/PDF (แนะนำ 10–16)',
     )
     show_signature_on_docs = models.BooleanField(
         default=True,
@@ -4167,6 +4408,11 @@ class Quotation(models.Model):
     def __str__(self):
         return f'{self.quot_no} — {self.customer.name}'
 
+    @property
+    def amount_ex_vat(self):
+        """ยอดก่อน VAT. For inclusive VAT, `total` is the VAT-inclusive offered price."""
+        return (self.total or Decimal('0.00')) - (self.vat or Decimal('0.00'))
+
 
 class QuotationItem(models.Model):
     quotation = models.ForeignKey(Quotation, related_name='items', on_delete=models.CASCADE)
@@ -4321,6 +4567,9 @@ class DeliveryNoteItem(models.Model):
     description = models.CharField(max_length=2000, blank=True)
     unit = models.CharField(max_length=50, blank=True, default='')
     qty = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('1.00'))
+    qty_issued = models.DecimalField(
+        max_digits=14, decimal_places=2, default=Decimal('0.00'), verbose_name='จำนวนที่เบิกแล้ว (ตาม Lot)',
+    )
 
     class Meta:
         ordering = ['id']
