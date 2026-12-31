@@ -5104,7 +5104,11 @@ def create_sales_invoice(request):
         return None, None
 
     customer = get_object_or_404(Customer, pk=request.POST.get('customer_id'))
-    sale_date = request.POST.get('idate')
+    from django.utils import timezone as _tz
+    try:
+        sale_date = date.fromisoformat((request.POST.get('idate') or '').strip()[:10])
+    except ValueError:
+        sale_date = _tz.localdate()
     due_date = request.POST.get('due_date') or sale_date
     use_vat = request.POST.get('use_vat') == 'on'
     from .tax_compliance import resolve_document_use_vat
