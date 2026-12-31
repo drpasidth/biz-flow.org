@@ -1,0 +1,147 @@
+{% extends "accounting/base.html" %}
+{% load accounting_extras %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <a href="{% tenant_url 'accounting:stock_issue_dn_list' %}" class="small text-decoration-none">&larr; รายการเบิกตามใบส่งของ</a>
+        <h1 class="mb-1">📦 เบิกสินค้า — {{ dn.dn_no }}</h1>
+        <div class="text-muted">{{ dn.customer.name }} · วันที่ส่ง {{ dn.dndate|date:"d/m/Y" }} ·
+            <span class="badge text-bg-secondary">{{ dn.get_status_display }}</span> ·
+            คลังตัดสต็อก: <strong>{{ wh.code }} — {{ wh.name }}</strong>
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:delivery_note_issue_slip' dn.id %}" target="_blank">🧾 ใบเบิก (Lot/Batch)</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{% tenant_url 'accounting:delivery_note_detail' dn.id %}">ใบส่งของ</a>
+    </div>
+</div>
+
+{% if messages %}{% for msg in messages %}<div class="alert alert-{{ msg.tags|default:'info' }}">{{ msg }}</div>{% endfor %}{% endif %}
+
+{% if dn.status != 'draft' %}
+<div class="alert alert-warning">ใบส่งของนี้ยืนยันหรือยกเลิกแล้ว — ตัดสต็อกไปแล้ว ไม่สามารถเบิกเพิ่มได้</div>
+{% endif %}
+
+{% if dn.status == 'draft' %}
+<form method="post" id="issueForm">
+{% csrf_token %}
+<input type="hidden" name="action" value="issue">
+<div class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <label class="form-label fw-semibold">วันที่เบิก</label>
+        <input type="date" name="sdate" class="form-control" value="{{ today|date:'Y-m-d' }}" required>
+    </div>
+    <div class="col-md-9 small text-muted">
+        เลือก Lot/Batch ที่มีในคลัง แล้วระบุจำนวนที่ออกจากคลัง (กด <b>+ Lot</b> ถ้าต้องหยิบจากหลาย Lot) ·
+        ระบบจะบันทึก Lot/Batch ลงในรายการเบิกและตัดสต็อกทันที ·
+        เมื่อยืนยันใบส่งของ ระบบจะตัดเฉพาะส่วนที่ยังไม่ได้เบิก
+    </div>
+</div>
+{% endif %}
+
+<div class="panel p-0">
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle" id="issueTable">
+            <thead class="table-dark">
+                <tr>
+                    <th style="width:40px">#</th>
+                    <th>สินค้า</th>
+                    <th class="text-end">สั่ง</th>
+                    <th class="text-end">เบิกแล้ว</th>
+                    <th class="text-end">คงเหลือต้องเบิก</th>
+                    <th>Lot / Batch {% if dn.status == 'draft' %}(คงเหลือในคลัง · เลือกเบิก){% else %}ที่ออกไปแล้ว{% endif %}</th>
+                    <th class="text-end" style="width:120px">จำนวนเบิก</th>
+                    <th style="width:110px"></th>
+                </tr>
+            </thead>
+            {% for row in rows %}
+            <tbody class="pick-group" data-item="{{ row.item.id }}">
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td>
+                        <strong>{{ row.product.code }}</strong>
+                        <div class="small text-muted">{{ row.product.name }}</div>
+                    </td>
+                    <td class="text-end">{{ row.ordered|floatformat:2 }} {{ row.unit }}</td>
+                    <td class="text-end">{{ row.issued|floatformat:2 }}</td>
+                    <td class="text-end fw-semibold">{{ row.remaining|floatformat:2 }} {{ row.unit }}</td>
+                    <td colspan="3">
+                        {% for o in row.options %}
+                            <span class="badge bg-light text-dark border me-1 mb-1">{% if o.value == no_lot_token %}ไม่ระบุ Lot{% else %}{{ o.value }}{% endif %}: {{ o.qty|floatformat:2 }} {{ row.unit }}</span>
+                        {% empty %}
+                            <span class="text-danger small">ไม่มีสต็อกในคลัง {{ wh.code }}</span>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% if dn.status == 'draft' and row.remaining > 0 %}
+                <tr class="pick-row">
+                    <td colspan="5" class="small text-muted text-end">↳ เบิกจาก Lot</td>
+                    <td>
+                        <select name="lot" class="form-select form-select-sm" {% if not row.options %}disabled{% endif %}>
+                            {% for o in row.options %}
+                                <option value="{{ o.value }}">{% if o.value == no_lot_token %}ไม่ระบุ Lot{% else %}{{ o.value }}{% endif %} (คงเหลือ {{ o.qty|floatformat:2 }})</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td>
+                        <input type="number" name="qty" class="form-control form-control-sm text-end" min="0" step="0.01" placeholder="0" {% if not row.options %}disabled{% endif %}>
+                        <input type="hidden" name="item_id" value="{{ row.item.id }}">
+                    </td>
+                    <td>
+                        <button type="button" class="btn btn-outline-primary btn-sm add-pick" {% if not row.options %}disabled{% endif %}>+ Lot</button>
+                        <button type="button" class="btn btn-outline-danger btn-sm remove-pick">ลบ</button>
+                    </td>
+                </tr>
+                {% endif %}
+            </tbody>
+            {% empty %}
+            <tbody>
+                <tr><td colspan="8" class="text-center text-muted py-4">ไม่มีสินค้าที่ตัดสต็อกในใบส่งของนี้</td></tr>
+            </tbody>
+            {% endfor %}
+        </table>
+    </div>
+</div>
+
+{% if dn.status == 'draft' %}
+<div class="mt-3 d-flex gap-2 align-items-center">
+    <button type="submit" class="btn btn-primary" onclick="return confirm('บันทึกการเบิกสินค้าตาม Lot ที่เลือก และตัดสต็อกทันที?');">💾 บันทึกการเบิก</button>
+    <span class="text-muted small">รายการที่ไม่กรอกจำนวนจะถูกข้าม</span>
+</div>
+</form>
+{% endif %}
+
+{% if has_issue %}
+<div class="small text-muted mt-2">มีการเบิกแล้วสำหรับใบส่งของนี้ — ดูรายละเอียดได้ที่ <a href="{% tenant_url 'accounting:delivery_note_issue_slip' dn.id %}" target="_blank">ใบเบิก (Lot/Batch)</a></div>
+{% endif %}
+
+{% if dn.status == 'draft' %}
+<script>
+(function () {
+    // "+ Lot": clone the pick row inside the same product group so one line can take from several lots.
+    document.querySelectorAll('.add-pick').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const tr = btn.closest('tr.pick-row');
+            const clone = tr.cloneNode(true);
+            clone.querySelector('input[name="qty"]').value = '';
+            clone.querySelector('select[name="lot"]').selectedIndex = 0;
+            tr.parentNode.insertBefore(clone, tr.nextSibling);
+        });
+    });
+    // "ลบ": remove an extra pick row (the first row of each product is kept, only cleared).
+    document.querySelectorAll('.remove-pick').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const tr = btn.closest('tr.pick-row');
+            const group = tr.parentNode;
+            if (group.querySelectorAll('tr.pick-row').length > 1) {
+                tr.remove();
+            } else {
+                tr.querySelector('input[name="qty"]').value = '';
+            }
+        });
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

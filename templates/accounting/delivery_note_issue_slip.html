@@ -1,0 +1,87 @@
+{% load accounting_extras %}<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ใบเบิกสินค้า {{ dn.dn_no }}</title>
+<style>
+    body { font-family: 'Sarabun', 'Tahoma', sans-serif; font-size: 14px; color: #111; margin: 24px; }
+    h2 { text-align: center; margin: 4px 0 12px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #444; padding: 4px 6px; vertical-align: middle; }
+    th { background: #eee; }
+    .info td { border: none; padding: 2px 4px; }
+    .text-end { text-align: right; }
+    .text-center { text-align: center; }
+    .mono { font-family: Consolas, monospace; }
+    .sig { display: flex; justify-content: space-between; margin-top: 48px; }
+    .sig div { width: 30%; text-align: center; border-top: 1px solid #444; padding-top: 4px; }
+    .toolbar { margin-bottom: 12px; }
+    @media print { .toolbar { display: none; } body { margin: 10mm; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <button onclick="window.print()">🖨 พิมพ์</button>
+    <a href="{% tenant_url 'accounting:delivery_note_issue' dn.id %}">กลับไปหน้าเบิกสินค้า</a>
+</div>
+
+<h2>ใบเบิกสินค้า (Stock Issue Slip)</h2>
+
+<table class="info" style="margin-bottom: 10px">
+    <tr>
+        <td><b>เลขที่ใบส่งของ:</b> {{ dn.dn_no }}</td>
+        <td><b>วันที่ส่ง:</b> {{ dn.dndate|date:"d/m/Y" }}</td>
+        <td><b>คลัง:</b> {% if dn.warehouse %}{{ dn.warehouse.code }} — {{ dn.warehouse.name }}{% else %}—{% endif %}</td>
+    </tr>
+    <tr>
+        <td><b>ลูกค้า:</b> {{ dn.customer.name }}</td>
+        <td><b>ใบสั่งขาย:</b> {% if dn.sales_order %}{{ dn.sales_order.so_no }}{% else %}—{% endif %}</td>
+        <td><b>พิมพ์เมื่อ:</b> {{ printed_at|date:"d/m/Y H:i" }}</td>
+    </tr>
+</table>
+
+<table>
+    <thead>
+        <tr>
+            <th style="width:36px">ลำดับ</th>
+            <th style="width:86px">วันที่เบิก</th>
+            <th style="width:110px">รหัสสินค้า</th>
+            <th>รายการสินค้า</th>
+            <th style="width:130px">Lot / Batch</th>
+            <th style="width:90px" class="text-end">จำนวน</th>
+            <th style="width:70px">หน่วย</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for m in moves %}
+        <tr>
+            <td class="text-center">{{ forloop.counter }}</td>
+            <td>{{ m.sdate|date:"d/m/Y" }}</td>
+            <td class="mono">{{ m.product.code }}</td>
+            <td>{{ m.product.name }}</td>
+            <td class="mono">{% if m.lot_number %}{{ m.lot_number }}{% else %}— (ไม่ระบุ Lot){% endif %}</td>
+            <td class="text-end">{{ m.qty|floatformat:2 }}</td>
+            <td>{{ m.product.unit }}</td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="7" class="text-center">ยังไม่มีรายการเบิกตามใบส่งของนี้</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if moves %}
+    <tfoot>
+        <tr>
+            <th colspan="5" class="text-end">รวมจำนวน</th>
+            <th class="text-end">{{ total_qty|floatformat:2 }}</th>
+            <th></th>
+        </tr>
+    </tfoot>
+    {% endif %}
+</table>
+
+<div class="sig">
+    <div>ผู้เบิก</div>
+    <div>ผู้จ่ายของ (คลังสินค้า)</div>
+    <div>ผู้รับของ</div>
+</div>
+</body>
+</html>

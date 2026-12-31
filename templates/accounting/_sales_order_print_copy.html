@@ -1,0 +1,121 @@
+{% load accounting_extras %}
+<div class="doc-header mb-3">
+    <div class="doc-header-left">
+        {% include "accounting/_doc_logo.html" %}
+        <div class="fw-bold fs-5">{{ company_settings.company_name|default:company_print.name_th|default:'บริษัท ของท่าน จำกัด' }}</div>
+        <div class="small mt-2" style="white-space: pre-line;">{{ company_settings.address|default:company_print.address_th|default:'ที่อยู่บริษัท' }}</div>
+        <div class="small">เลขประจำตัวผู้เสียภาษี {{ company_settings.tax_id|default:'-' }}</div>
+        {% if company_settings.phone %}<div class="small">โทร. {{ company_settings.phone }}</div>{% endif %}
+        <div class="section-divider"></div>
+        <div class="small-label fw-semibold mt-2">ลูกค้า</div>
+        <div class="fw-bold">{{ so.customer.name }}</div>
+        <div class="small" style="white-space: pre-line;">{{ so.customer.address|default:'-' }}</div>
+        {% if so.customer.tax_id %}<div class="small">เลขประจำตัวผู้เสียภาษี {{ so.customer.tax_id }}</div>{% endif %}
+    </div>
+    <div class="doc-header-right">
+        <div class="text-lg-end">
+            <div class="h2 mb-1 title-primary fw-bold">ใบสั่งขาย</div>
+            <div class="text-muted small">Sales Order</div>
+            {% if copy_label %}<div class="text-primary-soft fw-semibold mt-1">{{ copy_label }}</div>{% endif %}
+        </div>
+        <div class="section-divider"></div>
+        <div class="row g-2 small">
+            <div class="col-5 small-label">เลขที่</div>
+            <div class="col-7 small-value text-primary-soft">{{ so.so_no }}</div>
+            <div class="col-5 small-label">วันที่</div>
+            <div class="col-7 small-value">{{ so.sodate|date:'d/m/Y' }}</div>
+            <div class="col-5 small-label">ครบกำหนด</div>
+            <div class="col-7 small-value">{% if so.expected_date %}{{ so.expected_date|date:'d/m/Y' }}{% else %}—{% endif %}</div>
+            <div class="col-5 small-label">ผู้ขาย</div>
+            <div class="col-7 small-value">{% if so.salesperson %}{{ so.salesperson.name }}{% else %}—{% endif %}</div>
+            <div class="col-5 small-label">อ้างอิง</div>
+            <div class="col-7 small-value">{% if so.quotation %}{{ so.quotation.quot_no }}{% elif so.reference_doc %}{{ so.reference_doc }}{% else %}—{% endif %}</div>
+            <div class="col-5 small-label">ชื่องาน</div>
+            <div class="col-7 small-value">{{ so.project_name|default:'—' }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table doc-table mb-4">
+        <thead>
+            <tr>
+                <th style="width:44px;">#</th>
+                <th>รายละเอียด</th>
+                <th class="text-end" style="width:110px;">จำนวน</th>
+                <th class="text-end" style="width:120px;">ราคาต่อหน่วย</th>
+                <th class="text-end" style="width:90px;">ส่วนลด</th>
+                <th class="text-end" style="width:120px;">มูลค่า</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            <tr>
+                <td>{{ forloop.counter }}</td>
+                <td style="white-space: pre-line;">{% if item.description %}{{ item.description }}{% elif item.product %}{{ item.product.name }}{% else %}—{% endif %}</td>
+                <td class="text-end">{{ item.qty|floatformat:0 }}{% if item.unit %} {{ item.unit }}{% elif item.product and item.product.unit %} {{ item.product.unit }}{% endif %}</td>
+                <td class="text-end">{{ item.unit_price|currency }}</td>
+                <td class="text-end"></td>
+                <td class="text-end">{{ item.amount|currency }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted">—</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="row align-items-start mb-4">
+    <div class="col-lg-6 mb-3 mb-lg-0">
+        <div class="amount-words">({{ so.total|bahttext }})</div>
+        {% if so.payment_terms %}
+        <div class="mt-3 small" style="white-space: pre-line;"><span class="small-label fw-semibold">หมายเหตุ</span><br>{{ so.payment_terms }}</div>
+        {% endif %}
+        {% if so.note %}
+        <div class="mt-2 small text-muted" style="white-space: pre-line;">{% if not so.payment_terms %}<span class="small-label fw-semibold">หมายเหตุ</span><br>{% endif %}{{ so.note }}</div>
+        {% endif %}
+    </div>
+    <div class="col-lg-6">
+        <table class="w-100 totals-table">
+            <tr>
+                <td class="text-primary-soft text-end pe-3">รวมเป็นเงิน</td>
+                <td class="text-end fw-semibold">{{ so.subtotal|currency }} บาท</td>
+            </tr>
+            {% if so.discount %}
+            <tr>
+                <td class="text-primary-soft text-end pe-3">ส่วนลด{% if so.discount_type == 'percent' %} ({{ so.discount_percent }}%){% endif %}</td>
+                <td class="text-end fw-semibold">{{ so.discount|currency }} บาท</td>
+            </tr>
+            {% endif %}
+            <tr>
+                <td class="text-primary-soft text-end pe-3">ภาษีมูลค่าเพิ่ม {{ company_settings.vat_rate|default:'7.00' }}%</td>
+                <td class="text-end fw-semibold">{{ so.vat|currency }} บาท</td>
+            </tr>
+            <tr class="totals-border">
+                <td class="text-primary-soft text-end pe-3 fw-bold">จำนวนเงินรวมทั้งสิ้น</td>
+                <td class="text-end fw-bold fs-6">{{ so.total|currency }} บาท</td>
+            </tr>
+        </table>
+    </div>
+</div>
+
+<div class="signature-row">
+    <div class="signature-block">
+        <div class="sig-party-name">ในนาม {{ so.customer.name }}</div>
+        <div class="signature-spacer"></div>
+        <div class="signature-lines">
+            <div class="signature-line">ผู้สั่งซื้อ</div>
+            <div class="signature-line">วันที่</div>
+        </div>
+    </div>
+    <div class="signature-block">
+        <div class="sig-party-name">ในนาม {{ company_settings.company_name|default:company_print.name_th }}</div>
+        <div class="signature-spacer">
+            {% include 'accounting/_print_doc_sign_images.html' %}
+        </div>
+        <div class="signature-lines">
+            <div class="signature-line">ผู้ขาย</div>
+            <div class="signature-line">วันที่</div>
+        </div>
+    </div>
+</div>

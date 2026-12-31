@@ -1,0 +1,56 @@
+{% comment %}
+Font-size control for printable documents.
+Include inside the .no-print toolbar:
+  {% include 'accounting/_print_fontsize.html' with fs_key='quotation' fs_default=company_settings.doc_font_size fs_min=8 fs_max=24 %}
+The document CSS must use the CSS variable --doc-fs (e.g. font-size: var(--doc-fs)
+or calc(var(--doc-fs) * 0.75)); this include only sets --doc-fs on <html>.
+fs_default is the starting size (px); a per-browser choice saved in localStorage overrides it.
+{% endcomment %}
+<style>
+    .pfs-ctl { display: inline-flex; align-items: center; gap: 4px; font: 14px/1.2 Arial, sans-serif; color: #334155; }
+    .pfs-ctl button, .pfs-ctl input { font: inherit; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0f172a; }
+    .pfs-ctl button { cursor: pointer; }
+    .pfs-ctl button:hover { background: #f1f5f9; }
+    .pfs-ctl input { width: 64px; text-align: center; }
+</style>
+<div class="pfs-ctl print-fontsize-ctl no-print" data-fs-key="{{ fs_key }}" data-fs-default="{{ fs_default|default:16 }}" data-fs-min="{{ fs_min|default:8 }}" data-fs-max="{{ fs_max|default:24 }}">
+    <span>ขนาดตัวอักษร</span>
+    <button type="button" data-fs-act="down" title="ลดขนาด">A−</button>
+    <input type="number" data-fs-input step="any">
+    <button type="button" data-fs-act="up" title="เพิ่มขนาด">A+</button>
+    <button type="button" data-fs-act="reset" title="กลับเป็นค่าเริ่มต้น">↺</button>
+    <span>px</span>
+</div>
+<script>
+(function () {
+    var ctl = document.currentScript.previousElementSibling;
+    var KEY = 'printFontSize_' + ctl.dataset.fsKey;
+    var def = parseFloat(ctl.dataset.fsDefault) || 16;
+    var min = parseFloat(ctl.dataset.fsMin) || 8;
+    var max = parseFloat(ctl.dataset.fsMax) || 24;
+    var input = ctl.querySelector('[data-fs-input]');
+    input.min = min; input.max = max;
+    function clamp(v) { v = parseFloat(v); if (isNaN(v)) v = def; return Math.max(min, Math.min(max, v)); }
+    function apply(v, save) {
+        v = clamp(v);
+        document.documentElement.style.setProperty('--doc-fs', v + 'px');
+        input.value = v;
+        if (save) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+    }
+    var saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    apply(saved !== null ? saved : def, false);
+    input.addEventListener('change', function () { apply(input.value, true); });
+    ctl.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-fs-act]');
+        if (!b) return;
+        var act = b.dataset.fsAct;
+        if (act === 'reset') {
+            try { localStorage.removeItem(KEY); } catch (err) {}
+            apply(def, false);
+        } else {
+            apply(clamp(input.value) + (act === 'up' ? 1 : -1), true);
+        }
+    });
+})();
+</script>

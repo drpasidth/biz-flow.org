@@ -1,0 +1,134 @@
+{% load accounting_extras %}
+{# Peak PurchaseOrder.pdf layout — pink accent, meta right, table, totals, dual signatures #}
+<div class="po-doc">
+  <div class="po-top">
+    <div class="po-left">
+      <div class="po-logo">{% include "accounting/_doc_logo.html" %}</div>
+      <div class="po-co-name">
+        {{ company_settings.company_name|default:company_print.name_th|default:'บริษัท ของท่าน จำกัด' }}{% if company_settings.branch_code == '00000' or not company_settings.branch_code %} (สำนักงานใหญ่){% endif %}
+      </div>
+      <div class="po-line">{{ company_settings.address|default:company_print.address_th|default:'ที่อยู่บริษัท' }}</div>
+      <div class="po-line">เลขประจำตัวผู้เสียภาษี {{ company_settings.tax_id|default:'-' }}</div>
+      {% if company_settings.phone %}
+      <div class="po-line">โทร. {{ company_settings.phone }}</div>
+      <div class="po-line">เบอร์มือถือ {{ company_settings.phone }}</div>
+      {% endif %}
+
+      <div class="po-vendor-lbl">ผู้จำหน่าย</div>
+      <div class="po-vendor-name">{{ purchase.supplier.name }}{% if purchase.supplier.branch_code == '00000' or not purchase.supplier.branch_code %} (Head Office){% endif %}</div>
+      <div class="po-line">{{ purchase.supplier.address|default:'-' }}</div>
+      {% if purchase.supplier.tax_id %}
+      <div class="po-line">เลขประจำตัวผู้เสียภาษี {{ purchase.supplier.tax_id }}</div>
+      {% endif %}
+    </div>
+
+    <div class="po-right">
+      <div class="po-title">{{ purchase.doc_kind_label|default:'ใบสั่งซื้อ' }}</div>
+      <table class="po-meta">
+        <tr>
+          <td class="po-meta-k">เลขที่</td>
+          <td class="po-meta-v accent">{{ purchase.pur_no }}</td>
+        </tr>
+        <tr>
+          <td class="po-meta-k">วันที่</td>
+          <td class="po-meta-v">{{ purchase.pdate|date:'d/m/Y' }}</td>
+        </tr>
+        <tr>
+          <td class="po-meta-k">ครบกำหนด</td>
+          <td class="po-meta-v">{{ purchase.due_date|date:'d/m/Y'|default:'—' }}</td>
+        </tr>
+        <tr>
+          <td class="po-meta-k">ผู้สั่งซื้อ</td>
+          <td class="po-meta-v">{{ ordered_by|default:'—' }}</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <table class="po-table">
+    <thead>
+      <tr>
+        <th class="c-num">#</th>
+        <th class="c-desc">รายละเอียด</th>
+        <th class="c-qty">จำนวน</th>
+        <th class="c-price">ราคาต่อหน่วย</th>
+        <th class="c-disc">ส่วนลด</th>
+        <th class="c-amt">มูลค่า</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td class="c-num">{{ forloop.counter }}</td>
+        <td class="c-desc">{% if item.description %}{{ item.description }}{% elif item.product %}{{ item.product.name }}{% else %}—{% endif %}</td>
+        <td class="c-qty">
+          {{ item.qty|floatformat:0 }}
+          <span class="po-unit">{% if item.unit %}{{ item.unit }}{% elif item.product and item.product.unit %}{{ item.product.unit }}{% endif %}</span>
+        </td>
+        <td class="c-price">{{ item.cost|currency }}</td>
+        <td class="c-disc">{% if item.discount %}{{ item.discount|currency }}{% endif %}</td>
+        <td class="c-amt">{{ item.amount|currency }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="text-center text-muted">—</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="po-pad" aria-hidden="true"></div>
+
+  <div class="po-bottom">
+    <div class="po-words">({{ purchase.total|bahttext }})</div>
+    <table class="po-totals">
+      <tr>
+        <td class="po-tot-k">รวมเป็นเงิน</td>
+        <td class="po-tot-v">{{ purchase.subtotal|currency }} บาท</td>
+      </tr>
+      <tr>
+        <td class="po-tot-k">ภาษีมูลค่าเพิ่ม {{ company_settings.vat_rate|default:'7.00'|floatformat:0 }}%</td>
+        <td class="po-tot-v">{{ purchase.vat|currency }} บาท</td>
+      </tr>
+      <tr class="po-tot-grand">
+        <td class="po-tot-k">จำนวนเงินรวมทั้งสิ้น</td>
+        <td class="po-tot-v">{{ purchase.total|currency }} บาท</td>
+      </tr>
+      {% if purchase.withholding_tax %}
+      <tr>
+        <td class="po-tot-k">ภาษีหัก ณ ที่จ่าย</td>
+        <td class="po-tot-v">-{{ purchase.withholding_tax|currency }} บาท</td>
+      </tr>
+      <tr class="po-tot-grand">
+        <td class="po-tot-k">จ่ายสุทธิ</td>
+        <td class="po-tot-v">{{ purchase.net_payable|currency }} บาท</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+
+  {% if purchase.note %}
+  <div class="po-note">
+    <div class="po-vendor-lbl">หมายเหตุ</div>
+    <div class="po-line">{{ purchase.note }}</div>
+  </div>
+  {% endif %}
+
+  <div class="po-sigs">
+    <div class="po-sig">
+      <div class="po-sig-party">ในนาม {{ purchase.supplier.name }}</div>
+      <div class="po-sig-space"></div>
+      <div class="po-sig-lines">
+        <div class="po-sig-line">ผู้ขาย</div>
+        <div class="po-sig-line">วันที่</div>
+      </div>
+    </div>
+    <div class="po-sig">
+      <div class="po-sig-party">ในนาม {{ company_settings.company_name|default:company_print.name_th }}</div>
+      <div class="po-sig-space">
+        {% include 'accounting/_print_doc_sign_images.html' %}
+      </div>
+      <div class="po-sig-lines">
+        <div class="po-sig-line">ผู้อนุมัติ</div>
+        <div class="po-sig-line">วันที่</div>
+      </div>
+    </div>
+  </div>
+</div>

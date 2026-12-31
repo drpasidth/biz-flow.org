@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Superuser Panel — Code Repository &amp; Backup/Restore</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .log-detail { white-space: pre-wrap; font-size: 12px; max-height: 220px; overflow: auto; }
+        .table td, .table th { vertical-align: middle; }
+        .sha { font-family: ui-monospace, Menlo, Consolas, monospace; }
+        #busyOverlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+                       background: rgba(15, 23, 42, .55); backdrop-filter: blur(1px); }
+        #busyOverlay.d-none { display: none !important; }
+        #busyOverlay .busy-box { background: #fff; border-radius: 14px; padding: 28px 40px; text-align: center;
+                                 box-shadow: 0 10px 40px rgba(0,0,0,.35); max-width: 440px; }
+        #busyOverlay .spinner-border { width: 4rem; height: 4rem; border-width: .4rem; }
+    </style>
+</head>
+<body class="bg-light">
+<div id="busyOverlay" class="{% if not has_active_jobs %}d-none{% endif %}" role="alert" aria-live="assertive" aria-busy="true">
+    <div class="busy-box">
+        <div class="spinner-border text-primary mb-3" role="status"></div>
+        <div id="busyMessage" class="fw-semibold fs-5">{% if has_active_jobs %}กำลัง Backup/Restore ในเบื้องหลัง...{% else %}กำลังดำเนินการ...{% endif %}</div>
+        <div class="small text-muted mt-1">กรุณารอสักครู่ ห้ามปิดหรือรีเฟรชหน้านี้{% if has_active_jobs %} — หน้านี้จะรีเฟรชเองเมื่อเสร็จ{% endif %}</div>
+        {% if has_active_jobs %}<button type="button" class="btn btn-sm btn-outline-secondary mt-3" id="busyHide">ซ่อนหน้าต่างนี้</button>{% endif %}
+    </div>
+</div>
+<div class="container-fluid px-4 mt-4 mb-5">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h1 class="h3 mb-0">Superuser Panel</h1>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="#code-repository" class="btn btn-dark btn-sm">Code Repository</a>
+            <a href="#code-versions" class="btn btn-success btn-sm">เวอร์ชันโค้ด</a>
+            <a href="#backup-all" class="btn btn-primary btn-sm">Backup ทุก Tenant</a>
+            <a href="#restore" class="btn btn-danger btn-sm">Restore Tenant</a>
+            <a href="{% url 'tenants' %}" class="btn btn-outline-secondary btn-sm">จัดการ Tenants</a>
+            <a href="{% url 'home' %}" class="btn btn-outline-secondary btn-sm">หน้าแรก</a>
+        </div>
+    </div>
+
+    {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'warning' %}warning{% elif message.tags == 'success' %}success{% else %}info{% endif %} py-2">{{ message }}</div>
+    {% endfor %}
+    {% if has_active_jobs %}
+    <div class="alert alert-info py-2 d-flex align-items-center gap-2">
+        <div class="spinner-border spinner-border-sm" role="status"></div>
+        มีงาน Backup/Restore กำลังทำงาน — หน้านี้จะรีเฟรชอัตโนมัติเมื่อเสร็จ
+    </div>
+    {% endif %}
+
+    <!-- ========================= CODE REPOSITORY ========================= -->
+    <div class="card mb-4 shadow-sm" id="code-repository">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Code Repository · GitHub</h5>
+            <a href="{{ repo_status.web_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-light">เปิด GitHub</a>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="small text-muted">Repository</div>
+                    <div class="mb-2"><code>{{ repo_status.repo_url }}</code></div>
+                    <div class="mb-2">
+                        Branch <strong>{{ repo_status.branch|default:"-" }}</strong>
+                        {% if repo_status.head_sha %}· HEAD <code>{{ repo_status.head_sha }}</code>{% endif %}
+                        {% if repo_status.version %}· เวอร์ชัน <span class="badge bg-secondary">{{ repo_status.version }}</span>{% endif %}
+                        {% if repo_status.ahead %}· <span class="badge bg-warning text-dark">ล้ำหน้า GitHub {{ repo_status.ahead }} commit</span>{% endif %}
+                        {% if repo_status.behind %}· <span class="badge bg-info text-dark">ตามหลัง {{ repo_status.behind }} commit</span>{% endif %}
+                    </div>
+                    {% if repo_status.head_subject %}<div class="small text-muted mb-2">{{ repo_status.head_subject }}</div>{% endif %}
+                    {% if repo_status.error %}
+                        <div class="alert alert-danger py-2 small mb-0">{{ repo_status.error }}</div>
+                    {% elif repo_status.dirty %}
+                        <div class="alert alert-warning py-2 small mb-0">
+                            มีไฟล์ที่ยังไม่ได้ commit {{ repo_status.changed_count }} รายการ — กด Push จะ commit และส่งขึ้น GitHub
+                            <details class="mt-1"><summary>ดูรายการ</summary><pre class="mb-0 small">{% for line in repo_status.changed_files %}{{ line }}
+{% endfor %}</pre></details>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-success py-2 small mb-0">Working tree สะอาด — Push จะส่ง commit ล่าสุดขึ้น GitHub</div>
+                    {% endif %}
+                </div>
+                <div class="col-lg-5">
+                    {% if github_token_configured %}
+                        <span class="badge bg-success">GITHUB_TOKEN พร้อมใช้งาน</span>
+                    {% else %}
+                        <span class="badge bg-warning text-dark">ยังไม่ตั้ง GITHUB_TOKEN</span>
+                        <div class="small text-muted mt-1">ตั้ง <code>GITHUB_TOKEN</code> ในไฟล์ <code>.env</code> บนเซิร์ฟเวอร์ (Personal Access Token สิทธิ์ repo) แล้ว restart</div>
+                    {% endif %}
+                    <div class="small text-muted mt-1">Push ไป branch: <code>{{ github_target_branch }}</code></div>
+                    <form method="post" class="mt-3" data-busy="กำลัง commit และ Push โค้ดขึ้น GitHub..." onsubmit="return confirm('ยืนยัน commit และ Push โค้ดขึ้น GitHub?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="push_github">
+                        <label class="form-label small mb-1">ข้อความ commit (ไม่บังคับ)</label>
+                        <input type="text" name="commit_message" class="form-control mb-2" maxlength="300" placeholder="เช่น Fix invoice print layout">
+                        <button type="submit" class="btn btn-dark w-100" {% if not github_token_configured %}disabled{% endif %}>Push code to GitHub</button>
+                    </form>
+                </div>
+            </div>
+
+            <hr>
+            <div class="row g-4">
+                <div class="col-xl-6">
+                    <h6>Logbook — การ Push จากหน้านี้</h6>
+                    {% if github_logs %}
+                    <div class="table-responsive" style="max-height:420px; overflow:auto;">
+                        <table class="table table-sm table-striped align-middle mb-0">
+                            <thead class="table-light position-sticky top-0"><tr><th>เวลา</th><th>ผู้ใช้</th><th>Branch</th><th>Commit</th><th>ผลลัพธ์</th></tr></thead>
+                            <tbody>
+                            {% for log in github_logs %}
+                                <tr>
+                                    <td class="small text-nowrap">{{ log.created_at|date:"d/m/Y H:i" }}</td>
+                                    <td class="small">{{ log.username|default:"-" }}</td>
+                                    <td class="small">{{ log.branch|default:"-" }}</td>
+                                    <td class="small"><span class="sha">{{ log.commit_sha|default:"-" }}</span><br>{{ log.commit_message|truncatechars:60 }}</td>
+                                    <td class="small">
+                                        <span class="badge {% if log.status == 'success' %}bg-success{% elif log.status == 'skipped' %}bg-secondary{% else %}bg-danger{% endif %}">{{ log.get_status_display }}</span>
+                                        {% if log.files_changed %}<span class="text-muted">{{ log.files_changed }} ไฟล์</span>{% endif %}
+                                        <div>{{ log.summary }}</div>
+                                        {% if log.detail %}<details><summary class="text-muted">รายละเอียด</summary><div class="log-detail border rounded p-2 bg-white">{{ log.detail }}</div></details>{% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                        <p class="text-muted mb-0">ยังไม่มีประวัติ Push — กดปุ่ม Push code to GitHub เพื่อเริ่มบันทึก Logbook</p>
+                    {% endif %}
+                </div>
+                <div class="col-xl-6">
+                    <h6>ประวัติ commit ล่าสุดของ Repository</h6>
+                    {% if commits %}
+                    <div class="table-responsive" style="max-height:420px; overflow:auto;">
+                        <table class="table table-sm table-striped align-middle mb-0">
+                            <thead class="table-light position-sticky top-0"><tr><th>Commit</th><th>วันที่</th><th>ผู้เขียน</th><th>ข้อความ</th></tr></thead>
+                            <tbody>
+                            {% for c in commits %}
+                                <tr>
+                                    <td class="small"><a href="{{ repo_status.web_url }}/commit/{{ c.sha }}" target="_blank" rel="noopener" class="sha">{{ c.sha }}</a></td>
+                                    <td class="small text-nowrap">{{ c.date }}</td>
+                                    <td class="small">{{ c.author }}</td>
+                                    <td class="small">{{ c.subject }}{% for t in c.tags %} <span class="badge bg-primary">{{ t }}</span>{% endfor %}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                        <p class="text-muted mb-0">ไม่พบประวัติ commit (ไม่มี Git repository บนเซิร์ฟเวอร์นี้)</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <hr>
+            <h5 id="code-versions" class="mb-3">เวอร์ชันของโค้ด (Code Versions)</h5>
+            <div class="row g-4">
+                <div class="col-xl-4">
+                    <div class="border rounded p-3 bg-white">
+                        <div class="small text-muted">เวอร์ชันปัจจุบันของโค้ดบนเซิร์ฟเวอร์</div>
+                        <div class="mb-3"><span class="badge bg-primary fs-6">{{ repo_status.describe|default:"-" }}</span></div>
+                        <form method="post" data-busy="กำลังสร้างเวอร์ชันและส่งขึ้น GitHub..." onsubmit="return confirm('ยืนยันสร้างเวอร์ชันนี้และส่งขึ้น GitHub?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="create_version">
+                            <label class="form-label small mb-1">ชื่อเวอร์ชัน</label>
+                            <input type="text" name="version" class="form-control mb-2 sha" maxlength="40" required value="{{ next_version }}" placeholder="v1.4.0">
+                            <label class="form-label small mb-1">บันทึกการเปลี่ยนแปลง (Release notes)</label>
+                            <textarea name="notes" rows="4" class="form-control mb-2" maxlength="2000" placeholder="เช่น เพิ่มการตั้งค่าขนาดตัวอักษรเอกสาร, แก้ไขรายงานภาษี"></textarea>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="push_code_first" id="push_code_first" value="1" checked>
+                                <label class="form-check-label small" for="push_code_first">Commit &amp; Push โค้ดปัจจุบันขึ้น GitHub ก่อน แล้วจึงสร้างเวอร์ชัน</label>
+                            </div>
+                            <button type="submit" class="btn btn-success w-100" {% if not github_token_configured %}disabled{% endif %}>สร้างเวอร์ชัน (Tag) และส่งขึ้น GitHub</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-xl-4">
+                    <h6>เวอร์ชันทั้งหมดใน Repository</h6>
+                    {% if versions %}
+                    <div class="table-responsive" style="max-height:420px; overflow:auto;">
+                        <table class="table table-sm table-striped align-middle mb-0">
+                            <thead class="table-light position-sticky top-0"><tr><th>เวอร์ชัน</th><th>Commit</th><th>วันที่</th><th>บันทึก</th></tr></thead>
+                            <tbody>
+                            {% for v in versions %}
+                                <tr>
+                                    <td class="small text-nowrap"><a href="{{ repo_status.web_url }}/releases/tag/{{ v.version }}" target="_blank" rel="noopener"><strong>{{ v.version }}</strong></a>{% if v.is_head %} <span class="badge bg-success">ปัจจุบัน</span>{% endif %}</td>
+                                    <td class="small"><a href="{{ repo_status.web_url }}/commit/{{ v.sha }}" target="_blank" rel="noopener" class="sha">{{ v.sha }}</a></td>
+                                    <td class="small text-nowrap">{{ v.date }}</td>
+                                    <td class="small">{{ v.notes|truncatechars:70 }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                        <p class="text-muted mb-0">ยังไม่มีเวอร์ชัน — สร้างเวอร์ชันแรกด้วยฟอร์มด้านซ้าย</p>
+                    {% endif %}
+                </div>
+                <div class="col-xl-4">
+                    <h6>Logbook — การสร้างเวอร์ชัน</h6>
+                    {% if version_logs %}
+                    <div class="table-responsive" style="max-height:420px; overflow:auto;">
+                        <table class="table table-sm table-striped align-middle mb-0">
+                            <thead class="table-light position-sticky top-0"><tr><th>เวลา</th><th>ผู้ใช้</th><th>เวอร์ชัน</th><th>ผลลัพธ์</th></tr></thead>
+                            <tbody>
+                            {% for log in version_logs %}
+                                <tr>
+                                    <td class="small text-nowrap">{{ log.created_at|date:"d/m/Y H:i" }}</td>
+                                    <td class="small">{{ log.username|default:"-" }}</td>
+                                    <td class="small"><strong>{{ log.version }}</strong>{% if log.commit_sha %}<br><span class="sha">{{ log.commit_sha }}</span>{% endif %}</td>
+                                    <td class="small">
+                                        <span class="badge {% if log.status == 'success' %}bg-success{% else %}bg-danger{% endif %}">{{ log.get_status_display }}</span>
+                                        <div>{{ log.summary }}</div>
+                                        {% if log.notes %}<div class="text-muted">{{ log.notes|truncatechars:120 }}</div>{% endif %}
+                                        {% if log.detail %}<details><summary class="text-muted">รายละเอียด</summary><div class="log-detail border rounded p-2 bg-white">{{ log.detail }}</div></details>{% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                        <p class="text-muted mb-0">ยังไม่มีประวัติการสร้างเวอร์ชัน</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================= BACKUP ALL TENANTS ========================= -->
+    <div class="card mb-4 shadow-sm" id="backup-all">
+        <div class="card-header bg-primary text-white"><h5 class="mb-0">Backup ข้อมูลทุก Tenant</h5></div>
+        <div class="card-body">
+            <form method="post" class="row g-2 align-items-end mb-3" data-busy="กำลังเริ่ม Backup ข้อมูลทุก Tenant..." onsubmit="return confirm('เริ่มสำรองข้อมูลทุก Tenant (ทำทีละ Tenant ในเบื้องหลัง)?');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="backup_all">
+                <div class="col-auto">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="include_media" value="1" id="bkMedia" checked>
+                        <label class="form-check-label" for="bkMedia">รวมไฟล์แนบ / สื่อ (โลโก้ สลิป เอกสารแนบ)</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="small fw-semibold mb-1">เลือกปลายทางของไฟล์สำรอง</div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="delivery" id="dlvServer" value="server" checked>
+                        <label class="form-check-label" for="dlvServer"><strong>เก็บไว้บน Server</strong> <span class="text-muted small">— ดาวน์โหลดทีหลังได้จากตารางด้านล่าง</span></label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="delivery" id="dlvDownload" value="download">
+                        <label class="form-check-label" for="dlvDownload"><strong>Download เป็นไฟล์ ZIP</strong> <span class="text-muted small">— ได้ ZIP เดียวรวมทุก Tenant เมื่อสำรองเสร็จ แล้วระบบลบสำเนาบน Server หลังดาวน์โหลดครบ</span></label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="delivery" id="dlvBoth" value="both">
+                        <label class="form-check-label" for="dlvBoth"><strong>ทั้งสองอย่าง</strong> <span class="text-muted small">— เก็บบน Server และดาวน์โหลด ZIP</span></label>
+                    </div>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary" {% if has_active_jobs %}disabled{% endif %}>Backup ทุก Tenant ({{ tenants|length }})</button>
+                </div>
+                <div class="col-12 small text-muted">
+                    แต่ละ Tenant ได้ไฟล์ ZIP (SQL + ไฟล์แนบ + activity log + tax audit trail + MANIFEST) ที่ใช้กู้คืนได้ — ถ้าเลือก Download ระบบจะไม่ลบไฟล์จนกว่าการดาวน์โหลดจะเสร็จสมบูรณ์
+                </div>
+            </form>
+
+            {% if pending_download %}
+            <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2" id="pendingDownload" data-batch="{{ pending_download.pk }}" data-url="{% url 'platform_batch_download' pending_download.pk %}">
+                <div>
+                    <strong>Backup ทุก Tenant (batch #{{ pending_download.pk }}) เสร็จแล้ว</strong> — พร้อมดาวน์โหลดเป็นไฟล์ ZIP
+                    {% if pending_download.delivery == 'download' %}<div class="small">หลังดาวน์โหลดครบ ระบบจะลบสำเนาบน Server</div>{% endif %}
+                </div>
+                <a class="btn btn-success" href="{% url 'platform_batch_download' pending_download.pk %}">ดาวน์โหลด ZIP</a>
+            </div>
+            {% endif %}
+
+            <div class="row g-4">
+                <div class="col-xl-7">
+                    <h6>สำรองล่าสุดของแต่ละ Tenant</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped align-middle">
+                            <thead class="table-light"><tr><th>Tenant</th><th>สำรองล่าสุด</th><th class="text-end">ขนาด</th><th>ที่มา</th><th></th></tr></thead>
+                            <tbody>
+                            {% for row in tenant_rows %}
+                                <tr>
+                                    <td><strong>{{ row.tenant.slug }}</strong><div class="small text-muted">{{ row.tenant.name }}</div></td>
+                                    <td class="small">{% if row.last_backup %}{{ row.last_backup.finished_at|date:"d/m/Y H:i" }}{% else %}<span class="text-danger">ยังไม่เคยสำรอง</span>{% endif %}</td>
+                                    <td class="small text-end">{% if row.last_backup %}{{ row.last_backup.size_bytes|filesizeformat }}{% endif %}</td>
+                                    <td class="small">{% if row.last_backup %}{{ row.last_backup.get_trigger_display }}{% endif %}</td>
+                                    <td class="text-end">{% if row.downloadable %}<a class="btn btn-sm btn-outline-primary" href="{% url 'platform_backup_download' row.last_backup.id %}">ดาวน์โหลด</a>{% elif row.last_backup %}<span class="small text-muted">ไฟล์ถูกลบ</span>{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="col-xl-5">
+                    <h6>ประวัติการสำรองทุก Tenant</h6>
+                    {% if batches %}
+                    <table class="table table-sm table-striped align-middle">
+                        <thead class="table-light"><tr><th>#</th><th>เวลา</th><th>โดย</th><th>ผลลัพธ์</th><th>ปลายทาง</th></tr></thead>
+                        <tbody>
+                        {% for b in batches %}
+                            <tr>
+                                <td>{{ b.pk }}</td>
+                                <td class="small text-nowrap">{{ b.created_at|date:"d/m/Y H:i" }}</td>
+                                <td class="small">{{ b.created_by_username|default:"-" }}</td>
+                                <td class="small">
+                                    <span class="badge {% if b.status == 'success' %}bg-success{% elif b.status == 'running' %}bg-info text-dark{% elif b.status == 'partial' %}bg-warning text-dark{% else %}bg-danger{% endif %}">{{ b.get_status_display }}</span>
+                                    {{ b.done_count }}/{{ b.total_tenants }}{% if b.failed_count %} · ล้มเหลว {{ b.failed_count }}{% endif %}
+                                    {% if not b.include_media %}<span class="text-muted">· ไม่รวม media</span>{% endif %}
+                                </td>
+                                <td class="small">
+                                    {{ b.get_delivery_display|truncatechars:22 }}
+                                    {% if b.server_copies_removed %}<div class="text-muted">ดาวน์โหลดแล้ว · ลบสำเนาบน Server แล้ว</div>
+                                    {% elif b.downloaded_at %}<div class="text-muted">ดาวน์โหลดแล้ว {{ b.downloaded_at|date:"d/m H:i" }}</div>{% endif %}
+                                    {% if b.zip_available %}<a class="btn btn-sm btn-outline-success mt-1" href="{% url 'platform_batch_download' b.pk %}">ดาวน์โหลด ZIP</a>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                        <p class="text-muted mb-0">ยังไม่เคยสำรองทุก Tenant</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================= RESTORE ========================= -->
+    <div class="card mb-4 shadow-sm border-danger" id="restore">
+        <div class="card-header bg-danger text-white"><h5 class="mb-0">Restore ข้อมูล Tenant ที่เลือก</h5></div>
+        <div class="card-body">
+            <div class="alert alert-warning small">
+                <strong>คำเตือน:</strong> การกู้คืนจะ <u>แทนที่ข้อมูลธุรกิจทั้งหมด</u> ของ Tenant ที่เลือกด้วยข้อมูลในไฟล์สำรอง
+                ระบบจะสำรองข้อมูลปัจจุบันของ Tenant ไว้อัตโนมัติก่อน (ที่มา “สำรองอัตโนมัติก่อนกู้คืน”) หากสำรองไม่สำเร็จจะไม่กู้คืน
+                และหากกู้คืนล้มเหลวระหว่างทาง ข้อมูลเดิมจะไม่ถูกเปลี่ยน
+            </div>
+            <form method="post" enctype="multipart/form-data" id="restoreForm" class="row g-3" data-busy="กำลังเริ่มกู้คืนข้อมูล Tenant (อัปโหลดไฟล์และสำรองข้อมูลปัจจุบัน)..."
+                  onsubmit="return confirm('ยืนยันกู้คืน? ข้อมูลปัจจุบันของ Tenant นี้จะถูกแทนที่');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="restore">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">1) เลือก Tenant ที่จะกู้คืน</label>
+                    <select name="tenant_id" id="rsTenant" class="form-select" required>
+                        <option value="">— เลือก Tenant —</option>
+                        {% for t in tenants %}<option value="{{ t.pk }}" data-slug="{{ t.slug }}">{{ t.slug }} — {{ t.name }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold">2) เลือกแหล่งข้อมูลสำรอง</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="source" value="backup_log" id="srcLog" checked>
+                        <label class="form-check-label" for="srcLog">ไฟล์สำรองบนเซิร์ฟเวอร์</label>
+                    </div>
+                    <div class="ms-4 mb-2" id="srcLogBox">
+                        <select name="backup_log_id" id="rsBackup" class="form-select form-select-sm">
+                            <option value="">— เลือกไฟล์สำรอง —</option>
+                            {% for b in restore_choices %}
+                            <option value="{{ b.pk }}" data-tenant="{{ b.tenant_id }}">{{ b.tenant.slug }} · {{ b.finished_at|date:"d/m/Y H:i" }} · {{ b.size_bytes|filesizeformat }} · {{ b.get_trigger_display }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" id="rsAllTenants">
+                            <label class="form-check-label small" for="rsAllTenants">แสดงไฟล์สำรองของ Tenant อื่นด้วย (กู้คืนข้าม Tenant)</label>
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="source" value="upload" id="srcUpload">
+                        <label class="form-check-label" for="srcUpload">อัปโหลดไฟล์ Backup pack (.zip) หรือ SQL (.sql)</label>
+                    </div>
+                    <div class="ms-4 d-none" id="srcUploadBox">
+                        <input type="file" name="backup_file" accept=".zip,.sql" class="form-control form-control-sm">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-md-4">
+                        <input class="form-check-input" type="checkbox" name="restore_media" value="1" id="rsMedia" checked>
+                        <label class="form-check-label" for="rsMedia">กู้คืนไฟล์แนบ / สื่อ ด้วย (ถ้ามีในไฟล์สำรอง)</label>
+                    </div>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold">3) พิมพ์ slug ของ Tenant เพื่อยืนยัน</label>
+                    <input type="text" name="confirm_slug" id="rsConfirm" class="form-control" autocomplete="off" placeholder="slug" required>
+                    <div class="form-text" id="rsHint">เลือก Tenant ก่อน</div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-danger w-100" {% if has_active_jobs %}disabled{% endif %}>กู้คืนข้อมูล</button>
+                </div>
+            </form>
+
+            <hr>
+            <h6>Restore log</h6>
+            {% if restore_logs %}
+            <div class="table-responsive">
+                <table class="table table-sm table-striped align-middle">
+                    <thead class="table-light"><tr><th>#</th><th>เวลา</th><th>Tenant</th><th>ต้นทาง</th><th>โดย</th><th>ผลลัพธ์</th><th>สำรองก่อนกู้คืน</th></tr></thead>
+                    <tbody>
+                    {% for r in restore_logs %}
+                        <tr>
+                            <td>{{ r.pk }}</td>
+                            <td class="small text-nowrap">{{ r.created_at|date:"d/m/Y H:i" }}</td>
+                            <td><strong>{{ r.tenant.slug }}</strong></td>
+                            <td class="small">{{ r.source_filename|default:"-" }}{% if r.source_tenant_slug %}<div class="text-muted">จาก {{ r.source_tenant_slug }}</div>{% endif %}</td>
+                            <td class="small">{{ r.requested_by_username|default:"-" }}</td>
+                            <td class="small">
+                                <span class="badge {% if r.status == 'success' %}bg-success{% elif r.status == 'failed' %}bg-danger{% else %}bg-info text-dark{% endif %}">{{ r.get_status_display }}</span>
+                                {% if r.status == 'success' %}<span class="text-muted">{{ r.inserted_rows }} แถว · media {{ r.media_restored }}</span>{% endif %}
+                                {% if r.error_message %}<div class="text-danger">{{ r.error_message }}</div>{% endif %}
+                            </td>
+                            <td class="small">
+                                {% if r.pre_restore_backup and r.pre_restore_backup.status == 'success' %}
+                                    <a href="{% url 'platform_backup_download' r.pre_restore_backup.id %}">{{ r.pre_restore_backup.filename|truncatechars:34 }}</a>
+                                {% else %}-{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+                <p class="text-muted mb-0">ยังไม่เคยกู้คืนข้อมูล</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var tenantSel = document.getElementById('rsTenant');
+    var backupSel = document.getElementById('rsBackup');
+    var allBox = document.getElementById('rsAllTenants');
+    var hint = document.getElementById('rsHint');
+    var confirmInput = document.getElementById('rsConfirm');
+    function filterBackups() {
+        var tid = tenantSel.value;
+        var showAll = allBox.checked;
+        Array.prototype.forEach.call(backupSel.options, function (o) {
+            if (!o.value) return;
+            var ok = showAll || (tid && o.dataset.tenant === tid);
+            o.hidden = !ok;
+            o.disabled = !ok;
+        });
+        var cur = backupSel.options[backupSel.selectedIndex];
+        if (cur && cur.value && cur.disabled) backupSel.value = '';
+    }
+    tenantSel.addEventListener('change', function () {
+        var o = tenantSel.options[tenantSel.selectedIndex];
+        hint.textContent = o && o.dataset.slug ? 'พิมพ์: ' + o.dataset.slug : 'เลือก Tenant ก่อน';
+        confirmInput.value = '';
+        filterBackups();
+    });
+    allBox.addEventListener('change', filterBackups);
+    function toggleSource() {
+        var up = document.getElementById('srcUpload').checked;
+        document.getElementById('srcUploadBox').classList.toggle('d-none', !up);
+        document.getElementById('srcLogBox').classList.toggle('d-none', up);
+    }
+    document.getElementById('srcLog').addEventListener('change', toggleSource);
+    document.getElementById('srcUpload').addEventListener('change', toggleSource);
+    filterBackups(); toggleSource();
+
+    // Centered spinner while Backup / Push GitHub / Version / Restore is running
+    var overlay = document.getElementById('busyOverlay');
+    var overlayMsg = document.getElementById('busyMessage');
+    Array.prototype.forEach.call(document.querySelectorAll('form[data-busy]'), function (form) {
+        form.addEventListener('submit', function (e) {
+            if (e.defaultPrevented) return;            // user cancelled the confirm() dialog
+            overlayMsg.textContent = form.getAttribute('data-busy');
+            overlay.classList.remove('d-none');
+            setTimeout(function () {                   // block double submits without cancelling this one
+                Array.prototype.forEach.call(document.querySelectorAll('button[type=submit]'), function (b) { b.disabled = true; });
+            }, 0);
+        });
+    });
+    var hideBtn = document.getElementById('busyHide');
+    if (hideBtn) hideBtn.addEventListener('click', function () { overlay.classList.add('d-none'); });
+    window.addEventListener('pageshow', function (ev) {   // back button restores the page from cache
+        if (ev.persisted) location.reload();
+    });
+
+    // Backup finished with "Download ZIP" delivery: start the download once automatically
+    var pending = document.getElementById('pendingDownload');
+    if (pending) {
+        var key = 'bf_dl_batch_' + pending.getAttribute('data-batch');
+        if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            setTimeout(function () { window.location.href = pending.getAttribute('data-url'); }, 600);
+        }
+    }
+
+    {% if has_active_jobs %}
+    var timer = setInterval(function () {
+        fetch("{% url 'platform_status' %}", {credentials: 'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (d && d.ok && !d.active) { clearInterval(timer); location.reload(); } })
+            .catch(function () {});
+    }, 3000);
+    {% endif %}
+})();
+</script>
+</body>
+</html>

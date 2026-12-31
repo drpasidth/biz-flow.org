@@ -17,6 +17,17 @@
 
 ---
 
+## [2.0.4] — 2026-12-31
+
+### Notes
+- Add platform ops, tenant storage, superadmin views, DN issue and print forms
+
+### Git
+- Tag: `2.0.4`
+- Base commit (before release commit): `93d5dae`
+
+---
+
 ## [2.0.3] — 2026-12-31
 
 ### Notes
